@@ -3,8 +3,10 @@
 
    1. L'avocat colle un SMS du tribunal (ou une note).
    2. On en extrait par expressions régulières (pas d'IA, pas d'API) :
-      numéro d'affaire + année, tribunal, circuit (الدائرة),
-      date de la prochaine audience, décision.
+      numéro d'affaire + année, type d'affaire, tribunal (ou parquet),
+      circuit (الدائرة), date de la prochaine audience, décision ;
+      pour les SMS du parquet : plaignant, adversaire, accusation,
+      numéro de demande ; pour les inscriptions : code de suivi.
    3. Le résultat s'affiche dans un formulaire modifiable.
    4. « أضف للأجندة » enregistre l'audience dans localStorage.
    5. L'agenda est affiché trié par date, avec badges « النهارده » / « بكرة ».
@@ -13,27 +15,87 @@
    8. « امسح بيانات الديمو » : efface les données Galsa, confirmation dans la page.
 
    Toutes les regex sont regroupées dans la section 2 :
-   pour gérer un nouveau format de SMS, c'est là qu'il faut agir.
+   pour gérer un nouveau format de SMS, c'est là qu'il faut agir,
+   puis ajouter un cas dans TESTS_VARIANTES_SMS et lancer galsaTester().
    ========================================================= */
 
-// À REMPLACER par de vrais SMS anonymisés fournis par papa
-// Jetons facultatifs pour que la démo reste « vivante » quel que soit le jour :
-//   {J+n}      → date du jour + n jours, au format jj/mm/aaaa (chiffres occidentaux)
-//   {J+n:ar}   → même chose en chiffres arabes (١٥/٠٣/٢٠٢٦)
-//   ajouter :- → séparateur « - » au lieu de « / » (ex. {J+0:ar:-})
-// Les vrais SMS peuvent garder leurs dates fixes, sans jeton.
+// Exemples = les 3 VRAIS formats de SMS des tribunaux égyptiens, ANONYMISÉS
+// (faux noms, faux numéros, faux codes : le dépôt est public, ne jamais y mettre
+// de vraies données). Seules les dates sont recalculées chaque jour.
+// Jetons de date, pour que la démo reste « vivante » quel que soit le jour :
+//   {J+n}        → date du jour + n jours, au format jj/mm/aaaa (chiffres occidentaux)
+//   {J+n:ar}     → même chose en chiffres arabes (١٥/٠٣/٢٠٢٦)
+//   {J+n:court}  → jour et mois sans zéro initial (1/12/2026), comme le format C
+//   ajouter :-   → séparateur « - » au lieu de « / » (ex. {J+0:ar:-})
+// « attendu » = ce que l'extraction doit trouver (vérifié par galsaTester()).
+// Pour la date attendue, « J+n » = date du jour + n jours.
 const EXEMPLES_SMS = [
   {
-    titre: 'تأجيل للإعلان',
-    texte: 'محكمة الإسكندرية الابتدائية\nالدائرة ١٢ مدني كلي\nالقضية رقم ١٥٤٣ لسنة ٢٠٢٤\nقررت المحكمة تأجيل الدعوى لجلسة {J+1:ar} للإعلان'
+    // FORMAT A : inscription, tribunal de la famille
+    titre: 'إشهاد وفاة ووراثة',
+    texte: 'تم قيد اشهاد وفاة ووراثة - قيد رقم 1234/2026/ جدول اشهاد وفاة ووراثة/ محرم بك الجزئية لشئون الأسرة، تاريخ الجلسة {J+1}، لمزيد من التفاصيل بالطلب الخاص بكم ABCD1234XY.',
+    attendu: {
+      numero: '1234', annee: '2026', nature: 'اشهاد وفاة ووراثة',
+      tribunal: 'محرم بك الجزئية لشئون الأسرة', date: 'J+1', codeDemande: 'ABCD1234XY'
+    }
   },
   {
-    titre: 'حجز للحكم',
-    texte: 'محكمة أسرة المنتزه - الدائرة 3: تم حجز الدعوى رقم 872 لسنة 2025 للحكم بجلسة {J+12}'
+    // FORMAT B : inscription, tribunal de la famille
+    titre: 'حبس نفقة',
+    texte: 'تم قيد حبس نظير متجمد نفقة رقم 5678/2026/ جدول اسرة حبس/المنتزه الجزئية لشئون الأسرة، تاريخ الجلسة {J+12}، لمزيد من التفاصيل بالطلب الخاص بكم EFGH5678ZW.',
+    attendu: {
+      numero: '5678', annee: '2026', nature: 'حبس نظير متجمد نفقة',
+      tribunal: 'المنتزه الجزئية لشئون الأسرة', date: 'J+12', codeDemande: 'EFGH5678ZW'
+    }
   },
   {
-    titre: 'ملاحظة سريعة',
-    texte: 'قضية ٤٥٦/٢٠٢٥ جنح سيدي جابر، اتأجلت ل {J+0:ar:-} لسماع الشهود'
+    // FORMAT C : affaire pénale, parquet
+    titre: 'جنحة (نيابة)',
+    texte: 'طلب رقم 12345678 قضية رقم 9876/2026/ جنح شاكي/فلان الفلاني ضد/علان العلاني تهمة/اصابة خطا جلسة {J+0:court} نيابة محرم بك الجزئية',
+    attendu: {
+      numero: '9876', annee: '2026', nature: 'جنح', tribunal: 'نيابة محرم بك الجزئية', date: 'J+0',
+      plaignant: 'فلان الفلاني', adversaire: 'علان العلاني', accusation: 'اصابة خطا',
+      numeroDemande: '12345678', client: 'فلان الفلاني'
+    }
+  }
+];
+
+// Variantes des mêmes formats (dates fixes) : chiffres arabes, ordre inverse
+// « 2026/1234 », espaces irréguliers, « / » entourés d'espaces, virgule latine.
+const TESTS_VARIANTES_SMS = [
+  {
+    nom: 'A en chiffres arabes',
+    texte: 'تم قيد اشهاد وفاة ووراثة - قيد رقم ١٢٣٤/٢٠٢٦/ جدول اشهاد وفاة ووراثة/ محرم بك الجزئية لشئون الأسرة، تاريخ الجلسة ٢٥/١١/٢٠٢٦، لمزيد من التفاصيل بالطلب الخاص بكم ABCD1234XY.',
+    attendu: {
+      numero: '1234', annee: '2026', nature: 'اشهاد وفاة ووراثة',
+      tribunal: 'محرم بك الجزئية لشئون الأسرة', date: '2026-11-25', codeDemande: 'ABCD1234XY'
+    }
+  },
+  {
+    nom: 'B ordre inverse et espaces irréguliers',
+    texte: 'تم  قيد   حبس نظير متجمد نفقة  رقم 2026 / 5678 /جدول اسرة حبس /  المنتزه الجزئية لشئون الأسرة ،تاريخ الجلسة  17/12/2026 ، لمزيد من التفاصيل بالطلب الخاص بكم  EFGH5678ZW .',
+    attendu: {
+      numero: '5678', annee: '2026', nature: 'حبس نظير متجمد نفقة',
+      tribunal: 'المنتزه الجزئية لشئون الأسرة', date: '2026-12-17', codeDemande: 'EFGH5678ZW'
+    }
+  },
+  {
+    nom: 'C original (date sans zéros)',
+    texte: 'طلب رقم 12345678 قضية رقم 9876/2026/ جنح شاكي/فلان الفلاني ضد/علان العلاني تهمة/اصابة خطا جلسة 1/12/2026 نيابة محرم بك الجزئية',
+    attendu: {
+      numero: '9876', annee: '2026', nature: 'جنح', tribunal: 'نيابة محرم بك الجزئية', date: '2026-12-01',
+      plaignant: 'فلان الفلاني', adversaire: 'علان العلاني', accusation: 'اصابة خطا',
+      numeroDemande: '12345678', client: 'فلان الفلاني'
+    }
+  },
+  {
+    nom: 'C chiffres arabes, ordre inverse, « / » espacés',
+    texte: 'طلب رقم ١٢٣٤٥٦٧٨  قضية رقم ٢٠٢٦/٩٨٧٦ / جنح  شاكي / فلان الفلاني  ضد / علان العلاني تهمة / اصابة خطا  جلسة ١/١٢/٢٠٢٦  نيابة محرم بك الجزئية ',
+    attendu: {
+      numero: '9876', annee: '2026', nature: 'جنح', tribunal: 'نيابة محرم بك الجزئية', date: '2026-12-01',
+      plaignant: 'فلان الفلاني', adversaire: 'علان العلاني', accusation: 'اصابة خطا',
+      numeroDemande: '12345678', client: 'فلان الفلاني'
+    }
   }
 ];
 
@@ -53,8 +115,10 @@ const EXEMPLES_SMS = [
       .replace(/[۰-۹]/g, function (c) { return String(c.charCodeAt(0) - 0x06F0); })
       .replace(/ـ/g, '')                 // tatweel
       .replace(/[ً-ْ]/g, '')        // diacritiques
+      .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')  // marques de direction, espaces invisibles
+      .replace(/[／∕⁄]/g, '/')           // barres obliques « exotiques » → « / »
       .replace(/\r\n?/g, '\n')
-      .replace(/[ \t ]+/g, ' ');         // espaces multiples → un seul
+      .replace(/[ \t\u00a0\u2000-\u200a\u202f\u205f\u3000]+/g, ' ');  // espaces multiples ou insécables → un seul
   }
 
   // Affiche des chiffres occidentaux en chiffres arabes (pour l'interface)
@@ -71,7 +135,15 @@ const EXEMPLES_SMS = [
      [ء-ي] = une lettre arabe.
      --------------------------------------------------------- */
 
-  // --- Numéro d'affaire et année ---
+  // --- Numéro d'affaire et année, séparés par « / », dans les deux ordres ---
+  // SMS réels : « قيد رقم 1234/2026/ جدول », « قضية رقم 9876/2026/ جنح »,
+  // mais aussi « رقم 2026/1234 ». Groupes 1 et 2 = les deux nombres ;
+  // l'année est celui qui ressemble à ANNEE (4 chiffres commençant par 20).
+  // Essayé AVANT MOTIFS_AFFAIRE ; ignoré si aucun des deux n'est une année.
+  const MOTIF_AFFAIRE_BARRE = /(?:القضي[ةه]|قضي[ةه]|الدعو[ىي]|دعو[ىي]|قيد|رقم)\s*(?:رقم)?\s*[:\-]?\s*(\d{1,8})\s*\/\s*(\d{1,8})(?![\/\-.]?\d)/;
+  const ANNEE = /^20\d{2}$/;
+
+  // --- Numéro d'affaire et année (formats classiques) ---
   // Groupe 1 = numéro, groupe 2 = année, groupe 3 (facultatif) = « ق » (année judiciaire)
   const MOTIFS_AFFAIRE = [
     // « القضية رقم 1543 لسنة 2024 », « الدعوى 872 لسنة 2025 », « استئناف 3321/2023 », « طعن رقم 55 لسنة 79 ق »
@@ -85,6 +157,13 @@ const EXEMPLES_SMS = [
   // --- Tribunal ---
   // Groupe 1 = nom du tribunal
   const MOTIFS_TRIBUNAL = [
+    // SMS d'inscription (formats A et B) : le tribunal suit « جدول .../ »
+    // et s'arrête à la virgule arabe « ، » :
+    // « جدول اشهاد وفاة ووراثة/ محرم بك الجزئية لشئون الأسرة، »
+    /جدول[^\/\n]{0,60}\/\s*([^\n،,؛\/]{2,80}?)\s*(?=[\n،,؛.]|$)/,
+    // SMS du parquet (format C) : « ... نيابة محرم بك الجزئية » en fin de message
+    // (on exclut « النيابة » grâce au [^lettre] devant)
+    /(?:^|[^ء-ي])(نياب[ةه]\s+[^\n،,؛.:\/\d]{2,60}?)(?=\s*(?:[\n،,؛.:\/\d]|$))/,
     // « محكمة الإسكندرية الابتدائية » : de « محكمة » jusqu'à une ponctuation,
     // un chiffre, un retour à la ligne ou un mot qui commence autre chose.
     // (On exclut « المحكمة » grâce au [^lettre] devant.)
@@ -101,6 +180,36 @@ const EXEMPLES_SMS = [
     /(?:^|[^ء-ي])(?:الدائر[ةه]|دائر[ةه])\s*(?:رقم\s*)?([^\n،,.:;\-]{1,30}?)(?=\s*[\n،,.:;\-]|\s*$|\s+(?:جلس|بجلس|لجلس|القضي|قضي|الدعو|دعو|رقم|محكم|تأج|تاج|قرر|حجز|تم)|\s*\d{1,2}[\/\-.]\d)/,
     // Abréviation d'avocat : « د 7 تجاري », « د. 3 »
     /(?:^|\s)د\.?\s*(\d{1,3}(?:\s+[^\s\d،,.:;\-\n]+)?)/
+  ];
+
+  // --- Type d'affaire (نوع القضية) ---
+  // Groupe 1 = le type
+  const MOTIFS_NATURE = [
+    // Formats A et B : le texte entre « تم قيد » et « رقم »
+    // « تم قيد اشهاد وفاة ووراثة - قيد رقم » → « اشهاد وفاة ووراثة »
+    // « تم قيد حبس نظير متجمد نفقة رقم »     → « حبس نظير متجمد نفقة »
+    /تم\s*قيد\s+([^\n،,؛\d\/]+?)\s*(?:[-–]\s*)?(?:قيد\s*)?رقم/,
+    // Format C : le mot (ou les 2 mots) après « رقم 9876/2026/ » → « جنح »
+    // (on s'arrête avant « شاكي/ », « ضد/ »… et on ignore « جدول »)
+    /(?:رقم|قضي[ةه])\s*\d+\s*\/\s*\d+\s*\/\s*(?!جدول)([ء-ي]+(?:\s+(?!(?:ال)?(?:شاكي|ضد|تهم|متهم|جلس|نياب|محكم|جدول))[ء-ي]+)?)/
+  ];
+
+  // --- Parties et accusation (format C, parquet) ---
+  // « شاكي/فلان الفلاني ضد/علان العلاني تهمة/اصابة خطا جلسة 1/12/2026 »
+  // Chaque valeur s'arrête au mot-clé suivant, à une ponctuation ou à la fin.
+  const FIN_VALEUR_PENALE = '(?=\\s*(?:(?:ال)?شاكي[ةه]?|ضد|(?:ال)?تهم[ةه]|ب?جلس[ةه]|نياب[ةه])(?![ء-ي])|\\s*[\\n،,؛\\/\\d]|\\s*$)';
+  const MOTIF_PLAIGNANT = new RegExp('(?:^|[^ء-ي])(?:ال)?شاكي[ةه]?\\s*[:\\/]\\s*([^\\n،,؛\\/\\d]+?)' + FIN_VALEUR_PENALE);
+  const MOTIF_ADVERSAIRE = new RegExp('(?:^|[^ء-ي])ضد\\s*[:\\/]\\s*([^\\n،,؛\\/\\d]+?)' + FIN_VALEUR_PENALE);
+  const MOTIF_ACCUSATION = new RegExp('(?:^|[^ء-ي])(?:ال)?تهم[ةه]\\s*[:\\/]\\s*([^\\n،,؛\\/\\d]+?)' + FIN_VALEUR_PENALE);
+
+  // --- Numéro de demande (« طلب رقم 12345678 », format C) ---
+  const MOTIF_NUMERO_DEMANDE = /(?:^|[^ء-ي])طلب\s*رقم\s*[:\-]?\s*(\d{4,12})(?!\d)/;
+
+  // --- Code de suivi de la demande (« بالطلب الخاص بكم ABCD1234XY », formats A et B) ---
+  const MOTIFS_CODE_DEMANDE = [
+    /(?:الطلب\s+الخاص\s+بكم|كود(?:\s+الطلب)?)\s*[:\-]?\s*([A-Za-z0-9]{6,20})(?![A-Za-z0-9])/,
+    // Repli : un mot latin isolé qui mélange lettres et chiffres
+    /(?:^|[^A-Za-z0-9])((?=[A-Za-z0-9]*[A-Za-z])(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{6,20})(?![A-Za-z0-9])/
   ];
 
   // --- Dates ---
@@ -151,7 +260,7 @@ const EXEMPLES_SMS = [
 
   // Nettoie un libellé extrait : espaces en trop, ponctuation en bout de chaîne
   function nettoyer(s) {
-    return s.replace(/\s+/g, ' ').replace(/^[\s\-–:،,.]+|[\s\-–:،,.]+$/g, '');
+    return s.replace(/\s+/g, ' ').replace(/^[\s\-–:،,.\/]+|[\s\-–:،,.\/]+$/g, '');
   }
 
   // Construit une date ISO (aaaa-mm-jj) si la date existe vraiment, sinon null
@@ -163,9 +272,32 @@ const EXEMPLES_SMS = [
   }
 
   function extraireAffaire(texte) {
+    // 1. « رقم 1234/2026 » ou « رقم 2026/1234 » : l'année est le nombre en 20xx
+    const b = texte.match(MOTIF_AFFAIRE_BARRE);
+    if (b) {
+      if (ANNEE.test(b[2])) return { numero: b[1], annee: b[2] };
+      if (ANNEE.test(b[1])) return { numero: b[2], annee: b[1] };
+    }
+    // 2. Formats classiques (« رقم 1543 لسنة 2024 »…)
     const m = premierMatch(MOTIFS_AFFAIRE, texte);
     if (!m) return { numero: '', annee: '' };
+    // Ordre inverse sans mot-clé (« 2026/1234 ») : on remet l'année à sa place
+    if (ANNEE.test(m[1]) && !ANNEE.test(m[2]) && !m[3]) return { numero: m[2], annee: m[1] };
     return { numero: m[1], annee: m[2] + (m[3] ? ' ق' : '') };
+  }
+
+  // Renvoie le groupe 1 nettoyé du premier motif qui trouve quelque chose
+  function premierGroupe(motifs, texte) {
+    const m = premierMatch(motifs, texte);
+    return m ? nettoyer(m[1]) : '';
+  }
+
+  function extraireNature(texte) {
+    return premierGroupe(MOTIFS_NATURE, texte);
+  }
+
+  function extraireCodeDemande(texte) {
+    return premierGroupe(MOTIFS_CODE_DEMANDE, texte).toUpperCase();
   }
 
   function extraireTribunal(texte) {
@@ -221,13 +353,24 @@ const EXEMPLES_SMS = [
   function extraire(texteBrut) {
     const texte = normaliser(texteBrut);
     const affaire = extraireAffaire(texte);
+    const plaignant = premierGroupe([MOTIF_PLAIGNANT], texte);
     return {
       numero: affaire.numero,
       annee: affaire.annee,
+      nature: extraireNature(texte),
       tribunal: extraireTribunal(texte),
       circuit: extraireCircuit(texte),
       date: extraireDate(texte),
-      decision: extraireDecision(texte)
+      decision: extraireDecision(texte),
+      // Format C (parquet) uniquement
+      plaignant: plaignant,
+      adversaire: premierGroupe([MOTIF_ADVERSAIRE], texte),
+      accusation: premierGroupe([MOTIF_ACCUSATION], texte),
+      numeroDemande: premierGroupe([MOTIF_NUMERO_DEMANDE], texte),
+      // Formats A et B
+      codeDemande: extraireCodeDemande(texte),
+      // Le plaignant pré-remplit « الموكل » (modifiable dans le formulaire)
+      client: plaignant
     };
   }
 
@@ -238,16 +381,72 @@ const EXEMPLES_SMS = [
      4. Exemples : remplacement des jetons {J+n}
      --------------------------------------------------------- */
 
+  // Date du jour + n jours (objet Date local)
+  function dansNJours(n) {
+    const d = new Date();
+    d.setDate(d.getDate() + n);
+    return d;
+  }
+
+  // Options après « : » (dans n'importe quel ordre) : ar, court, -
   function remplacerJetons(texte) {
-    return texte.replace(/\{J\+(\d+)(:ar)?(:-)?\}/g, function (_, n, ar, tiret) {
-      const d = new Date();
-      d.setDate(d.getDate() + parseInt(n, 10));
-      const sep = tiret ? '-' : '/';
-      const s = String(d.getDate()).padStart(2, '0') + sep +
-                String(d.getMonth() + 1).padStart(2, '0') + sep + d.getFullYear();
-      return ar ? enChiffresArabes(s) : s;
+    return texte.replace(/\{J\+(\d+)((?::(?:ar|court|-))*)\}/g, function (_, n, options) {
+      const opts = options.split(':');
+      const d = dansNJours(parseInt(n, 10));
+      const sep = opts.indexOf('-') !== -1 ? '-' : '/';
+      const court = opts.indexOf('court') !== -1;
+      const deux = function (x) { return court ? String(x) : String(x).padStart(2, '0'); };
+      const s = deux(d.getDate()) + sep + deux(d.getMonth() + 1) + sep + d.getFullYear();
+      return opts.indexOf('ar') !== -1 ? enChiffresArabes(s) : s;
     });
   }
+
+  /* ---------------------------------------------------------
+     4 bis. Tests de l'extraction sur les vrais formats de SMS
+     ---------------------------------------------------------
+     galsaTester() vérifie que chaque exemple (EXEMPLES_SMS) et chaque
+     variante (TESTS_VARIANTES_SMS) donne exactement les champs attendus.
+     Les champs non cités dans « attendu » doivent être VIDES (sauf circuit
+     et décision, absents des SMS réels mais non vérifiés).
+     Lancer : console du navigateur → galsaTester(), ou ouvrir demo.html?tests
+     --------------------------------------------------------- */
+
+  const CHAMPS_TESTES = ['numero', 'annee', 'nature', 'tribunal', 'date', 'plaignant',
+    'adversaire', 'accusation', 'numeroDemande', 'codeDemande', 'client'];
+
+  // « J+n » → date ISO du jour + n jours ; une date ISO reste telle quelle
+  function dateAttendue(valeur) {
+    const m = /^J\+(\d+)$/.exec(valeur || '');
+    if (!m) return valeur || '';
+    const d = dansNJours(parseInt(m[1], 10));
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  function tester() {
+    const cas = EXEMPLES_SMS.map(function (ex) {
+      return { nom: 'Exemple « ' + ex.titre + ' »', texte: remplacerJetons(ex.texte), attendu: ex.attendu };
+    }).concat(TESTS_VARIANTES_SMS);
+
+    let echecs = 0;
+    cas.forEach(function (c) {
+      const r = extraire(c.texte);
+      const erreurs = [];
+      CHAMPS_TESTES.forEach(function (champ) {
+        const attendu = champ === 'date' ? dateAttendue(c.attendu.date) : (c.attendu[champ] || '');
+        if (r[champ] !== attendu) erreurs.push(champ + ' : obtenu « ' + r[champ] + ' », attendu « ' + attendu + ' »');
+      });
+      if (erreurs.length) {
+        echecs++;
+        console.error('✗ ' + c.nom + '\n  ' + erreurs.join('\n  '));
+      } else {
+        console.log('✓ ' + c.nom);
+      }
+    });
+    console.log(echecs ? echecs + ' test(s) en échec sur ' + cas.length : 'Tous les tests passent (' + cas.length + ')');
+    return echecs === 0;
+  }
+
+  window.galsaTester = tester;
 
   /* ---------------------------------------------------------
      5. Stockage localStorage (protégé : navigation privée, etc.)
@@ -313,6 +512,7 @@ const EXEMPLES_SMS = [
     liste: document.getElementById('liste-audiences'),
     vide: document.getElementById('agenda-vide'),
     compteur: document.getElementById('compteur'),
+    blocParties: document.getElementById('bloc-parties'),
     // Rôle du jour
     btnRole: document.getElementById('btn-role'),
     role: document.getElementById('role'),
@@ -338,8 +538,11 @@ const EXEMPLES_SMS = [
     resetOk: document.getElementById('reset-ok')
   };
 
-  // Champs du formulaire, dans le même ordre que l'objet renvoyé par extraire()
+  // Champs principaux du formulaire : signalés en pointillés s'ils sont vides
   const CHAMPS = ['numero', 'annee', 'tribunal', 'circuit', 'date', 'decision'];
+  // Champs complémentaires (selon le format du SMS) : jamais signalés comme manquants
+  const CHAMPS_FACULTATIFS = ['nature', 'plaignant', 'adversaire', 'accusation', 'numeroDemande', 'codeDemande', 'client'];
+  const CHAMPS_PARTIES = ['plaignant', 'adversaire', 'accusation'];
 
   // Affiche un message d'état (type : 'succes' | 'partiel' | 'echec')
   function afficherStatut(type, message) {
@@ -369,8 +572,13 @@ const EXEMPLES_SMS = [
       champ.value = donnees[nom] || '';
       champ.classList.toggle('is-missing', !champ.value);
     });
-    // Le client n'apparaît pas dans les SMS du tribunal : saisie manuelle, sans signalement
-    el.form.elements.client.value = donnees.client || '';
+    // Complément : type d'affaire, parties (format C), numéro / code de demande.
+    // « الموكل » est pré-rempli par le plaignant quand il existe (modifiable).
+    CHAMPS_FACULTATIFS.forEach(function (nom) {
+      el.form.elements[nom].value = donnees[nom] || '';
+    });
+    // Le bloc « أطراف القضية » n'apparaît que si le SMS cite des parties
+    el.blocParties.hidden = !CHAMPS_PARTIES.some(function (nom) { return donnees[nom]; });
     el.erreurForm.hidden = true;
     el.carte.hidden = false;
   }
@@ -415,7 +623,7 @@ const EXEMPLES_SMS = [
 
   // Dès qu'un champ est rempli, il n'est plus signalé comme manquant
   el.form.addEventListener('input', function (e) {
-    if (e.target.classList && e.target.name !== 'client') e.target.classList.toggle('is-missing', !e.target.value);
+    if (e.target.classList && CHAMPS.indexOf(e.target.name) !== -1) e.target.classList.toggle('is-missing', !e.target.value);
     el.erreurForm.hidden = true;
   });
 
@@ -429,7 +637,8 @@ const EXEMPLES_SMS = [
     const f = el.form.elements;
     const audience = {};
     CHAMPS.forEach(function (nom) { audience[nom] = normaliser(f[nom].value).trim(); });
-    audience.client = f.client.value.trim();
+    CHAMPS_FACULTATIFS.forEach(function (nom) { audience[nom] = normaliser(f[nom].value).trim(); });
+    audience.codeDemande = audience.codeDemande.toUpperCase();
 
     if (!audience.numero) {
       el.erreurForm.textContent = 'اكتب رقم القضية.';
@@ -493,8 +702,13 @@ const EXEMPLES_SMS = [
     else if (n < 0) entete.appendChild(creer('span', 'badge badge-past', 'فاتت'));
     corps.appendChild(entete);
 
-    const lieu = [a.tribunal, a.circuit].filter(Boolean).map(enChiffresArabes).join(' · ');
+    const lieu = [a.nature, a.tribunal, a.circuit].filter(Boolean).map(enChiffresArabes).join(' · ');
     if (lieu) corps.appendChild(creer('p', 'audience-lieu', lieu));
+
+    // Format C : « فلان ضد علان · اصابة خطا »
+    const parties = [a.plaignant, a.adversaire].filter(Boolean).join(' ضد ');
+    const penal = [parties, a.accusation ? 'تهمة: ' + a.accusation : ''].filter(Boolean).join(' · ');
+    if (penal) corps.appendChild(creer('p', 'audience-client', penal));
 
     const infos = d.toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) +
       (n > 1 ? ' · ' + texteDelai(n) : '');
@@ -502,6 +716,12 @@ const EXEMPLES_SMS = [
 
     if (a.client) corps.appendChild(creer('p', 'audience-client', 'الموكل: ' + a.client));
     if (a.decision) corps.appendChild(creer('p', 'audience-decision', 'القرار: ' + enChiffresArabes(a.decision)));
+
+    // Références de suivi (le code reste en caractères latins)
+    const refs = [];
+    if (a.numeroDemande) refs.push('رقم الطلب: ' + enChiffresArabes(a.numeroDemande));
+    if (a.codeDemande) refs.push('كود الطلب: ' + a.codeDemande);
+    if (refs.length) corps.appendChild(creer('p', 'audience-infos', refs.join(' · ')));
     li.appendChild(corps);
 
     // Suppression
@@ -639,7 +859,8 @@ const EXEMPLES_SMS = [
     const libelleVeille = veille.toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' });
 
     // --- Message à l'avocat ---
-    const lignes = ['بكرة ' + formatLong(jourAudience) + ' عندك جلسة:', 'قضية ' + libelleAffaire(a)];
+    const lignes = ['بكرة ' + formatLong(jourAudience) + ' عندك جلسة:',
+      'قضية ' + libelleAffaire(a) + (a.nature ? ' · ' + a.nature : '')];
     const lieu = [a.tribunal, a.circuit].filter(Boolean).map(enChiffresArabes).join(' · ');
     if (lieu) lignes.push(lieu);
     if (a.client) lignes.push('الموكل: ' + a.client);
@@ -702,4 +923,7 @@ const EXEMPLES_SMS = [
   });
 
   afficherAgenda();
+
+  // demo.html?tests : lance les tests d'extraction (résultat dans la console)
+  if (/(?:^\?|&)tests(?:&|=|$)/.test(location.search)) tester();
 })();
