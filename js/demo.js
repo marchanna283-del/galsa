@@ -398,7 +398,7 @@ const EXEMPLES_SMS = [
     if (rienTrouve) {
       afficherStatut('echec', 'ما قدرناش نطلّع بيانات من الرسالة دي. املأ الخانات بإيدك تحت، وابعتلنا شكل الرسالة عشان نضيفه.');
     } else if (manquants.length) {
-      afficherStatut('partiel', 'طلّعنا جزء من البيانات. ناقص: ' + manquants.join('، ') + '. كمّلها بإيدك.');
+      afficherStatut('partiel', 'طلّعنا جزء من البيانات. ناقص: ' + manquants.join('، ') + ' — كمّلها بإيدك.');
     } else {
       afficherStatut('succes', 'تمام! طلّعنا البيانات. راجعها وعدّل لو محتاج، وبعدين أضفها للأجندة.');
     }
@@ -497,7 +497,7 @@ const EXEMPLES_SMS = [
     if (lieu) corps.appendChild(creer('p', 'audience-lieu', lieu));
 
     const infos = d.toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) +
-      (n > 1 ? ' · ' + texteDelai(n) : '');
+      (n > 1 ? ' — ' + texteDelai(n) : '');
     corps.appendChild(creer('p', 'audience-infos', infos));
 
     if (a.client) corps.appendChild(creer('p', 'audience-client', 'الموكل: ' + a.client));
@@ -552,7 +552,7 @@ const EXEMPLES_SMS = [
 
   // Cellule de tableau ; data-label sert à l'affichage en blocs sur mobile
   function cellule(texte, etiquette, classe) {
-    const td = creer('td', classe || null, texte || '-');
+    const td = creer('td', classe || null, texte || '—');
     if (etiquette) td.setAttribute('data-label', etiquette);
     return td;
   }
@@ -622,7 +622,7 @@ const EXEMPLES_SMS = [
     aVenir.forEach(function (a) {
       const o = document.createElement('option');
       o.value = a.id;
-      o.textContent = 'قضية ' + libelleAffaire(a) + ' · ' +
+      o.textContent = 'قضية ' + libelleAffaire(a) + ' — ' +
         versDate(a.date).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long' });
       el.apercuChoix.appendChild(o);
     });
@@ -640,7 +640,7 @@ const EXEMPLES_SMS = [
 
     // --- Message à l'avocat ---
     const lignes = ['بكرة ' + formatLong(jourAudience) + ' عندك جلسة:', 'قضية ' + libelleAffaire(a)];
-    const lieu = [a.tribunal, a.circuit].filter(Boolean).map(enChiffresArabes).join(' · ');
+    const lieu = [a.tribunal, a.circuit].filter(Boolean).map(enChiffresArabes).join(' — ');
     if (lieu) lignes.push(lieu);
     if (a.client) lignes.push('الموكل: ' + a.client);
     if (a.decision) lignes.push('آخر قرار: ' + enChiffresArabes(a.decision));
@@ -651,7 +651,7 @@ const EXEMPLES_SMS = [
     el.waClientNom.textContent = a.client ? 'إلى: ' + a.client : 'إلى: الموكل';
     el.waJourClient.textContent = libelleVeille;
     remplirBulle(el.waBulleClient, null,
-      'موعد جلستك القادمة يوم ' + formatLong(jourAudience) + '\nأُرسلت عبر جلسة', heure);
+      'موعد جلستك القادمة يوم ' + formatLong(jourAudience) + ' — أُرسلت عبر جلسة', heure);
   }
 
   el.apercuChoix.addEventListener('change', function () {

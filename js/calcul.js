@@ -189,7 +189,7 @@
   // Ligne « libellé : valeur » dans le détail de la règle
   function ligne(dl, libelle, valeur) {
     dl.appendChild(creer('dt', null, libelle));
-    dl.appendChild(creer('dd', null, valeur || '-'));
+    dl.appendChild(creer('dd', null, valeur || '—'));
   }
 
   // Détail de la règle appliquée (affiché dans tous les cas)
@@ -226,7 +226,7 @@
     if (!regle || regle.delaiJours === null || regle.delaiJours === undefined) {
       afficherResultat([
         creer('span', 'badge badge-revue', 'قيد المراجعة القانونية'),
-        creer('p', 'resultat-titre', el.recours.value + ' · ' + el.matiere.value),
+        creer('p', 'resultat-titre', el.recours.value + ' — ' + el.matiere.value),
         creer('p', null, 'الميعاد ده لسه بيتراجع من محامي قبل ما نعرضه. مش هنحسبلك رقم غير متأكدين منه.'),
         regle ? detailRegle(regle, jeu) : creer('span')
       ], 'resultat-revue');
@@ -247,7 +247,7 @@
     const urgent = restants < SEUIL_URGENCE_JOURS;
 
     const noeuds = [
-      creer('p', 'resultat-titre', el.recours.value + ' · ' + el.matiere.value),
+      creer('p', 'resultat-titre', el.recours.value + ' — ' + el.matiere.value),
       creer('p', 'resultat-label', 'آخر يوم للطعن'),
       creer('p', 'resultat-date', formaterDate(ajuste.date)),
       creer('p', 'resultat-restant' + (urgent ? ' is-urgent' : ''), texteRestant)

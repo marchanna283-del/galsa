@@ -47,39 +47,19 @@ Règle : **un fichier JS par page**, nommé comme la page (exception : `js/regle
 affiche « قيد المراجعة القانونية ». Seul un avocat remplit les valeurs et passe `statut` à `"VALIDE"`.
 
 ## Charte graphique
-Style SaaS épuré : neutres ardoise très clairs, **UN SEUL accent teal** (aucune deuxième couleur d'accent :
-plus de bleu marine ni d'or). Rouge réservé aux alertes métier (délai < 7 jours, erreurs).
+| Variable CSS        | Valeur    | Usage               |
+|---------------------|-----------|---------------------|
+| `--color-primary`   | `#1B2A41` | Bleu marine         |
+| `--color-accent`    | `#C9A227` | Or                  |
+| `--color-bg`        | `#F7F5F0` | Fond de page        |
 
-| Variable CSS             | Valeur    | Usage                                   |
-|--------------------------|-----------|-----------------------------------------|
-| `--color-bg`             | `#f8fafc` | Fond de page                            |
-| `--color-surface`        | `#ffffff` | Panneaux, cartes, sections              |
-| `--color-text`           | `#475569` | Texte courant                           |
-| `--color-text-muted`     | `#64748b` | Texte secondaire                        |
-| `--color-heading`        | `#0f172a` | Titres                                  |
-| `--color-border`         | `#e2e8f0` | Bordures                                |
-| `--color-border-input`   | `#cbd5e1` | Bordures des champs                     |
-| `--color-accent`         | `#0f766e` | Accent unique (logo, boutons, liens)    |
-| `--color-accent-hover`   | `#115e59` | Survol                                  |
-| `--color-accent-soft(-2)`| `#f0fdfa` / `#ccfbf1` | Fonds doux                  |
-| `--color-glow(-2)`       | `#5eead4` / `#2dd4bf` | Lueur et ligne dégradée (section phare de l'accueil UNIQUEMENT) |
-| `--color-danger`         | `#dc2626` | Alertes métier                          |
+Composants disponibles dans `css/style.css` : `.container`, `.btn` (`.btn-primary`, `.btn-accent`,
+`.btn-outline`, `.btn-block`, `.btn-block-mobile`), `.card` (`.card-title`), `.form-group`, `.form-label`, `.form-control`,
+`.form-hint`, `.badge`, `.card-accent`, utilitaires `.ltr` (dates/numéros), `.text-muted`, `.text-center`, `.stack`.
 
-Typographie : `"Cairo", "Inter", sans-serif` (Inter pour `.ltr`, chiffres et latin), graisses 400 à 800,
-titres en 800, rendu antialiased. **Pas d'interlettrage sur l'arabe** (casse la liaison des lettres).
-Coins `0.75rem`, champs et boutons de 48px, focus = bordure teal + halo `0 0 0 4px rgba(15,118,110,0.12)`.
-Pas de tiret cadratin (—) dans les textes visibles.
-
-Mise en page commune : en-tête collant `.site-header` (logo `.brand`, nav `.site-nav` cachée sur mobile,
-bouton « جرّب الديمو »), bande de contexte `.page-band` (`.eyebrow` + h1 + `.page-band-lead`),
-pied de page fin `.site-footer`. Conteneur `.container` (max 1152px, marges 24px), variantes
-`.container-narrow` (720px) et `.container-xs` (600px).
-
-Composants dans `css/style.css` : `.btn` (`.btn-primary` = `.btn-accent`, `.btn-outline`, `.btn-danger`,
-`.btn-sm`, `.btn-link`, `.btn-block`, `.btn-block-mobile`), `.card` (`.card-title`, `.card-accent`),
-`.form-group`, `.form-label`, `.form-control`, `.input-icon`, `.form-hint`, `.form-error`, `.badge`,
-`.eyebrow`, `.icon` (SVG inline façon Phosphor), `.icon-tile`, utilitaires `.ltr`, `.text-muted`,
-`.text-center`, `.text-accent`, `.page-note`, `.stack`.
+**Design retenu : bleu marine + or (ci-dessus).** Une refonte « SaaS ardoise + accent teal » a été essayée
+puis annulée à la demande du porteur de projet (revert des commits d5cc649, e54bc1a, 217f712, 18dee41, 48c9e63).
+Ne pas la réappliquer sans demande explicite.
 
 ## État d'avancement
 - [x] Structure du projet, CLAUDE.md, base de design (`css/style.css`)

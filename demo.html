@@ -4,83 +4,103 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ديمو جلسة | من رسالة المحكمة للأجندة</title>
-  <meta name="theme-color" content="#f8fafc">
-  <!-- Polices : Cairo (arabe) + Inter (latin, chiffres) -->
+  <meta name="theme-color" content="#1B2A41">
+  <!-- Police Cairo (Google Fonts) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
 
   <!-- Styles propres à la page démo (le design commun est dans css/style.css) -->
   <style>
-    .demo-layout { padding-block: var(--space-8) var(--space-12); }
+    .demo-intro { padding-block: var(--space-6) var(--space-4); }
+    .demo-intro p { color: var(--color-text-muted); margin: 0; }
+
+    .demo-notice {
+      font-size: var(--font-size-sm);
+      color: var(--color-text-muted);
+      background-color: #EFEBE2;
+      border-radius: var(--radius-sm);
+      padding: var(--space-2) var(--space-3);
+      margin-block: var(--space-3) 0;
+    }
 
     /* Boutons d'exemples */
-    .exemples-label { font-size: var(--font-size-sm); font-weight: 600; color: var(--color-heading); margin-block-end: var(--space-2); }
-    .chips { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-end: var(--space-5); }
+    .exemples-label { font-size: var(--font-size-sm); font-weight: 600; margin-block-end: var(--space-2); }
+    .chips { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-end: var(--space-4); }
     .chip {
       font-family: inherit;
       font-size: var(--font-size-sm);
       font-weight: 600;
       min-height: 40px;
       padding: var(--space-1) var(--space-4);
-      border: 1px solid var(--color-border-input);
-      border-radius: var(--radius-full);
-      background-color: var(--color-surface);
-      color: var(--color-heading);
+      border: 1px solid var(--color-accent);
+      border-radius: 999px;
+      background-color: rgba(201, 162, 39, 0.1);
+      color: var(--color-primary);
       cursor: pointer;
-      transition: border-color var(--transition), color var(--transition), background-color var(--transition);
     }
-    .chip:hover { border-color: var(--color-accent); color: var(--color-accent); background-color: var(--color-accent-soft); }
+    .chip:hover { background-color: rgba(201, 162, 39, 0.25); }
 
     textarea#sms { min-height: 150px; }
 
-    .actions { display: flex; flex-direction: column; gap: var(--space-2); }
+    .actions { display: flex; flex-direction: column; gap: var(--space-3); }
+    .btn-link {
+      background: none;
+      border: none;
+      font-family: inherit;
+      font-size: var(--font-size-sm);
+      color: var(--color-primary);
+      text-decoration: underline;
+      text-decoration-color: var(--color-accent);
+      text-underline-offset: 3px;
+      cursor: pointer;
+      padding: var(--space-2);
+    }
 
     /* Message d'état après extraction */
     .statut {
       margin-block: var(--space-4) 0;
       padding: var(--space-3) var(--space-4);
-      border-radius: var(--radius);
-      border: 1px solid;
-      font-size: var(--font-size-sm);
+      border-radius: var(--radius-sm);
       font-weight: 600;
+      border-inline-start: 4px solid;
     }
-    .statut-succes { background-color: var(--color-accent-soft); border-color: var(--color-accent-soft-2); color: var(--color-accent); }
-    .statut-partiel { background-color: var(--color-bg); border-color: var(--color-border-input); color: var(--color-heading); }
-    .statut-echec { background-color: var(--color-danger-soft); border-color: #fecaca; color: var(--color-danger); }
+    .statut-succes { background-color: rgba(46, 125, 79, 0.1); border-color: var(--color-success); color: var(--color-success); }
+    .statut-partiel { background-color: rgba(201, 162, 39, 0.15); border-color: var(--color-accent); color: #7A5F0E; }
+    .statut-echec { background-color: rgba(180, 35, 24, 0.08); border-color: var(--color-danger); color: var(--color-danger); }
 
     /* Carte résultat modifiable */
     #carte-resultat { margin-block-start: var(--space-4); scroll-margin-top: 80px; }
     .form-row { display: grid; grid-template-columns: 2fr 1fr; gap: var(--space-3); }
-    .form-control.is-missing { border-style: dashed; border-color: var(--color-accent); background-color: var(--color-accent-soft); }
+    .form-control.is-missing { border-style: dashed; border-color: var(--color-accent); background-color: #FFFCF2; }
     .form-buttons { display: flex; gap: var(--space-3); }
     .form-buttons .btn-accent { flex: 1; }
 
     /* Agenda */
-    #agenda { padding-block-start: var(--space-12); scroll-margin-top: 80px; }
+    #agenda { padding-block: var(--space-8); scroll-margin-top: 70px; }
     .agenda-entete { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); }
     .agenda-entete h2 { margin: 0; }
     #compteur { font-size: var(--font-size-sm); color: var(--color-text-muted); }
 
     .agenda-liste { list-style: none; margin: var(--space-4) 0 0; padding: 0; display: grid; gap: var(--space-3); }
-    .agenda-vide { text-align: center; color: var(--color-text-muted); padding: var(--space-6); border: 1px dashed var(--color-border-input); border-radius: var(--radius); background-color: var(--color-surface); margin-block-start: var(--space-4); }
+    .agenda-vide { text-align: center; color: var(--color-text-muted); padding: var(--space-6); border: 1px dashed var(--color-border); border-radius: var(--radius); margin-block-start: var(--space-4); }
     .agenda-separateur { font-weight: 700; color: var(--color-text-muted); margin-block-start: var(--space-4); font-size: var(--font-size-sm); }
 
     .audience {
       position: relative;
       display: flex;
-      gap: var(--space-4);
+      gap: var(--space-3);
       background-color: var(--color-surface);
       border: 1px solid var(--color-border);
       border-radius: var(--radius);
-      padding: var(--space-4);
-      padding-inline-end: var(--space-10);
-      box-shadow: var(--shadow-xs);
+      padding: var(--space-3);
+      padding-inline-end: var(--space-8);
+      box-shadow: var(--shadow);
     }
-    .audience.is-past { opacity: 0.6; }
+    .audience.is-past { opacity: 0.6; box-shadow: none; }
     .audience.is-new { animation: flash 2s ease; }
-    @keyframes flash { 0%, 40% { border-color: var(--color-accent); box-shadow: var(--ring); } }
+    @keyframes flash { 0%, 40% { border-color: var(--color-accent); box-shadow: 0 0 0 3px rgba(201, 162, 39, 0.35); } }
 
     .audience-date {
       flex-shrink: 0;
@@ -89,59 +109,61 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      background-color: var(--color-accent-soft);
-      border: 1px solid var(--color-accent-soft-2);
-      color: var(--color-accent);
-      border-radius: var(--radius);
+      background-color: var(--color-primary);
+      color: #fff;
+      border-radius: var(--radius-sm);
       line-height: 1.2;
       padding-block: var(--space-2);
     }
     .audience-jour { font-size: 1.375rem; font-weight: 800; }
-    .audience-mois { font-size: var(--font-size-xs); font-weight: 600; }
+    .audience-mois { font-size: 0.75rem; color: var(--color-accent); }
 
     .audience-corps { min-width: 0; }
     .audience-corps p { margin: 0; font-size: var(--font-size-sm); }
-    .audience-entete { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-block-end: var(--space-1); }
+    .audience-entete { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
     .audience-lieu { color: var(--color-text); }
-    .audience-infos, .audience-client { color: var(--color-text-muted); }
-    .audience-decision { font-weight: 600; color: var(--color-heading); }
+    .audience-infos { color: var(--color-text-muted); }
+    .audience-decision { font-weight: 600; color: var(--color-primary); }
 
-    .badge-today { background-color: var(--color-danger); border-color: var(--color-danger); color: #fff; }
-    .badge-past { background-color: var(--color-bg); border-color: var(--color-border); color: var(--color-text-muted); }
+    .badge-today { background-color: var(--color-danger); color: #fff; }
+    .badge-tomorrow { background-color: var(--color-accent); color: var(--color-primary); }
+    .badge-past { background-color: var(--color-border); color: var(--color-text-muted); }
 
     .audience-suppr {
       position: absolute;
-      inset-block-start: var(--space-2);
-      inset-inline-end: var(--space-2);
-      width: 32px;
-      height: 32px;
+      inset-block-start: var(--space-1);
+      inset-inline-end: var(--space-1);
+      width: 36px;
+      height: 36px;
       border: none;
       background: none;
-      font-size: 1.25rem;
+      font-size: 1.375rem;
       line-height: 1;
       color: var(--color-text-muted);
       cursor: pointer;
-      border-radius: var(--radius-sm);
+      border-radius: 50%;
     }
-    .audience-suppr:hover { background-color: var(--color-danger-soft); color: var(--color-danger); }
+    .audience-suppr:hover { background-color: #EFEBE2; color: var(--color-danger); }
+
+    .audience-client { color: var(--color-text-muted); }
 
     /* ---------- Rôle du jour ---------- */
     .btn-role { margin-block-start: var(--space-4); }
-    .btn-role[aria-expanded="true"] { background-color: var(--color-accent-soft); border-color: var(--color-accent); color: var(--color-accent); }
+    .btn-role[aria-expanded="true"] { background-color: var(--color-primary); color: #fff; }
     .role { margin-block-start: var(--space-4); }
-    .role-entete { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); margin-block-end: var(--space-4); }
-    .role-surtitre { margin: 0; font-size: var(--font-size-xs); font-weight: 600; color: var(--color-text-muted); }
-    .role-titre { margin: 0; font-size: var(--font-size-lg); }
+    .role-entete { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); margin-block-end: var(--space-3); }
+    .role-surtitre { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-muted); }
+    .role-titre { margin: 0; }
     .role-vide { color: var(--color-text-muted); margin: 0; }
     .role-table { width: 100%; border-collapse: collapse; font-size: var(--font-size-sm); }
-    .role-table th, .role-table td { padding: var(--space-2) var(--space-3); border-block-end: 1px solid var(--color-border); text-align: start; vertical-align: top; }
-    .role-table th { background-color: var(--color-bg); color: var(--color-heading); font-size: var(--font-size-xs); font-weight: 700; }
+    .role-table th, .role-table td { padding: var(--space-2); border-block-end: 1px solid var(--color-border); text-align: start; vertical-align: top; }
+    .role-table th { background-color: #EFEBE2; color: var(--color-primary); }
     .role-pied { display: none; }
 
     /* Sur petit écran, chaque ligne du rôle devient un bloc lisible */
     @media screen and (max-width: 599px) {
       .role-table thead { display: none; }
-      .role-table tr { display: block; padding-block: var(--space-3); border-block-end: 1px solid var(--color-border); }
+      .role-table tr { display: block; padding-block: var(--space-2); border-block-end: 1px solid var(--color-border); }
       .role-table td { display: flex; gap: var(--space-2); border: none; padding: 2px 0; }
       .role-table td::before { content: attr(data-label); flex: 0 0 90px; color: var(--color-text-muted); }
       .role-table td.role-num { font-weight: 800; color: var(--color-accent); }
@@ -149,54 +171,55 @@
     }
 
     /* ---------- Aperçus WhatsApp (maquette générique, sans logo) ---------- */
-    .apercus { padding-block-start: var(--space-12); }
-    .apercus > p { color: var(--color-text-muted); }
-    .phones { display: grid; gap: var(--space-5); }
+    .apercus { padding-block-end: var(--space-8); }
+    .phones { display: grid; gap: var(--space-4); }
     .phone { margin: 0; }
-    .phone figcaption { font-size: var(--font-size-sm); font-weight: 700; color: var(--color-heading); margin-block-end: var(--space-2); }
-    .wa { border-radius: var(--radius); overflow: hidden; border: 1px solid var(--color-border); box-shadow: var(--shadow-sm); background-color: var(--color-bg); }
-    .wa-header { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); background-color: var(--color-accent); color: #fff; }
+    .phone figcaption { font-weight: 700; color: var(--color-primary); margin-block-end: var(--space-2); }
+    .wa { border-radius: 18px; overflow: hidden; border: 1px solid var(--color-border); box-shadow: var(--shadow); background-color: #EFE7DD; }
+    .wa-header { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); background-color: #1F5C4F; color: #fff; }
     .wa-header div { display: flex; flex-direction: column; line-height: 1.3; }
-    .wa-header strong { color: #fff; }
-    .wa-header small { font-size: var(--font-size-xs); opacity: 0.85; }
-    .wa-avatar { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background-color: rgba(255, 255, 255, 0.18); color: #fff; font-weight: 800; }
-    .wa-chat { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); padding: var(--space-5) var(--space-4); }
-    .wa-jour { align-self: center; font-size: var(--font-size-xs); background-color: var(--color-surface); color: var(--color-text-muted); padding: 0 var(--space-3); border-radius: var(--radius-full); border: 1px solid var(--color-border); }
-    .wa-bulle {
-      max-width: 90%;
-      background-color: var(--color-surface);
-      color: var(--color-heading);
-      padding: var(--space-2) var(--space-3) var(--space-1);
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius);
-      border-start-start-radius: 4px;
-      box-shadow: var(--shadow-xs);
-      font-size: 0.9375rem;
-      line-height: 1.7;
+    .wa-header small { font-size: 0.75rem; opacity: 0.8; }
+    .wa-avatar { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background-color: var(--color-accent); color: var(--color-primary); font-weight: 800; }
+    .wa-chat {
+      display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2);
+      padding: var(--space-4) var(--space-3);
+      /* Motif discret en fond, comme une conversation */
+      background-image: radial-gradient(rgba(27, 42, 65, 0.06) 1px, transparent 1px);
+      background-size: 14px 14px;
     }
-    .wa-bulle strong { display: block; color: var(--color-accent); }
+    .wa-jour { align-self: center; font-size: 0.75rem; background-color: #fff; color: var(--color-text-muted); padding: 2px var(--space-3); border-radius: 8px; box-shadow: 0 1px 1px rgba(0,0,0,0.08); }
+    .wa-bulle {
+      position: relative; max-width: 88%;
+      background-color: #fff; color: #111;
+      padding: var(--space-2) var(--space-3) var(--space-1);
+      border-radius: 10px; border-start-start-radius: 0;
+      box-shadow: 0 1px 1px rgba(0,0,0,0.1);
+      font-size: 0.9375rem; line-height: 1.6;
+    }
     .wa-bulle p { margin: 0; white-space: pre-line; }
-    .wa-heure { display: block; text-align: end; font-size: 0.6875rem; color: #94a3b8; margin-block-start: 2px; }
+    .wa-heure { display: block; text-align: end; font-size: 0.6875rem; color: #8A8F98; margin-block-start: 2px; }
 
     /* ---------- Effacement des données ---------- */
-    .reset { padding-block-start: var(--space-12); text-align: center; }
-    .btn-link-danger { color: var(--color-danger); }
-    .btn-link-danger:hover { color: #b91c1c; }
-    .confirm { text-align: start; margin-block-start: var(--space-3); padding: var(--space-4); border: 1px solid #fecaca; border-radius: var(--radius); background-color: var(--color-danger-soft); }
-    .confirm p { margin-block-end: var(--space-4); color: var(--color-heading); }
+    .reset { padding-block-end: var(--space-8); text-align: center; }
+    .btn-link-danger { color: var(--color-danger); text-decoration-color: var(--color-danger); }
+    .confirm { text-align: start; margin-block-start: var(--space-3); padding: var(--space-4); border: 1px solid var(--color-danger); border-radius: var(--radius); background-color: rgba(180, 35, 24, 0.05); }
+    .confirm p { margin-block-end: var(--space-3); }
     .confirm-boutons { display: flex; gap: var(--space-3); }
     .confirm-boutons .btn { flex: 1; }
+    .btn-danger { background-color: var(--color-danger); color: #fff; }
+    .btn-danger:hover { background-color: #8F1C13; }
 
     @media (min-width: 768px) {
+      .demo-layout { max-width: 720px; }
       .actions { flex-direction: row; align-items: center; }
       .phones { grid-template-columns: 1fr 1fr; }
     }
 
-    /* ---------- Impression : uniquement le rôle du jour, en noir et blanc ---------- */
+    /* ---------- Impression : uniquement le rôle du jour ---------- */
     @media print {
       @page { size: A4; margin: 15mm; }
       body { background: #fff; color: #000; font-size: 12pt; }
-      .site-header, .site-footer, .page-band,
+      .site-header, .site-footer,
       main > section:not(#agenda),
       #agenda > *:not(#role),
       #btn-imprimer { display: none !important; }
@@ -204,7 +227,7 @@
       #agenda { padding: 0; }
       #role, #role[hidden] { display: block !important; border: none; box-shadow: none; padding: 0; margin: 0; }
       .role-titre { font-size: 16pt; color: #000; }
-      .role-surtitre { color: #000; font-size: 10pt; }
+      .role-surtitre { color: #000; }
       .role-table { font-size: 11pt; }
       .role-table th, .role-table td { border: 1px solid #000; color: #000; background: none; padding: 6pt 8pt; }
       .role-table thead { display: table-header-group; } /* en-tête répété sur chaque page */
@@ -215,39 +238,25 @@
 </head>
 <body>
 
-  <!-- En-tête collant (styles communs dans style.css) -->
+  <!-- En-tête (styles communs .site-header dans style.css) -->
   <header class="site-header">
     <div class="container site-header-inner">
-      <a href="index.html" class="brand" aria-label="جلسة Galsa، الصفحة الرئيسية">
-        <span class="brand-tile" aria-hidden="true">
-          <svg class="icon" viewBox="0 0 24 24"><path d="M12 4v16M8 20h8M5 7h14"/><path d="M5 7l-3 7a3 3 0 0 0 6 0z"/><path d="M19 7l-3 7a3 3 0 0 0 6 0z"/></svg>
-        </span>
-        <span>جلسة <span class="brand-latin">Galsa</span></span>
+      <a href="index.html" class="logo" aria-label="جلسة Galsa — الصفحة الرئيسية">
+        <span class="logo-ar">جلسة</span>
+        <span class="logo-en ltr">Galsa</span>
       </a>
-      <nav class="site-nav" aria-label="القائمة الرئيسية">
-        <a href="index.html">الرئيسية</a>
-        <a href="demo.html" aria-current="page">الديمو</a>
-        <a href="calcul.html">حاسبة الطعن</a>
-        <a href="avis.html">اقترح علينا</a>
-      </nav>
-      <a href="demo.html" class="btn btn-primary btn-sm">جرّب الديمو</a>
+      <a href="calcul.html" class="btn btn-accent btn-sm">احسب ميعاد الطعن</a>
     </div>
   </header>
 
-  <!-- Bande de contexte -->
-  <section class="page-band">
-    <div class="container">
-      <span class="eyebrow">
-        <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>
-        الديمو
-      </span>
-      <h1>من رسالة المحكمة للأجندة</h1>
-      <p class="page-band-lead">الصق رسالة المحكمة أو ملاحظتك، وجلسة تطلّع منها رقم القضية والمحكمة وميعاد الجلسة.</p>
-      <p class="page-band-note">ديمو تجريبي: البيانات بتتحفظ على جهازك بس، ومفيش حاجة بتتبعت لأي حد.</p>
-    </div>
-  </section>
+  <main class="container demo-layout">
 
-  <main class="container container-narrow demo-layout">
+    <!-- Introduction -->
+    <section class="demo-intro">
+      <h1>من رسالة المحكمة للأجندة</h1>
+      <p>الصق رسالة المحكمة أو ملاحظتك، وجلسة تطلّع منها رقم القضية والمحكمة وميعاد الجلسة.</p>
+      <p class="demo-notice">ديمو تجريبي: البيانات بتتحفظ على جهازك بس، ومفيش حاجة بتتبعت لأي حد.</p>
+    </section>
 
     <!-- Étape 1 : saisie du SMS -->
     <section class="card">
@@ -354,7 +363,7 @@
           </thead>
           <tbody id="role-corps"></tbody>
         </table>
-        <p class="role-pied">جلسة · أداة تنظيمية ولا تغني عن مراجعة المحامي</p>
+        <p class="role-pied">جلسة — أداة تنظيمية ولا تغني عن مراجعة المحامي</p>
       </div>
 
       <p class="agenda-vide" id="agenda-vide">لسه مفيش جلسات. جرّب مثال من فوق وأضفه للأجندة.</p>
@@ -420,22 +429,15 @@
 
   </main>
 
-  <!-- Pied de page fin (styles communs dans style.css) -->
+  <!-- Pied de page (styles communs .site-footer dans style.css) -->
   <footer class="site-footer">
-    <div class="container site-footer-inner">
-      <a href="index.html" class="brand" aria-label="جلسة Galsa، الصفحة الرئيسية">
-        <span class="brand-tile" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M12 4v16M8 20h8M5 7h14"/><path d="M5 7l-3 7a3 3 0 0 0 6 0z"/><path d="M19 7l-3 7a3 3 0 0 0 6 0z"/></svg></span>
-        <span>جلسة <span class="brand-latin">Galsa</span></span>
-      </a>
+    <div class="container">
+      <p class="footer-disclaimer">جلسة أداة تنظيمية ولا تغني عن مراجعة المحامي.</p>
       <nav class="footer-links" aria-label="روابط">
         <a href="index.html">الرئيسية</a>
-        <a href="calcul.html">حاسبة الطعن</a>
+        <a href="calcul.html">حاسبة مواعيد الطعن</a>
         <a href="avis.html">اقترح علينا</a>
       </nav>
-      <p class="footer-meta">
-        <span class="footer-disclaimer">جلسة أداة تنظيمية ولا تغني عن مراجعة المحامي.</span>
-        © ٢٠٢٦ جلسة
-      </p>
     </div>
   </footer>
 
