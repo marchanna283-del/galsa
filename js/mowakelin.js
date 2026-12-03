@@ -2249,7 +2249,9 @@
 
   // Séparateur présent sur le plus de lignes (fonction pure, testée) ; null = une seule colonne
   function detecterSeparateur(texte) {
-    const lignes = texte.split(/\r?\n/).filter(function (l) { return l.trim(); });
+    // Le texte entre guillemets (« "شارع ١، سموحة" ») ne compte pas
+    const lignes = texte.split(/\r?\n/).filter(function (l) { return l.trim(); })
+      .map(function (l) { return l.replace(/"[^"]*"/g, ''); });
     if (!lignes.length) return null;
     let meilleur = null;
     let score = 0;
@@ -2363,6 +2365,75 @@
     verifier('Annulation : ملغي → ساري', basculerAnnulation(annulee).annule, false);
     verifier('Filtre ساري', filtrer(P, 'sari').map(function (p) { return p.id; }), ['p1', 'p3']);
     verifier('Filtre ملغي', filtrer(P, 'malghi').map(function (p) { return p.id; }), ['p2']);
+
+    // Capacité propre à chaque classeur
+    verifier('Capacité propre du classeur', capaciteDe({ numero: '7', capacite: 3 }, 100), 3);
+    verifier('Classeur sans capacité propre = capacité globale', capaciteDe({ numero: '7', capacite: null }, 100), 100);
+    const H2 = [{ id: 'a', numero: '7', capacite: 2, nom: '' }, { id: 'b', numero: '8', capacite: 1, nom: '' }, { id: 'c', numero: '9', capacite: null, nom: '' }];
+    verifier('7 (2/2) et 8 (1/1) pleins → suggestion 9 (vide, capacité globale)', prochaineHafzaLibre('7', P, H2, 100, null), { numero: '9', existe: true });
+    verifier('Même classeurs, 8 en capacité 5 → suggestion 8', prochaineHafzaLibre('7', P, [H2[0], { id: 'b', numero: '8', capacite: 5 }], 100, null), { numero: '8', existe: true });
+    verifier('État selon la capacité propre (2 sur 2 = plein)', etatHafza(compterParHafza(P, null)['7'], capaciteDe(H2[0], 100)).niveau, 'plein');
+
+    // Migration des classeurs
+    const migration = migrerHawafez([{ id: 'x', numero: '7', capacite: 50, nom: 'قديمة' }], P);
+    verifier('Migration : numéro 8 utilisé → classeur créé', migration.hawafez.map(function (h) { return h.numero; }), ['7', '8']);
+    verifier('Migration : classeur existant gardé tel quel', migration.hawafez[0].capacite, 50);
+    verifier('Migration : relancée, rien de plus', migrerHawafez(migration.hawafez, P).ajoutes, 0);
+
+    // Homonymes
+    const C2 = C.concat([{ id: 'c4', nom: 'فلان الفلانى', adresse: 'العطارين', carte: '29001010123456', mobile: '' }]);
+    verifier('Homonymes trouvés malgré ى / ي', clientsDuMemeNom('فلان الفلاني', C2, 'c1').map(function (c) { return c.id; }), ['c4']);
+    verifier('Libellé : nom + carte', libelleClient(C2[3]), 'فلان الفلانى · بطاقة ٢٩٠٠١٠١٠١٢٣٤٥٦');
+    verifier('Libellé : nom + téléphone', libelleClient({ nom: 'علان', mobile: '01000000001' }), 'علان · ٠١٠٠٠٠٠٠٠٠١');
+
+    // Reconnaissance des colonnes (arabe, variantes, anglais)
+    const entetes = { 'اسم الموكل': 'nom', 'الاسم': 'nom', 'الموكل': 'nom', 'Name': 'nom', 'العنوان': 'adresse', 'Address': 'adresse',
+      'تليفون': 'mobile', 'الهاتف': 'mobile', 'Phone': 'mobile', 'رقم البطاقة': 'carte', 'الرقم القومي': 'carte',
+      'رقم التوكيل': 'numero', 'التوكيل': 'numero', 'الحرف': 'lettre', 'سنة': 'annee', 'السنه': 'annee', 'تاريخ التوكيل': 'date',
+      'التاريخ': 'date', 'نوع التوكيل': 'type', 'النوع': 'type', 'مكتب التوثيق': 'bureau', 'المكتب': 'bureau', 'الشهر العقاري': 'bureau',
+      'الحافظة': 'hafza', 'رقم الحافظة': 'hafza', 'الملف': 'hafza', 'ملاحظات': 'notes', 'رقم الموبايل (اختياري)': 'mobile', 'لون': null };
+    Object.keys(entetes).forEach(function (e) { verifier('Colonne « ' + e + ' »', reconnaitreColonne(e), entetes[e]); });
+    verifier('Deux colonnes « الاسم » : la 2e ignorée', correspondanceEntetes(['الاسم', 'العنوان', 'الاسم']), ['nom', 'adresse', null]);
+    verifier('Ligne d\'en-têtes reconnue', ressembleEntetes(['الاسم', 'رقم التوكيل', 'x']), true);
+    verifier('Ligne de données ≠ en-têtes', ressembleEntetes(['فلان الفلاني', '1001', 'أ']), false);
+    verifier('Colonnes devinées sans en-têtes', devinerColonnes([['فلان الفلاني', 'سموحة', '1001', 'أ', '2026', '1'], ['علان العلاني', 'ميامي', '2002', 'ب', '2025', '2']]),
+      ['nom', 'adresse', 'numero', 'lettre', 'annee', 'hafza']);
+
+    // Chiffres arabes, dates, téléphones
+    const corr = ['nom', 'adresse', 'mobile', 'carte', 'numero', 'lettre', 'annee', 'date', 'type', 'bureau', 'hafza', 'notes'];
+    const vide = { clients: [], procurations: [] };
+    const a1 = analyserImport([['ترتان الترتاني', '', '', '', '١٢٣٤', 'حرف ب', '٢٠٢٦', '١٢/٠١/٢٠٢٦', 'خاص', 'المنشية', '٧', '']], corr, vide);
+    verifier('Import : chiffres arabes → numéro, année, classeur', [a1.lignes[0].procuration.numero, a1.lignes[0].procuration.annee, a1.lignes[0].procuration.hafza, a1.lignes[0].procuration.lettre], ['1234', '2026', '7', 'ب']);
+    verifier('Import : date jj/mm/aaaa en chiffres arabes', a1.lignes[0].procuration.date, '2026-01-12');
+    verifier('Date Excel (numéro de série)', lireDate(46023), '2026-01-01');
+    verifier('Date impossible refusée', lireDate('31/02/2026'), false);
+    verifier('Téléphone lu comme nombre : 0 rajouté', mobileImporte(1000000001), '01000000001');
+    const a2 = analyserImport([['', '', '', '', '77', 'ج', '2026', '', '', '', '3', ''], ['زيد', '', '', '123', '', '', '', '', '', '', '', '']], corr, vide);
+    verifier('Import : lignes en erreur avec la raison', a2.lignes.map(function (r) { return r.erreurs; }), [['اسم الموكل ناقص'], ['رقم البطاقة لازم ١٤ رقم']]);
+
+    // Doublons
+    const existants = { clients: C2, procurations: P };
+    const a3 = analyserImport([
+      ['فلان الفلاني', '', '', '29001010123456', '1234', 'أ', '2026', '', '', 'سيدي جابر', '7', ''],   // client c4 + p1 déjà là
+      ['فلان الفلاني', '', '', '29009999999999', '', '', '', '', '', '', '', ''],                       // homonyme, autre carte
+      ['علان العلاني', '', '', '', '', '', '', '', '', '', '', '']                                       // même nom, sans carte ni téléphone
+    ], corr, existants);
+    verifier('Doublon : procuration numéro + lettre + année + bureau', a3.lignes[0].doublonProcuration, true);
+    verifier('Doublon : client même nom + même carte', a3.lignes[0].doublonClient, 'c4');
+    verifier('Pas doublon : même nom, autre carte (homonyme)', a3.lignes[1].doublonClient, null);
+    verifier('Doublon : même nom, sans carte ni téléphone des deux côtés', a3.lignes[2].doublonClient, 'c2');
+    verifier('Choix « تجاهل » : rien ajouté sauf l\'homonyme', [appliquerImport(a3, 'ignorer', existants).ajoutClients, appliquerImport(a3, 'ignorer', existants).ajoutProcurations], [1, 0]);
+    verifier('Choix « ضيف برضه » : tout ajouté', [appliquerImport(a3, 'ajouter', existants).ajoutClients, appliquerImport(a3, 'ajouter', existants).ajoutProcurations], [3, 1]);
+    const a4 = analyserImport([['فلان', '', '', '', '9', 'د', '2026', '', '', '', '4', ''], ['علان', '', '', '', '9', 'د', '2026', '', '', '', '4', '']], corr, vide);
+    const r4 = appliquerImport(a4, 'ignorer', vide);
+    verifier('Même procuration sur 2 lignes → 1 procuration à 2 clients', [r4.ajoutProcurations, r4.procurations[0].clients.length], [1, 2]);
+
+    // Liste collée
+    verifier('Collage Excel (tabulations)', decouperCollage('الاسم\tرقم التوكيل\nفلان الفلاني\t١٢٣٤'), [['الاسم', 'رقم التوكيل'], ['فلان الفلاني', '١٢٣٤']]);
+    verifier('Collage « - » avec espaces : la date garde ses tirets', decouperCollage('فلان - 2026-01-05 - 7'), [['فلان', '2026-01-05', '7']]);
+    verifier('Collage « ، »', decouperCollage('ترتان الترتاني، محرم بك'), [['ترتان الترتاني', 'محرم بك']]);
+    verifier('Collage CSV avec guillemets', decouperCollage('"شارع ١، سموحة",فلان'), [['شارع ١، سموحة', 'فلان']]);
+    verifier('Collage d\'une seule colonne', decouperCollage('فلان\nعلان'), [['فلان'], ['علان']]);
 
     // Libellés et audiences
     verifier('Libellé lisible', phraseResultat(P[0]), 'توكيل رقم ١٢٣٤ حرف أ لسنة ٢٠٢٦، في الحافظة رقم ٧');
