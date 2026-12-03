@@ -42,6 +42,9 @@
   const estIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
+  // Lu par demo.js (bouton « جرّب التنبيه ») pour adapter son message
+  window.galsaPWA = { estIOS: estIOS, estInstallee: estInstallee };
+
   let invite = null;          // événement beforeinstallprompt mis de côté
   let guide = null;           // panneau du guide iPhone (créé à la demande)
   let dernierBouton = null;   // pour rendre le focus à la fermeture du guide
