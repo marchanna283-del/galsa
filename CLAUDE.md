@@ -28,10 +28,12 @@ fluidité sur téléphone. Pas de fonctionnalités "réelles" côté serveur.
 index.html      Page d'accueil / présentation
 demo.html       Démo : saisie d'un SMS/note → agenda d'audiences
 calcul.html     Calculateur de délais de recours (appel, cassation)
+avis.html       Questionnaire « رأيك يهمنا » → réponses envoyées via un lien WhatsApp pré-rempli
 css/style.css   Design system commun (variables, typo, boutons, cartes, formulaires)
 js/index.js     Script de index.html
 js/demo.js      Script de demo.html
 js/calcul.js    Script de calcul.html
+js/avis.js      Script de avis.html (constante NUMERO_WHATSAPP à remplir)
 js/regles.js    Règles de délais (chargé avant calcul.js) — AUCUN délai inventé, null = à valider
 REGLES_A_REMPLIR.md  Tableau en arabe que papa remplit ; à reporter ensuite dans js/regles.js
 assets/         Images, icônes, logo
@@ -57,3 +59,4 @@ Composants disponibles dans `css/style.css` : `.container`, `.btn` (`.btn-primar
 - [x] Page d'accueil (`index.html`) — liste d'attente stockée dans localStorage, clé `galsa_waitlist`
 - [x] Démo agenda (`demo.html`) — extraction par regex (section 2 de `js/demo.js`), audiences dans localStorage, clé `galsa_audiences`
 - [x] Calculateur de délais (`calcul.html`) — squelette prêt, toutes les règles à `null` en attente de papa ; report vendredi / fériés dans `ajusterFinDeDelai` (à valider)
+- [x] Questionnaire (`avis.html`) — lien « رأيك يهمنا » dans tous les pieds de page ; aucun stockage, `NUMERO_WHATSAPP` vide = l'avocat choisit le destinataire

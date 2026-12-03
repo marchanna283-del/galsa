@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>رأيك يهمنا | جلسة</title>
+  <meta name="theme-color" content="#1B2A41">
+  <!-- Police Cairo (Google Fonts) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+
+  <!-- Styles propres au questionnaire (le design commun est dans css/style.css) -->
+  <style>
+    .avis-layout { max-width: 640px; }
+    .avis-intro { padding-block: var(--space-6) var(--space-4); }
+    .avis-intro p { color: var(--color-text-muted); margin: 0; }
+
+    /* Une question = un bloc numéroté */
+    .question { border: none; margin: 0; padding: 0 0 var(--space-6); min-width: 0; }
+    .question + .question { border-block-start: 1px solid var(--color-border); padding-block-start: var(--space-4); }
+    .question legend, .question .form-label { font-weight: 700; color: var(--color-primary); padding: 0; margin-block-end: var(--space-2); }
+    .q-num { color: var(--color-accent); margin-inline-end: var(--space-1); }
+    .facultatif { font-weight: 400; color: var(--color-text-muted); font-size: var(--font-size-sm); }
+
+    /* Choix sous forme de « pastilles » (radio / case à cocher masqués) */
+    .choix { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+    .choix input { position: absolute; opacity: 0; pointer-events: none; }
+    .choix label {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      padding: var(--space-1) var(--space-4);
+      border: 1px solid var(--color-border);
+      border-radius: 999px;
+      background-color: var(--color-surface);
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color var(--transition), border-color var(--transition);
+    }
+    .choix input:checked + label { background-color: var(--color-primary); border-color: var(--color-primary); color: #fff; }
+    .choix input:focus-visible + label { outline: 3px solid var(--color-accent); outline-offset: 2px; }
+
+    /* Note de 1 à 5 : cinq cases égales */
+    .note { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--space-2); }
+    .note label { justify-content: center; border-radius: var(--radius-sm); font-size: var(--font-size-lg); padding: var(--space-1); }
+    .note-legende { display: flex; justify-content: space-between; font-size: var(--font-size-sm); color: var(--color-text-muted); margin-block-start: var(--space-1); }
+
+    .sous-champ { margin-block-start: var(--space-3); }
+
+    .question.has-error legend { color: var(--color-danger); }
+    .question.has-error .choix label { border-color: var(--color-danger); }
+
+    /* Résultat après envoi */
+    .merci { text-align: center; }
+    .merci:focus { outline: none; }
+    .merci-icone { width: 64px; height: 64px; margin: 0 auto var(--space-3); display: grid; place-items: center; border-radius: 50%; background-color: var(--color-success); color: #fff; }
+    .merci-icone svg { width: 32px; height: 32px; }
+    .btn-whatsapp { background-color: #1F7A4D; color: #fff; }
+    .btn-whatsapp:hover { background-color: #17603C; }
+    .merci-actions { display: grid; gap: var(--space-3); margin-block: var(--space-4); }
+    .apercu-message {
+      text-align: start;
+      white-space: pre-line;
+      font-size: var(--font-size-sm);
+      background-color: #EFEBE2;
+      border-radius: var(--radius-sm);
+      padding: var(--space-3);
+      margin: 0 0 var(--space-4);
+    }
+    .btn-link {
+      background: none; border: none; font-family: inherit; font-size: var(--font-size-sm);
+      color: var(--color-primary); text-decoration: underline; text-decoration-color: var(--color-accent);
+      text-underline-offset: 3px; cursor: pointer; padding: var(--space-2);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- En-tête (styles communs .site-header dans style.css) -->
+  <header class="site-header">
+    <div class="container site-header-inner">
+      <a href="index.html" class="logo" aria-label="جلسة Galsa — الصفحة الرئيسية">
+        <span class="logo-ar">جلسة</span>
+        <span class="logo-en ltr">Galsa</span>
+      </a>
+      <a href="demo.html" class="btn btn-accent btn-sm">جرّب الديمو</a>
+    </div>
+  </header>
+
+  <main class="container avis-layout">
+
+    <section class="avis-intro">
+      <h1>رأيك يهمنا</h1>
+      <p>٧ أسئلة سريعة، أقل من دقيقتين. في الآخر بتبعت إجاباتك على واتساب بضغطة واحدة.</p>
+    </section>
+
+    <section class="card" id="carte-form">
+      <form id="form-avis" novalidate>
+
+        <fieldset class="question" id="q-affaires">
+          <legend><span class="q-num">١.</span>بتتابع كام قضية في المتوسط؟</legend>
+          <div class="choix">
+            <input type="radio" name="affaires" id="aff-1" value="أقل من ٢٠"><label for="aff-1">أقل من ٢٠</label>
+            <input type="radio" name="affaires" id="aff-2" value="من ٢٠ لـ ٥٠"><label for="aff-2">من ٢٠ لـ ٥٠</label>
+            <input type="radio" name="affaires" id="aff-3" value="من ٥٠ لـ ١٠٠"><label for="aff-3">من ٥٠ لـ ١٠٠</label>
+            <input type="radio" name="affaires" id="aff-4" value="أكتر من ١٠٠"><label for="aff-4">أكتر من ١٠٠</label>
+          </div>
+        </fieldset>
+
+        <fieldset class="question" id="q-outils">
+          <legend><span class="q-num">٢.</span>بتسجّل جلساتك إزاي النهارده؟ <span class="facultatif">(اختار كل اللي ينطبق)</span></legend>
+          <div class="choix">
+            <input type="checkbox" name="outils" id="out-1" value="أجندة ورق"><label for="out-1">أجندة ورق</label>
+            <input type="checkbox" name="outils" id="out-2" value="إكسل"><label for="out-2">إكسل</label>
+            <input type="checkbox" name="outils" id="out-3" value="تطبيق"><label for="out-3">تطبيق</label>
+            <input type="checkbox" name="outils" id="out-4" value="حاجة تانية"><label for="out-4">حاجة تانية</label>
+          </div>
+          <div class="sous-champ" id="bloc-outil-autre" hidden>
+            <label class="form-label" for="outil-autre">إيه هي؟</label>
+            <input class="form-control" id="outil-autre" name="outilAutre" autocomplete="off" placeholder="مثلًا: النوت في الموبايل">
+          </div>
+        </fieldset>
+
+        <fieldset class="question" id="q-rate">
+          <legend><span class="q-num">٣.</span>حصل قبل كده إن جلسة أو ميعاد طعن فاتك، أو كان هيفوتك؟</legend>
+          <div class="choix">
+            <input type="radio" name="rate" id="rate-oui" value="أيوه"><label for="rate-oui">أيوه</label>
+            <input type="radio" name="rate" id="rate-non" value="لأ"><label for="rate-non">لأ</label>
+          </div>
+        </fieldset>
+
+        <fieldset class="question" id="q-note">
+          <legend><span class="q-num">٤.</span>الديمو ده هيفيدك قد إيه؟</legend>
+          <div class="choix note">
+            <input type="radio" name="note" id="note-1" value="1"><label for="note-1">١</label>
+            <input type="radio" name="note" id="note-2" value="2"><label for="note-2">٢</label>
+            <input type="radio" name="note" id="note-3" value="3"><label for="note-3">٣</label>
+            <input type="radio" name="note" id="note-4" value="4"><label for="note-4">٤</label>
+            <input type="radio" name="note" id="note-5" value="5"><label for="note-5">٥</label>
+          </div>
+          <div class="note-legende"><span>مش مفيد</span><span>مفيد جدًا</span></div>
+        </fieldset>
+
+        <fieldset class="question" id="q-prix">
+          <legend><span class="q-num">٥.</span>تدفع ١٩٩ ج.م في الشهر؟</legend>
+          <div class="choix">
+            <input type="radio" name="prix" id="prix-oui" value="أيوه"><label for="prix-oui">أيوه</label>
+            <input type="radio" name="prix" id="prix-peut" value="يمكن"><label for="prix-peut">يمكن</label>
+            <input type="radio" name="prix" id="prix-non" value="لأ"><label for="prix-non">لأ</label>
+          </div>
+          <div class="sous-champ">
+            <label class="form-label" for="prix-pourquoi">ليه؟ <span class="facultatif">(اختياري)</span></label>
+            <input class="form-control" id="prix-pourquoi" name="prixPourquoi" autocomplete="off" placeholder="مثلًا: غالي شوية، أو يستاهل لو فيه…">
+          </div>
+        </fieldset>
+
+        <div class="question">
+          <label class="form-label" for="manque"><span class="q-num">٦.</span>إيه اللي ناقص؟ <span class="facultatif">(اختياري)</span></label>
+          <textarea class="form-control" id="manque" name="manque" placeholder="أي حاجة نفسك تلاقيها في جلسة"></textarea>
+        </div>
+
+        <div class="question">
+          <label class="form-label" for="telephone"><span class="q-num">٧.</span>رقم موبايلك لو حابب تجرّب جلسة قبل الكل <span class="facultatif">(اختياري)</span></label>
+          <input class="form-control ltr" type="tel" id="telephone" name="telephone" inputmode="numeric" autocomplete="tel" placeholder="01xxxxxxxxx">
+        </div>
+
+        <p class="form-error" id="erreur-avis" role="alert" hidden></p>
+
+        <button type="submit" class="btn btn-accent btn-block">جهّز الرد</button>
+      </form>
+    </section>
+
+    <!-- Affiché après l'envoi : lien WhatsApp pré-rempli -->
+    <section class="card merci" id="merci" tabindex="-1" hidden>
+      <div class="merci-icone" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+      </div>
+      <h2>شكرًا على وقتك!</h2>
+      <p>إجاباتك جاهزة. اضغط الزرار وابعتها على واتساب.</p>
+      <div class="merci-actions">
+        <a class="btn btn-whatsapp btn-block" id="lien-whatsapp" href="#" target="_blank" rel="noopener">ابعت الرد على واتساب</a>
+        <button type="button" class="btn btn-outline btn-block" id="btn-copier">انسخ الرد</button>
+      </div>
+      <p class="apercu-message" id="apercu-message"></p>
+      <button type="button" class="btn-link" id="btn-modifier">عدّل إجاباتك</button>
+    </section>
+
+    <p class="text-center text-muted" style="font-size: var(--font-size-sm); margin-block: var(--space-6);">
+      مفيش حاجة بتتحفظ أو بتتبعت غير لما تضغط بنفسك على زرار واتساب.
+    </p>
+
+  </main>
+
+  <!-- Pied de page (styles communs .site-footer dans style.css) -->
+  <footer class="site-footer">
+    <div class="container">
+      <p class="footer-disclaimer">جلسة أداة تنظيمية ولا تغني عن مراجعة المحامي.</p>
+      <nav class="footer-links" aria-label="روابط">
+        <a href="index.html">الرئيسية</a>
+        <a href="demo.html">الديمو</a>
+        <a href="calcul.html">حاسبة مواعيد الطعن</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script src="js/avis.js"></script>
+</body>
+</html>
