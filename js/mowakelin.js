@@ -22,6 +22,8 @@
    9. Démo : « حمّل أمثلة » (données FICTIVES), « صدّر بياناتك » (JSON),
       « امسح بيانات الديمو » (même effacement que demo.html).
   10. Tests : console → galsaTesterMowakelin(), ou mowakelin.html?tests
+  11. Import Excel / CSV (SheetJS depuis cdnjs) : colonnes reconnues,
+      écran de vérification, doublons, modèle .xlsx à télécharger.
 
    Aucune donnée ne quitte le téléphone. Le dépôt est public :
    uniquement des données FICTIVES dans ce fichier.
@@ -1638,6 +1640,599 @@
     statutOutils('اتمسحت بيانات الديمو ✓');
   });
 
+
+  /* ---------------------------------------------------------
+     11. Import Excel / CSV (et liste collée, section 12)
+     ---------------------------------------------------------
+     Tout se passe dans le navigateur : le fichier n'est envoyé nulle part.
+     - .xlsx / .xls : bibliothèque SheetJS, chargée depuis cdnjs au premier
+       usage (puis gardée par le service worker pour le hors connexion).
+     - .csv : lu directement (UTF-8, sinon windows-1256 pour l'arabe d'Excel).
+     Étapes : lignes brutes → colonnes reconnues → analyse (erreurs,
+     doublons) → écran de vérification → import.
+     Une ligne = un client seul, ou un client + une procuration.
+     --------------------------------------------------------- */
+
+  const URL_SHEETJS = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+
+  // Champs reconnus, dans l'ordre du modèle .xlsx
+  const CHAMPS_IMPORT = [
+    { cle: 'nom', libelle: 'اسم الموكل' },
+    { cle: 'adresse', libelle: 'العنوان' },
+    { cle: 'mobile', libelle: 'الموبايل' },
+    { cle: 'carte', libelle: 'رقم البطاقة' },
+    { cle: 'numero', libelle: 'رقم التوكيل' },
+    { cle: 'lettre', libelle: 'الحرف' },
+    { cle: 'annee', libelle: 'السنة' },
+    { cle: 'date', libelle: 'تاريخ التوكيل' },
+    { cle: 'type', libelle: 'نوع التوكيل' },
+    { cle: 'bureau', libelle: 'مكتب التوثيق' },
+    { cle: 'hafza', libelle: 'رقم الحافظة' },
+    { cle: 'notes', libelle: 'ملاحظات' }
+  ];
+  const CHAMPS_PROCURATION = ['numero', 'lettre', 'annee', 'date', 'type', 'bureau', 'hafza'];
+
+  // En-têtes connus (arabe, variantes, anglais) : comparés après normaliserTexte
+  const SYNONYMES = {
+    nom: ['اسم', 'الاسم', 'اسم الموكل', 'الموكل', 'موكل', 'الموكلين', 'اسم العميل', 'العميل', 'name', 'client', 'client name', 'full name'],
+    adresse: ['العنوان', 'عنوان', 'عنوان الموكل', 'address'],
+    mobile: ['موبايل', 'الموبايل', 'تليفون', 'التليفون', 'الهاتف', 'هاتف', 'محمول', 'المحمول', 'رقم الموبايل', 'رقم التليفون', 'رقم الهاتف', 'phone', 'mobile', 'tel', 'telephone', 'phone number'],
+    carte: ['رقم البطاقة', 'البطاقة', 'بطاقة', 'الرقم القومي', 'رقم قومي', 'national id', 'id', 'id number', 'id card'],
+    numero: ['رقم التوكيل', 'التوكيل', 'توكيل', 'poa', 'poa number', 'number', 'no'],
+    lettre: ['الحرف', 'حرف', 'حرف التوكيل', 'letter'],
+    annee: ['السنة', 'سنة', 'سنة التوكيل', 'year'],
+    date: ['تاريخ التوكيل', 'التاريخ', 'تاريخ', 'date'],
+    type: ['نوع التوكيل', 'النوع', 'نوع', 'type'],
+    bureau: ['مكتب التوثيق', 'المكتب', 'مكتب', 'الشهر العقاري', 'شهر عقاري', 'مكتب الشهر العقاري', 'office', 'notary', 'notary office'],
+    hafza: ['الحافظة', 'رقم الحافظة', 'حافظة', 'الملف', 'ملف', 'رقم الملف', 'folder', 'binder', 'file'],
+    notes: ['ملاحظات', 'ملاحظة', 'notes', 'note', 'remarks']
+  };
+  // Si l'en-tête n'est pas exact : mots-clés, testés dans cet ordre
+  // (ex. « نوع التوكيل » doit donner le type avant « توكيل » → numéro)
+  const MOTS_CLES = [
+    ['hafza', ['حافظه', 'ملف', 'folder', 'binder']],
+    ['carte', ['بطاقه', 'قومي', 'national']],
+    ['date', ['تاريخ', 'date']],
+    ['type', ['نوع', 'type']],
+    ['bureau', ['مكتب', 'شهر عقاري', 'توثيق', 'office', 'notary']],
+    ['mobile', ['موبايل', 'تليفون', 'هاتف', 'محمول', 'phone', 'mobile']],
+    ['adresse', ['عنوان', 'address']],
+    ['lettre', ['حرف', 'letter']],
+    ['annee', ['سنه', 'year']],
+    ['notes', ['ملاحظ', 'note', 'remark']],
+    ['numero', ['توكيل', 'poa']],
+    ['nom', ['اسم', 'موكل', 'عميل', 'name', 'client']]
+  ];
+  const SYNONYMES_NORMALISES = {};
+  Object.keys(SYNONYMES).forEach(function (cle) {
+    SYNONYMES[cle].forEach(function (s) { SYNONYMES_NORMALISES[normaliserTexte(s)] = cle; });
+  });
+
+  // « اسم الموكل » → 'nom' ; inconnu → null (fonction pure, testée)
+  function reconnaitreColonne(entete) {
+    const n = normaliserTexte(entete).replace(/[_\-.:#*()\[\]]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!n) return null;
+    if (SYNONYMES_NORMALISES[n]) return SYNONYMES_NORMALISES[n];
+    for (let i = 0; i < MOTS_CLES.length; i++) {
+      if (MOTS_CLES[i][1].some(function (m) { return n.indexOf(m) !== -1; })) return MOTS_CLES[i][0];
+    }
+    return null;
+  }
+
+  // Correspondance d'une ligne d'en-têtes ; un champ n'est attribué qu'une fois
+  function correspondanceEntetes(entetes) {
+    const pris = {};
+    return entetes.map(function (e) {
+      const champ = reconnaitreColonne(e);
+      if (!champ || pris[champ]) return null;
+      pris[champ] = true;
+      return champ;
+    });
+  }
+
+  // La première ligne ressemble-t-elle à des en-têtes ?
+  function ressembleEntetes(ligne) {
+    const reconnus = ligne.filter(function (c) { return reconnaitreColonne(c); }).length;
+    const nonVides = ligne.filter(function (c) { return String(c == null ? '' : c).trim(); }).length;
+    return reconnus >= 2 || (reconnus >= 1 && nonVides === 1);
+  }
+
+  // Sans en-têtes : on devine chaque colonne d'après son contenu
+  function devinerColonnes(lignes) {
+    const nbCols = lignes.reduce(function (m, l) { return Math.max(m, l.length); }, 0);
+    const pris = {};
+    const resultat = [];
+    let textes = 0;
+    let nombres = 0;
+    for (let col = 0; col < nbCols; col++) {
+      const valeurs = lignes.slice(0, 30).map(function (l) { return chiffresOccidentaux(String(l[col] == null ? '' : l[col]).trim()); })
+        .filter(Boolean);
+      const tous = function (re) { return valeurs.length > 0 && valeurs.every(function (v) { return re.test(v); }); };
+      let champ = null;
+      if (!valeurs.length) champ = null;
+      else if (tous(/^\d{14}$/)) champ = 'carte';
+      else if (tous(/^(\+?20|0)?1\d{9}$/)) champ = 'mobile';
+      else if (tous(/^(\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{4}|\d{4}[\/.\-]\d{1,2}[\/.\-]\d{1,2})$/)) champ = 'date';
+      else if (tous(/^(19|20)\d{2}$/)) champ = 'annee';
+      else if (tous(/^(حرف\s*)?[ء-ي]$/)) champ = 'lettre';
+      else if (tous(/^\d+$/)) { champ = ['numero', 'hafza'][nombres] || null; nombres++; }
+      else if (valeurs.every(function (v) { return TYPES_DE_BASE.indexOf(v) !== -1; })) champ = 'type';
+      else { champ = ['nom', 'adresse'][textes] || null; textes++; }
+      if (champ && pris[champ]) champ = null;
+      if (champ) pris[champ] = true;
+      resultat.push(champ);
+    }
+    return resultat;
+  }
+
+  // Date d'Excel ou texte → « aaaa-mm-jj » ; '' si vide ; false si illisible
+  function lireDate(valeur) {
+    if (valeur == null || valeur === '') return '';
+    const deux = function (n) { return String(n).padStart(2, '0'); };
+    const iso = function (a, m, j) {
+      const d = new Date(a, m - 1, j);
+      return d.getFullYear() === a && d.getMonth() === m - 1 && d.getDate() === j ? a + '-' + deux(m) + '-' + deux(j) : false;
+    };
+    if (typeof valeur === 'number') {
+      // Numéro de série Excel (jours depuis le 30/12/1899)
+      if (valeur < 1000 || valeur > 80000) return false;
+      const d = new Date(Date.UTC(1899, 11, 30) + Math.round(valeur) * 86400000);
+      return iso(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+    }
+    const t = chiffresOccidentaux(String(valeur)).trim();
+    let m = /^(\d{4})[\/.\-](\d{1,2})[\/.\-](\d{1,2})/.exec(t);
+    if (m) return iso(+m[1], +m[2], +m[3]);
+    m = /^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/.exec(t);   // jj/mm/aaaa (usage égyptien)
+    if (m) return iso(+m[3], +m[2], +m[1]);
+    if (/^\d{5}$/.test(t)) return lireDate(+t);
+    return false;
+  }
+
+  // Téléphone lu dans Excel comme nombre : le 0 initial a disparu
+  function mobileImporte(valeur) {
+    let m = chiffresSeuls(valeur);
+    if (/^1\d{9}$/.test(m)) m = '0' + m;
+    if (/^20(1\d{9})$/.test(m)) m = '0' + m.slice(2);
+    return m;
+  }
+
+  function cleProcuration(p) {
+    return [p.numero, p.lettre, p.annee, p.bureau].join('|');
+  }
+
+  // Doublon de client : même nom ET même carte ou même téléphone
+  // (ou, si aucun des deux n'a ni carte ni téléphone, le même nom seul)
+  function clientExistant(c, clients) {
+    const n = normaliserTexte(c.nom);
+    return clients.find(function (x) {
+      if (normaliserTexte(x.nom) !== n) return false;
+      if (c.carte && x.carte) return c.carte === x.carte;
+      if (c.mobile && x.mobile) return c.mobile === x.mobile;
+      return !c.carte && !c.mobile && !x.carte && !x.mobile;
+    }) || null;
+  }
+
+  // Analyse (fonction pure, testée) : lignes de données + correspondance
+  // → { lignes: [...], nbClients, nbProcurations, nbErreurs, nbDoublons }
+  function analyserImport(lignes, correspondance, existants) {
+    const anneeMax = new Date().getFullYear() + 1;
+    const vusClients = {};
+    const vusProcurations = {};
+    const resultat = { lignes: [], nbClients: 0, nbProcurations: 0, nbErreurs: 0, nbDoublons: 0 };
+
+    lignes.forEach(function (ligne, index) {
+      const v = {};
+      correspondance.forEach(function (champ, col) {
+        if (!champ) return;
+        const brut = ligne[col];
+        v[champ] = champ === 'date' && typeof brut === 'number' ? brut : String(brut == null ? '' : brut).replace(/\s+/g, ' ').trim();
+      });
+      const vide = Object.keys(v).every(function (k) { return v[k] === ''; });
+      const r = { index: index, cellules: ligne, vide: vide, erreurs: [], client: null, procuration: null, doublonClient: null, doublonProcuration: false, fusion: false };
+      resultat.lignes.push(r);
+      if (vide) return;
+
+      // Client
+      const client = { nom: v.nom || '', adresse: v.adresse || '', mobile: mobileImporte(v.mobile || ''), carte: chiffresSeuls(v.carte || '') };
+      if (!client.nom) r.erreurs.push('اسم الموكل ناقص');
+      if (v.carte && client.carte.length !== 14) r.erreurs.push('رقم البطاقة لازم ١٤ رقم');
+      if (v.mobile && (client.mobile.length < 7 || client.mobile.length > 15)) r.erreurs.push('رقم الموبايل مش مظبوط');
+
+      // Procuration (si au moins une colonne de procuration est remplie)
+      if (CHAMPS_PROCURATION.some(function (k) { return v[k] !== undefined && v[k] !== ''; })) {
+        const date = lireDate(v.date);
+        const p = {
+          numero: nombreSaisi(v.numero || ''),
+          lettre: String(v.lettre || '').replace(/^حرف\s*/, '').trim(),
+          annee: nombreSaisi(v.annee || ''),
+          date: date || '',
+          type: v.type || '',
+          bureau: v.bureau || '',
+          hafza: nombreSaisi(v.hafza || ''),
+          notes: v.notes || ''
+        };
+        if (!p.numero || !/^[0-9٠-٩\s]+$/.test(String(v.numero))) r.erreurs.push('رقم التوكيل ناقص أو مش أرقام');
+        if (!lettreValide(p.lettre)) r.erreurs.push('الحرف لازم حرف عربي واحد');
+        if (!/^\d{4}$/.test(p.annee) || +p.annee < 1950 || +p.annee > anneeMax) r.erreurs.push('السنة لازم ٤ أرقام');
+        if (!p.hafza || p.hafza === '0') r.erreurs.push('رقم الحافظة ناقص');
+        if (date === false) r.erreurs.push('التاريخ مش مفهوم');
+        r.procuration = p;
+      }
+      r.client = client;
+      if (r.erreurs.length) { resultat.nbErreurs++; return; }
+
+      // Client : une seule fois par fichier (même nom + même carte / téléphone)
+      const cleClient = normaliserTexte(client.nom) + '|' + (client.carte || client.mobile);
+      r.cleClient = cleClient;
+      if (!vusClients[cleClient]) {
+        vusClients[cleClient] = true;
+        const existant = clientExistant(client, existants.clients);
+        if (existant) { r.doublonClient = existant.id; resultat.nbDoublons++; }
+        else resultat.nbClients++;
+      }
+
+      // Procuration : répétée dans le fichier = même procuration, un client de plus
+      if (r.procuration) {
+        const cle = cleProcuration(r.procuration);
+        if (vusProcurations[cle]) {
+          r.fusion = true;
+        } else {
+          vusProcurations[cle] = true;
+          if (existants.procurations.some(function (x) { return cleProcuration(x) === cle; })) {
+            r.doublonProcuration = true;
+            resultat.nbDoublons++;
+          } else {
+            resultat.nbProcurations++;
+          }
+        }
+      }
+    });
+    return resultat;
+  }
+
+  // Applique l'analyse (fonction pure, testée) → nouvelles listes + compteurs.
+  // choix = 'ignorer' (les doublons ne sont pas ajoutés) ou 'ajouter'
+  function appliquerImport(analyse, choix, existants) {
+    const clients = existants.clients.slice();
+    const procurations = existants.procurations.slice();
+    const idsClients = {};
+    const parCle = {};
+    let ajoutClients = 0;
+    let ajoutProcurations = 0;
+    analyse.lignes.forEach(function (r) {
+      if (r.vide || r.erreurs.length) return;
+      if (!idsClients[r.cleClient]) {
+        if (r.doublonClient && choix === 'ignorer') {
+          idsClients[r.cleClient] = r.doublonClient;
+        } else {
+          const c = Object.assign({ id: nouvelId('c') }, r.client);
+          clients.push(c);
+          idsClients[r.cleClient] = c.id;
+          ajoutClients++;
+        }
+      }
+      const idClient = idsClients[r.cleClient];
+      if (!r.procuration) return;
+      const cle = cleProcuration(r.procuration);
+      if (parCle[cle]) {
+        if (parCle[cle].clients.indexOf(idClient) === -1) parCle[cle].clients.push(idClient);
+        return;
+      }
+      if (r.doublonProcuration && choix === 'ignorer') return;
+      const p = Object.assign({ id: nouvelId('p'), annule: false }, r.procuration, { clients: [idClient] });
+      procurations.push(p);
+      parCle[cle] = p;
+      ajoutProcurations++;
+    });
+    return { clients: clients, procurations: procurations, ajoutClients: ajoutClients, ajoutProcurations: ajoutProcurations };
+  }
+
+  // CSV (ou autre séparateur) avec guillemets « "..." » → tableau de lignes
+  function decouperDelimite(texte, sep) {
+    const lignes = [];
+    let ligne = [];
+    let cellule = '';
+    let guillemets = false;
+    for (let i = 0; i < texte.length; i++) {
+      const c = texte[i];
+      if (guillemets) {
+        if (c === '"' && texte[i + 1] === '"') { cellule += '"'; i++; }
+        else if (c === '"') guillemets = false;
+        else cellule += c;
+      } else if (c === '"' && cellule.trim() === '') {
+        guillemets = true;
+        cellule = '';
+      } else if (texte.substr(i, sep.length) === sep) {
+        ligne.push(cellule.trim());
+        cellule = '';
+        i += sep.length - 1;
+      } else if (c === '\n' || c === '\r') {
+        if (c === '\r' && texte[i + 1] === '\n') i++;
+        ligne.push(cellule.trim());
+        lignes.push(ligne);
+        ligne = [];
+        cellule = '';
+      } else {
+        cellule += c;
+      }
+    }
+    if (cellule !== '' || ligne.length) { ligne.push(cellule.trim()); lignes.push(ligne); }
+    return lignes;
+  }
+
+  // Retire les lignes entièrement vides
+  function lignesNonVides(lignes) {
+    return lignes.filter(function (l) { return l.some(function (c) { return String(c == null ? '' : c).trim() !== ''; }); });
+  }
+
+  /* --- Interface --- */
+
+  const ei = {
+    btnImporter: document.getElementById('btn-importer'),
+    fichier: document.getElementById('fichier-import'),
+    btnModele: document.getElementById('btn-modele'),
+    statut: document.getElementById('statut-import'),
+    verif: document.getElementById('verif'),
+    source: document.getElementById('verif-source'),
+    resume: document.getElementById('verif-resume'),
+    tableau: document.getElementById('verif-tableau'),
+    erreurs: document.getElementById('verif-erreurs'),
+    doublons: document.getElementById('verif-doublons'),
+    doublonsTitre: document.getElementById('verif-doublons-titre'),
+    doublonsListe: document.getElementById('verif-doublons-liste'),
+    valider: document.getElementById('btn-valider-import'),
+    annuler: document.getElementById('btn-annuler-import')
+  };
+
+  // Import en cours : { source, entetes, donnees, correspondance, decalage, analyse }
+  let importEnCours = null;
+
+  function statutImport(message, erreur) {
+    ei.statut.textContent = message;
+    ei.statut.classList.toggle('is-erreur', !!erreur);
+    ei.statut.hidden = false;
+  }
+
+  // Charge SheetJS une seule fois (cdnjs ; ensuite depuis le cache du service worker)
+  let promesseSheetJS = null;
+  function chargerSheetJS() {
+    if (window.XLSX) return Promise.resolve(window.XLSX);
+    if (promesseSheetJS) return promesseSheetJS;
+    promesseSheetJS = new Promise(function (ok, ko) {
+      const script = document.createElement('script');
+      script.src = URL_SHEETJS;
+      script.crossOrigin = 'anonymous';
+      script.onload = function () { window.XLSX ? ok(window.XLSX) : ko(new Error('XLSX')); };
+      script.onerror = function () { promesseSheetJS = null; script.remove(); ko(new Error('réseau')); };
+      document.head.appendChild(script);
+    });
+    return promesseSheetJS;
+  }
+
+  // Prépare l'écran de vérification à partir de lignes brutes
+  function preparerVerification(lignesBrutes, source) {
+    const lignes = lignesNonVides(lignesBrutes);
+    if (!lignes.length) {
+      statutImport('مفيش بيانات في ' + source + '.', true);
+      return;
+    }
+    const avecEntetes = ressembleEntetes(lignes[0]);
+    const donnees = avecEntetes ? lignes.slice(1) : lignes;
+    const nbCols = lignes.reduce(function (m, l) { return Math.max(m, l.length); }, 0);
+    const entetes = [];
+    for (let i = 0; i < nbCols; i++) entetes.push(avecEntetes ? String(lignes[0][i] == null ? '' : lignes[0][i]) : 'عمود ' + enChiffresArabes(i + 1));
+    const correspondance = avecEntetes ? correspondanceEntetes(entetes) : devinerColonnes(donnees);
+    importEnCours = { source: source, avecEntetes: avecEntetes, entetes: entetes, donnees: donnees, correspondance: correspondance };
+    ei.statut.hidden = true;
+    afficherVerification();
+    ei.verif.hidden = false;
+    ei.verif.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    ei.verif.focus({ preventScroll: true });
+  }
+
+  function puce(texte, classe) {
+    const li = creer('li', classe || null, texte);
+    ei.resume.appendChild(li);
+  }
+
+  // Valeur affichée dans l'aperçu (dates Excel lisibles)
+  function celluleAffichee(valeur, champ) {
+    if (champ === 'date') {
+      const d = lireDate(valeur);
+      if (d) return dateLisible(d);
+    }
+    return String(valeur == null ? '' : valeur);
+  }
+
+  function afficherVerification() {
+    const imp = importEnCours;
+    const existants = { clients: lireClients(), procurations: lireProcurations() };
+    imp.analyse = analyserImport(imp.donnees, imp.correspondance, existants);
+    const a = imp.analyse;
+    const decalage = imp.avecEntetes ? 2 : 1;   // numéro de ligne dans le fichier
+
+    ei.source.textContent = imp.source + ' · ' + enChiffresArabes(imp.donnees.length) + ' سطر' +
+      (imp.avecEntetes ? '' : ' (من غير عناوين للعواميد: راجع العواميد كويس)');
+    ei.resume.textContent = '';
+    puce(enChiffresArabes(a.nbClients) + ' موكل جديد');
+    puce(enChiffresArabes(a.nbProcurations) + ' توكيل جديد');
+    if (a.nbDoublons) puce(enChiffresArabes(a.nbDoublons) + ' مكرر', 'is-neutre');
+    if (a.nbErreurs) puce(enChiffresArabes(a.nbErreurs) + ' سطر فيه أخطاء', 'is-erreur');
+
+    // Tableau d'aperçu : une liste déroulante par colonne + 10 premières lignes
+    ei.tableau.textContent = '';
+    const thead = document.createElement('thead');
+    const tr = document.createElement('tr');
+    tr.appendChild(creer('th', null, 'سطر'));
+    imp.entetes.forEach(function (entete, col) {
+      const th = document.createElement('th');
+      const select = creer('select', 'form-control');
+      select.setAttribute('aria-label', 'العمود ' + enChiffresArabes(col + 1) + (imp.avecEntetes ? ' «' + entete + '»' : ''));
+      select.appendChild(new Option('تجاهل العمود', ''));
+      CHAMPS_IMPORT.forEach(function (c) { select.appendChild(new Option(c.libelle, c.cle)); });
+      select.value = imp.correspondance[col] || '';
+      select.addEventListener('change', function () {
+        const champ = select.value || null;
+        // Un champ ne peut venir que d'une colonne
+        if (champ) imp.correspondance = imp.correspondance.map(function (x) { return x === champ ? null : x; });
+        imp.correspondance[col] = champ;
+        afficherVerification();
+        const meme = ei.tableau.querySelectorAll('select')[col];
+        if (meme) meme.focus();
+      });
+      th.appendChild(select);
+      if (imp.avecEntetes) th.appendChild(creer('span', 'verif-entete', entete || '(فاضي)'));
+      tr.appendChild(th);
+    });
+    tr.appendChild(creer('th', null, 'ملاحظة'));
+    thead.appendChild(tr);
+    ei.tableau.appendChild(thead);
+
+    const tbody = document.createElement('tbody');
+    a.lignes.slice(0, 10).forEach(function (r) {
+      const ligne = creer('tr', r.erreurs.length ? 'is-erreur' : null);
+      ligne.appendChild(creer('td', 'verif-num', enChiffresArabes(r.index + decalage)));
+      imp.entetes.forEach(function (_, col) {
+        const champ = imp.correspondance[col];
+        ligne.appendChild(creer('td', champ ? null : 'colonne-ignoree', celluleAffichee(r.cellules[col], champ)));
+      });
+      let raison = '';
+      if (r.erreurs.length) raison = r.erreurs.join('، ');
+      else if (r.doublonProcuration) raison = 'التوكيل موجود قبل كده';
+      else if (r.doublonClient) raison = 'الموكل موجود قبل كده';
+      else if (r.fusion) raison = 'موكل تاني لنفس التوكيل';
+      else if (!r.vide) raison = r.procuration ? 'موكل + توكيل' : 'موكل بس';
+      ligne.appendChild(creer('td', 'verif-raison', raison));
+      tbody.appendChild(ligne);
+    });
+    ei.tableau.appendChild(tbody);
+
+    // Toutes les lignes en erreur (elles ne seront pas importées)
+    const enErreur = a.lignes.filter(function (r) { return r.erreurs.length; });
+    ei.erreurs.textContent = '';
+    ei.erreurs.hidden = !enErreur.length;
+    if (enErreur.length) {
+      ei.erreurs.appendChild(creer('h4', 'verif-titre', 'أسطر فيها أخطاء (مش هتتضاف)'));
+      const ul = creer('ul', 'verif-liste');
+      enErreur.slice(0, 30).forEach(function (r) {
+        ul.appendChild(creer('li', null, 'سطر ' + enChiffresArabes(r.index + decalage) + ': ' + r.erreurs.join('، ')));
+      });
+      if (enErreur.length > 30) ul.appendChild(creer('li', null, 'و' + enChiffresArabes(enErreur.length - 30) + ' أسطر تانية.'));
+      ei.erreurs.appendChild(ul);
+    }
+
+    // Doublons, avec le choix « تجاهل » / « ضيف برضه »
+    const doublons = a.lignes.filter(function (r) { return !r.erreurs.length && (r.doublonProcuration || (r.doublonClient && !r.fusion)); });
+    ei.doublons.hidden = !a.nbDoublons;
+    ei.doublonsTitre.textContent = enChiffresArabes(a.nbDoublons) + ' مكرر: موجودين قبل كده عندك';
+    ei.doublonsListe.textContent = '';
+    doublons.slice(0, 10).forEach(function (r) {
+      const texte = r.doublonProcuration
+        ? titreProcuration(r.procuration) + (r.procuration.bureau ? ' · ' + libelleBureau(r.procuration.bureau) : '')
+        : 'الموكل ' + libelleClient(r.client);
+      ei.doublonsListe.appendChild(creer('li', null, 'سطر ' + enChiffresArabes(r.index + decalage) + ': ' + texte));
+    });
+    if (doublons.length > 10) ei.doublonsListe.appendChild(creer('li', null, 'و' + enChiffresArabes(doublons.length - 10) + ' تانيين.'));
+
+    const rien = !a.nbClients && !a.nbProcurations && !a.nbDoublons;
+    ei.valider.disabled = rien;
+  }
+
+  function fermerVerification() {
+    importEnCours = null;
+    ei.verif.hidden = true;
+  }
+
+  ei.annuler.addEventListener('click', function () {
+    fermerVerification();
+    ei.btnImporter.focus();
+  });
+
+  ei.valider.addEventListener('click', function () {
+    if (!importEnCours) return;
+    const choix = (ei.doublons.querySelector('input:checked') || {}).value || 'ignorer';
+    const existants = { clients: lireClients(), procurations: lireProcurations() };
+    const r = appliquerImport(importEnCours.analyse, choix, existants);
+    if (!sauverClients(r.clients) || !sauverProcurations(r.procurations)) {
+      statutImport('ما قدرناش نحفظ على الجهاز ده (ممكن التصفح الخاص أو المساحة خلصت).', true);
+      return;
+    }
+    r.procurations.forEach(function (p) { if (p.type) memoriserType(p.type); });
+    const erreurs = importEnCours.analyse.nbErreurs;
+    fermerVerification();
+    rafraichir();   // les classeurs inconnus sont créés ici (assurerHawafez)
+    statutImport('اتضاف ' + enChiffresArabes(r.ajoutClients) + ' موكل و' + enChiffresArabes(r.ajoutProcurations) + ' توكيل ✓' +
+      (erreurs ? ' (' + enChiffresArabes(erreurs) + ' سطر فيه أخطاء ما اتضافش)' : ''));
+    ei.statut.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+
+  // Lecture du fichier choisi
+  function lireFichier(fichier) {
+    const nom = fichier.name || 'الملف';
+    const extension = (nom.split('.').pop() || '').toLowerCase();
+    if (extension === 'csv' || extension === 'txt') {
+      return fichier.arrayBuffer().then(function (buffer) {
+        let texte = new TextDecoder('utf-8').decode(buffer);
+        // Excel enregistre souvent l'arabe en windows-1256
+        if (texte.indexOf('�') !== -1) {
+          try { texte = new TextDecoder('windows-1256').decode(buffer); } catch (e) { /* on garde l'UTF-8 */ }
+        }
+        texte = texte.replace(/^﻿/, '');
+        const premiere = texte.split(/\r?\n/)[0] || '';
+        const sep = premiere.indexOf(';') !== -1 && premiere.indexOf(',') === -1 ? ';' : (premiere.indexOf('\t') !== -1 ? '\t' : ',');
+        preparerVerification(decouperDelimite(texte, sep), nom);
+      });
+    }
+    if (extension !== 'xlsx' && extension !== 'xls') {
+      statutImport('الملف لازم يكون Excel (xlsx أو xls) أو CSV.', true);
+      return Promise.resolve();
+    }
+    statutImport('بنقرا الملف…');
+    return Promise.all([chargerSheetJS(), fichier.arrayBuffer()]).then(function (r) {
+      const XLSX = r[0];
+      const classeur = XLSX.read(r[1], { type: 'array' });
+      const feuille = classeur.Sheets[classeur.SheetNames[0]];
+      // raw : nombres et numéros de série des dates gardés tels quels (lus par lireDate)
+      const lignes = XLSX.utils.sheet_to_json(feuille, { header: 1, raw: true, defval: '' });
+      preparerVerification(lignes, nom);
+    });
+  }
+
+  ei.btnImporter.addEventListener('click', function () {
+    ei.fichier.value = '';
+    ei.fichier.click();
+  });
+
+  ei.fichier.addEventListener('change', function () {
+    const fichier = ei.fichier.files && ei.fichier.files[0];
+    if (!fichier) return;
+    lireFichier(fichier).catch(function (e) {
+      statutImport(e && e.message === 'réseau'
+        ? 'محتاجين نت أول مرة عشان نقرا ملفات Excel. جرّب تاني، أو احفظ الملف CSV.'
+        : 'ما قدرناش نقرا الملف ده. اتأكد إنه Excel أو CSV.', true);
+    });
+  });
+
+  // Modèle .xlsx vide avec les bons en-têtes + 2 lignes d'exemple FICTIVES
+  ei.btnModele.addEventListener('click', function () {
+    statutImport('بنجهّز النموذج…');
+    chargerSheetJS().then(function (XLSX) {
+      const lignes = [
+        CHAMPS_IMPORT.map(function (c) { return c.libelle; }),
+        ['فلان الفلاني', 'شارع ١٠، سموحة، الإسكندرية', '01000000000', '', '1001', 'أ', '2026', '12/01/2026', 'عام قضايا', 'سيدي جابر', '1', 'مثال، امسح السطر ده'],
+        ['علان العلاني', 'شارع ٢٥، ميامي، الإسكندرية', '', '', '457', 'ب', '2025', '03/06/2025', 'خاص', 'المنشية', '1', 'مثال، امسح السطر ده']
+      ];
+      const feuille = XLSX.utils.aoa_to_sheet(lignes);
+      feuille['!cols'] = CHAMPS_IMPORT.map(function (c) { return { wch: c.cle === 'adresse' || c.cle === 'notes' ? 28 : 16 }; });
+      const classeur = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(classeur, feuille, 'التوكيلات');
+      classeur.Workbook = { Views: [{ RTL: true }] };   // feuille de droite à gauche
+      XLSX.writeFile(classeur, 'galsa-namouzag.xlsx');
+      statutImport('اتنزّل النموذج ✓ املاه واستورده.');
+    }).catch(function () {
+      statutImport('محتاجين نت عشان نجهّز النموذج. جرّب تاني.', true);
+    });
+  });
 
   /* ---------------------------------------------------------
      10. Tests (fonctions pures, sans toucher au localStorage)
