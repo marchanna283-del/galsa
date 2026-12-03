@@ -59,6 +59,11 @@
     /* Carte résultat modifiable */
     #carte-resultat { margin-block-start: var(--space-4); scroll-margin-top: 80px; }
     .form-row { display: grid; grid-template-columns: 2fr 1fr; gap: var(--space-3); }
+    .form-row-egal { grid-template-columns: 1fr 1fr; }
+    /* Bloc « أطراف القضية » (SMS du parquet) : affiché seulement s'il y a des parties */
+    .bloc-parties { border-inline-start: 3px solid var(--color-accent-soft-2); padding-inline-start: var(--space-3); margin-block-end: var(--space-4); }
+    .bloc-parties[hidden] { display: none; }
+    .bloc-titre { margin: 0 0 var(--space-2); font-size: var(--font-size-sm); font-weight: 700; color: var(--color-heading); }
     .form-control.is-missing { border-style: dashed; border-color: var(--color-accent); background-color: var(--color-accent-soft); }
     .form-buttons { display: flex; gap: var(--space-3); }
     .form-buttons .btn-accent { flex: 1; }
@@ -298,6 +303,11 @@
         </div>
 
         <div class="form-group">
+          <label class="form-label" for="f-nature">نوع القضية <span class="text-muted">(اختياري)</span></label>
+          <input class="form-control" id="f-nature" name="nature" autocomplete="off" placeholder="مثال: جنح، اشهاد وفاة ووراثة">
+        </div>
+
+        <div class="form-group">
           <label class="form-label" for="f-tribunal">المحكمة</label>
           <input class="form-control" id="f-tribunal" name="tribunal" autocomplete="off">
         </div>
@@ -305,6 +315,23 @@
         <div class="form-group">
           <label class="form-label" for="f-circuit">الدائرة</label>
           <input class="form-control" id="f-circuit" name="circuit" autocomplete="off">
+        </div>
+
+        <!-- Rempli à partir des SMS du parquet (شاكي/ ضد/ تهمة/) ; caché sinon -->
+        <div class="bloc-parties" id="bloc-parties" hidden>
+          <p class="bloc-titre">أطراف القضية</p>
+          <div class="form-group">
+            <label class="form-label" for="f-plaignant">الشاكي</label>
+            <input class="form-control" id="f-plaignant" name="plaignant" autocomplete="off">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="f-adversaire">ضد</label>
+            <input class="form-control" id="f-adversaire" name="adversaire" autocomplete="off">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="f-accusation">التهمة</label>
+            <input class="form-control" id="f-accusation" name="accusation" autocomplete="off">
+          </div>
         </div>
 
         <div class="form-group">
@@ -332,6 +359,17 @@
             <option value="إحالة للخبراء">
             <option value="شطب">
           </datalist>
+        </div>
+
+        <div class="form-row form-row-egal">
+          <div class="form-group">
+            <label class="form-label" for="f-numero-demande">رقم الطلب <span class="text-muted">(اختياري)</span></label>
+            <input class="form-control" id="f-numero-demande" name="numeroDemande" inputmode="numeric" autocomplete="off">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="f-code-demande">كود الطلب <span class="text-muted">(اختياري)</span></label>
+            <input class="form-control ltr" id="f-code-demande" name="codeDemande" dir="ltr" autocomplete="off" spellcheck="false">
+          </div>
         </div>
 
         <p class="form-error" id="erreur-form" role="alert" hidden></p>
