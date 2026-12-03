@@ -286,6 +286,8 @@
     /* ---------- Import : écran de vérification ---------- */
     .import .outils-boutons .btn { gap: var(--space-2); }
     .verif { margin-block-start: var(--space-4); scroll-margin-top: 80px; }
+    .coller { margin-block-start: var(--space-4); }
+    .coller textarea { min-height: 180px; font-size: var(--font-size-sm); }
     .verif:focus { outline: none; }
     .verif-source { margin: 0 0 var(--space-3); font-size: var(--font-size-sm); color: var(--color-text-muted); overflow-wrap: anywhere; }
     .verif-chiffres { list-style: none; margin: 0 0 var(--space-4); padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
@@ -316,7 +318,7 @@
     .vide { text-align: center; color: var(--color-text-muted); padding: var(--space-6); border: 1px dashed var(--color-border-input); border-radius: var(--radius); background-color: var(--color-surface); margin: 0; }
     @media (min-width: 640px) {
       .grille-2 { grid-template-columns: 1fr 1fr; }
-      .outils-boutons { flex-direction: row; }
+      .outils-boutons { flex-direction: row; flex-wrap: wrap; }
     }
   </style>
 </head>
@@ -657,7 +659,21 @@
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8L12 3.5 16.5 8"/><path d="M4.5 15.5v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3"/></svg>
           استورد ملف
         </button>
+        <button type="button" class="btn btn-outline btn-block-mobile" id="btn-coller" aria-expanded="false" aria-controls="zone-coller">الصق قايمة</button>
         <button type="button" class="btn btn-outline btn-block-mobile" id="btn-modele">نزّل النموذج</button>
+      </div>
+
+      <!-- Liste collée (Excel, CSV, texte séparé par - , ،) : même vérification que l'import -->
+      <div class="card coller" id="zone-coller" hidden>
+        <label class="form-label" for="texte-colle">الصق القايمة هنا</label>
+        <textarea class="form-control" id="texte-colle" rows="8" dir="auto" spellcheck="false" aria-describedby="aide-colle"
+          placeholder="اسم الموكل - العنوان - رقم التوكيل - الحرف - السنة - رقم الحافظة&#10;فلان الفلاني - سموحة - 1001 - أ - 2026 - 1"></textarea>
+        <small class="form-hint" id="aide-colle">سطر لكل موكل أو توكيل. انسخ من Excel على طول، أو افصل بين الخانات بـ «-» أو «,» أو «،». لو أول سطر فيه عناوين العواميد هنستخدمها.</small>
+        <p class="form-error" id="erreur-colle" role="alert" hidden></p>
+        <div class="form-boutons">
+          <button type="button" class="btn btn-primary" id="btn-analyser-colle">راجع القايمة</button>
+          <button type="button" class="btn btn-outline" id="btn-annuler-colle">إلغاء</button>
+        </div>
       </div>
       <input type="file" id="fichier-import" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" hidden>
       <p class="statut-outils" id="statut-import" role="status" hidden></p>

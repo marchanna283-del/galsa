@@ -24,6 +24,7 @@
   10. Tests : console → galsaTesterMowakelin(), ou mowakelin.html?tests
   11. Import Excel / CSV (SheetJS depuis cdnjs) : colonnes reconnues,
       écran de vérification, doublons, modèle .xlsx à télécharger.
+  12. Coller une liste (tabulations, CSV, « - », « , », « ، »).
 
    Aucune donnée ne quitte le téléphone. Le dépôt est public :
    uniquement des données FICTIVES dans ce fichier.
@@ -2159,6 +2160,7 @@
     }
     r.procurations.forEach(function (p) { if (p.type) memoriserType(p.type); });
     const erreurs = importEnCours.analyse.nbErreurs;
+    if (importEnCours.source === 'القايمة الملصوقة') document.getElementById('texte-colle').value = '';
     fermerVerification();
     rafraichir();   // les classeurs inconnus sont créés ici (assurerHawafez)
     statutImport('اتضاف ' + enChiffresArabes(r.ajoutClients) + ' موكل و' + enChiffresArabes(r.ajoutProcurations) + ' توكيل ✓' +
@@ -2232,6 +2234,71 @@
     }).catch(function () {
       statutImport('محتاجين نت عشان نجهّز النموذج. جرّب تاني.', true);
     });
+  });
+
+
+  /* ---------------------------------------------------------
+     12. Coller une liste (copiée depuis Excel, CSV, ou texte)
+     ---------------------------------------------------------
+     Séparateur détecté : tabulation (Excel) > « ، » > « , » > « ; »
+     > « - » entouré d'espaces > « - ». Ensuite : même vérification
+     que l'import de fichier (en-têtes reconnus ou colonnes devinées).
+     --------------------------------------------------------- */
+
+  const SEPARATEURS = ['\t', '،', ',', ';', ' - ', '-'];
+
+  // Séparateur présent sur le plus de lignes (fonction pure, testée) ; null = une seule colonne
+  function detecterSeparateur(texte) {
+    const lignes = texte.split(/\r?\n/).filter(function (l) { return l.trim(); });
+    if (!lignes.length) return null;
+    let meilleur = null;
+    let score = 0;
+    SEPARATEURS.forEach(function (sep) {
+      const n = lignes.filter(function (l) { return l.indexOf(sep) !== -1; }).length;
+      if (n > score) { meilleur = sep; score = n; }
+    });
+    // Au moins la moitié des lignes doivent l'utiliser
+    return score >= Math.ceil(lignes.length / 2) ? meilleur : null;
+  }
+
+  // Texte collé → lignes de cellules (fonction pure, testée)
+  function decouperCollage(texte) {
+    const propre = String(texte || '').replace(/^﻿/, '').replace(/ /g, ' ');
+    const sep = detecterSeparateur(propre);
+    if (!sep) return propre.split(/\r?\n/).map(function (l) { return [l.trim()]; });
+    return decouperDelimite(propre, sep);
+  }
+
+  const ek = {
+    bouton: document.getElementById('btn-coller'),
+    zone: document.getElementById('zone-coller'),
+    texte: document.getElementById('texte-colle'),
+    erreur: document.getElementById('erreur-colle'),
+    analyser: document.getElementById('btn-analyser-colle'),
+    annuler: document.getElementById('btn-annuler-colle')
+  };
+
+  function basculerCollage(ouvrir) {
+    ek.zone.hidden = !ouvrir;
+    ek.bouton.setAttribute('aria-expanded', String(ouvrir));
+    ek.erreur.hidden = true;
+    if (ouvrir) { fermerVerification(); ek.texte.focus(); }
+  }
+
+  ek.bouton.addEventListener('click', function () { basculerCollage(ek.zone.hidden); });
+  ek.annuler.addEventListener('click', function () { basculerCollage(false); ek.bouton.focus(); });
+  ek.analyser.addEventListener('click', function () {
+    const lignes = lignesNonVides(decouperCollage(ek.texte.value));
+    if (!lignes.length) {
+      ek.erreur.textContent = 'الصق القايمة الأول.';
+      ek.erreur.hidden = false;
+      ek.texte.focus();
+      return;
+    }
+    ek.erreur.hidden = true;
+    ek.zone.hidden = true;
+    ek.bouton.setAttribute('aria-expanded', 'false');
+    preparerVerification(lignes, 'القايمة الملصوقة');
   });
 
   /* ---------------------------------------------------------
