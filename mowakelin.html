@@ -261,9 +261,18 @@
     .avert.is-plein p { color: var(--color-danger); font-weight: 700; }
     .avert .btn { margin-block-start: var(--space-2); }
 
+    /* ---------- Outils de démo ---------- */
+    .outils { margin-block-start: var(--space-12); padding-block-start: var(--space-6); border-block-start: 1px solid var(--color-border); }
+    .outils-titre { font-size: var(--font-size-lg); }
+    .outils-boutons { display: flex; flex-direction: column; gap: var(--space-2); }
+    .outils-boutons .btn { gap: var(--space-2); }
+    .statut-outils { margin: 0 0 var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius); border: 1px solid var(--color-accent-soft-2); background-color: var(--color-accent-soft); color: var(--color-accent); font-size: var(--font-size-sm); font-weight: 600; }
+    #btn-reset { margin-block-start: var(--space-2); }
+
     .vide { text-align: center; color: var(--color-text-muted); padding: var(--space-6); border: 1px dashed var(--color-border-input); border-radius: var(--radius); background-color: var(--color-surface); margin: 0; }
     @media (min-width: 640px) {
       .grille-2 { grid-template-columns: 1fr 1fr; }
+      .outils-boutons { flex-direction: row; }
     }
   </style>
 </head>
@@ -526,6 +535,29 @@
 
       <p class="vide" id="vide-hawafez">لسه مفيش حوافظ. رقم الحافظة بيتكتب في كل توكيل.</p>
       <ul class="liste" id="liste-hawafez"></ul>
+    </section>
+
+    <!-- Démo : exemples fictifs, export JSON, effacement (confirmation dans la page) -->
+    <section class="outils" aria-labelledby="titre-outils">
+      <h2 class="outils-titre" id="titre-outils">بيانات الديمو</h2>
+      <div class="outils-boutons">
+        <button type="button" class="btn btn-outline btn-block-mobile" id="btn-exemples">حمّل أمثلة</button>
+        <button type="button" class="btn btn-outline btn-block-mobile" id="btn-exporter">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11M7.5 10.5L12 15l4.5-4.5"/><path d="M4.5 15.5v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3"/></svg>
+          صدّر بياناتك
+        </button>
+      </div>
+      <p class="form-hint">الأمثلة أسماء وأرقام وهمية. «صدّر بياناتك» بينزّل ملف فيه الأجندة والموكلين والتوكيلات.</p>
+      <p class="statut-outils" id="statut-outils" role="status" hidden></p>
+
+      <button type="button" class="btn-link btn-link-danger" id="btn-reset" aria-expanded="false" aria-controls="confirm-reset">امسح بيانات الديمو</button>
+      <div class="confirm" id="confirm-reset" hidden>
+        <p><strong>متأكد؟</strong> ده هيمسح كل الجلسات والموكلين والتوكيلات وبيانات الديمو المحفوظة على الجهاز ده، ومش هينفع ترجّعها.</p>
+        <div class="confirm-boutons">
+          <button type="button" class="btn btn-danger" id="btn-reset-oui">أيوه، امسح</button>
+          <button type="button" class="btn btn-outline" id="btn-reset-non">لأ، رجوع</button>
+        </div>
+      </div>
     </section>
 
   </main>

@@ -1000,9 +1000,13 @@ const TESTS_VARIANTES_SMS = [
      10. Effacement des données de démo
      ---------------------------------------------------------
      On supprime uniquement les clés qui commencent par « galsa_ »
-     (agenda + liste d'attente) et non tout localStorage : sur GitHub
-     Pages, plusieurs sites partagent le même domaine *.github.io.
+     (agenda + liste d'attente) et celles du registre des procurations
+     (CLES_REGISTRE, mêmes clés que js/mowakelin.js), et non tout
+     localStorage : sur GitHub Pages, plusieurs sites partagent le même
+     domaine *.github.io. Le choix du thème (galsa-theme) est gardé.
      --------------------------------------------------------- */
+
+  const CLES_REGISTRE = ['galsa-clients', 'galsa-procurations', 'galsa-types-procuration', 'galsa-capacite-classeur'];
 
   function effacerDonneesGalsa() {
     try {
@@ -1011,6 +1015,7 @@ const TESTS_VARIANTES_SMS = [
         const cle = localStorage.key(i);
         if (cle && cle.indexOf('galsa_') === 0) cles.push(cle);
       }
+      CLES_REGISTRE.forEach(function (cle) { cles.push(cle); });
       cles.forEach(function (cle) { localStorage.removeItem(cle); });
     } catch (e) { /* stockage indisponible : rien à effacer */ }
   }

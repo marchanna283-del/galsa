@@ -15,6 +15,8 @@
       alertes à 90 % et 100 %, classeur suivant suggéré s'il est plein.
    8. Recherche unique (nom, numéro, lettre, année, classeur, bureau),
       chiffres arabes ou occidentaux, sans tenir compte de أ/إ/ا, ة/ه, ى/ي.
+   9. Démo : « حمّل أمثلة » (données FICTIVES), « صدّر بياناتك » (JSON),
+      « امسح بيانات الديمو » (même effacement que demo.html).
 
    Aucune donnée ne quitte le téléphone. Le dépôt est public :
    uniquement des données FICTIVES dans ce fichier.
@@ -1119,6 +1121,141 @@
   er.champ.addEventListener('input', afficherRecherche);
   er.champ.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') { er.champ.value = ''; afficherRecherche(); }
+  });
+
+
+  /* ---------------------------------------------------------
+     9. Outils de démo : exemples, export, effacement
+     --------------------------------------------------------- */
+
+  // Exemples 100 % FICTIFS (noms « فلان / علان / ترتان », numéros inventés) :
+  // le dépôt est public, jamais de vraies données ici.
+  const EXEMPLES_CLIENTS = [
+    { cle: 'f', nom: 'فلان الفلاني', adresse: 'شارع ١٠، سموحة، الإسكندرية' },
+    { cle: 'a', nom: 'علان العلاني', adresse: 'شارع ٢٥، ميامي، الإسكندرية' },
+    { cle: 't', nom: 'ترتان الترتاني', adresse: 'شارع ٧، محرم بك، الإسكندرية' }
+  ];
+  // 6 procurations dans 2 classeurs (1 et 2) : une annulée, une à 2 clients
+  const EXEMPLES_PROCURATIONS = [
+    { numero: '1001', lettre: 'أ', annee: '2026', date: '2026-01-12', type: 'عام قضايا', bureau: 'سيدي جابر', clients: ['f'], hafza: '1', notes: '', annule: false },
+    { numero: '1002', lettre: 'أ', annee: '2026', date: '2026-01-12', type: 'عام قضايا', bureau: 'سيدي جابر', clients: ['f', 'a'], hafza: '1', notes: 'توكيل مشترك (مثال)', annule: false },
+    { numero: '457', lettre: 'ب', annee: '2025', date: '2025-06-03', type: 'خاص', bureau: 'المنشية', clients: ['a'], hafza: '1', notes: '', annule: false },
+    { numero: '2310', lettre: 'ج', annee: '2026', date: '2026-03-22', type: 'عام', bureau: 'محرم بك', clients: ['t'], hafza: '2', notes: '', annule: false },
+    { numero: '88', lettre: 'د', annee: '2024', date: '2024-11-30', type: 'عام قضايا', bureau: 'المنشية', clients: ['t'], hafza: '2', notes: 'اتلغى (مثال)', annule: true },
+    { numero: '3105', lettre: 'أ', annee: '2026', date: '2026-05-18', type: 'عام قضايا', bureau: 'سيدي جابر', clients: ['a'], hafza: '2', notes: '', annule: false }
+  ];
+
+  // Ajoute les exemples sans doublon (client de même nom réutilisé, procuration déjà là ignorée)
+  function chargerExemples() {
+    const clients = lireClients();
+    const procurations = lireProcurations();
+    const ids = {};
+    let nbClients = 0;
+    let nbProcurations = 0;
+    EXEMPLES_CLIENTS.forEach(function (ex) {
+      let c = clients.find(function (x) { return normaliserTexte(x.nom) === normaliserTexte(ex.nom); });
+      if (!c) {
+        c = { id: nouvelId('c'), nom: ex.nom, adresse: ex.adresse, mobile: '', carte: '' };
+        clients.push(c);
+        nbClients++;
+      }
+      ids[ex.cle] = c.id;
+    });
+    EXEMPLES_PROCURATIONS.forEach(function (ex) {
+      const existe = procurations.some(function (p) {
+        return p.numero === ex.numero && p.lettre === ex.lettre && p.annee === ex.annee && p.bureau === ex.bureau;
+      });
+      if (existe) return;
+      procurations.push(Object.assign({}, ex, { id: nouvelId('p'), clients: ex.clients.map(function (k) { return ids[k]; }) }));
+      nbProcurations++;
+    });
+    sauverClients(clients);
+    sauverProcurations(procurations);
+    return { clients: nbClients, procurations: nbProcurations };
+  }
+
+  // Toutes les données Galsa du téléphone, dans un seul objet
+  function donneesExport() {
+    return {
+      application: 'Galsa',
+      format: 1,
+      exporte_le: new Date().toISOString(),
+      agenda: lireAudiences(),
+      clients: lireClients(),
+      procurations: lireProcurations(),
+      types_procuration: lireListe(CLES.types),
+      capacite_classeur: lireCapacite()
+    };
+  }
+
+  const eo = {
+    exemples: document.getElementById('btn-exemples'),
+    exporter: document.getElementById('btn-exporter'),
+    statut: document.getElementById('statut-outils'),
+    reset: document.getElementById('btn-reset'),
+    confirm: document.getElementById('confirm-reset'),
+    oui: document.getElementById('btn-reset-oui'),
+    non: document.getElementById('btn-reset-non')
+  };
+
+  function statutOutils(message) {
+    eo.statut.textContent = message;
+    eo.statut.hidden = false;
+  }
+
+  eo.exemples.addEventListener('click', function () {
+    const n = chargerExemples();
+    rafraichir();
+    statutOutils(n.clients || n.procurations
+      ? 'اتضافت الأمثلة ✓ ' + enChiffresArabes(n.clients) + ' موكلين و' + enChiffresArabes(n.procurations) + ' توكيلات.'
+      : 'الأمثلة موجودة بالفعل.');
+  });
+
+  eo.exporter.addEventListener('click', function () {
+    const d = new Date();
+    const jour = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const blob = new Blob([JSON.stringify(donneesExport(), null, 2)], { type: 'application/json' });
+    const lien = document.createElement('a');
+    lien.href = URL.createObjectURL(blob);
+    lien.download = 'galsa-' + jour + '.json';
+    document.body.appendChild(lien);
+    lien.click();
+    lien.remove();
+    setTimeout(function () { URL.revokeObjectURL(lien.href); }, 1000);
+    statutOutils('اتنزّل الملف ✓ ' + lien.download);
+  });
+
+  // Effacement : clés « galsa_ » (agenda, liste d'attente) + clés du registre.
+  // Le choix du thème (galsa-theme) est gardé. Même liste dans js/demo.js.
+  function effacerDonneesGalsa() {
+    try {
+      const cles = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const cle = localStorage.key(i);
+        if (cle && cle.indexOf('galsa_') === 0) cles.push(cle);
+      }
+      Object.keys(CLES).forEach(function (k) { cles.push(CLES[k]); });
+      cles.forEach(function (cle) { localStorage.removeItem(cle); });
+    } catch (e) { /* stockage indisponible : rien à effacer */ }
+  }
+
+  function basculerConfirmReset(ouvrir) {
+    eo.confirm.hidden = !ouvrir;
+    eo.reset.setAttribute('aria-expanded', String(ouvrir));
+    if (ouvrir) { eo.statut.hidden = true; eo.non.focus(); }
+  }
+
+  eo.reset.addEventListener('click', function () { basculerConfirmReset(eo.confirm.hidden); });
+  eo.non.addEventListener('click', function () { basculerConfirmReset(false); eo.reset.focus(); });
+  eo.oui.addEventListener('click', function () {
+    effacerDonneesGalsa();
+    basculerConfirmReset(false);
+    fermerFormulaire();
+    fermerFormulaireClient();
+    fermerFiche();
+    eh.champ.value = enChiffresArabes(lireCapacite());
+    rafraichir();
+    statutOutils('اتمسحت بيانات الديمو ✓');
   });
 
   /* ---------------------------------------------------------
