@@ -67,10 +67,93 @@
     .onglet:hover { background-color: var(--color-hover-bg); color: var(--color-heading); }
     .onglet[aria-selected="true"] { background-color: var(--color-accent-soft); color: var(--color-accent); }
     .onglet:focus-visible { outline: none; box-shadow: var(--ring); }
-    .onglet-compte { font-family: var(--font-latin); font-weight: 600; color: var(--color-text-muted); margin-inline-start: var(--space-1); }
+    .onglet-compte { font-weight: 600; color: var(--color-text-muted); margin-inline-start: var(--space-1); }
     .panneau:focus { outline: none; }
     .panneau-entete { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-block-end: var(--space-4); }
     .panneau-entete h2 { margin: 0; font-size: var(--font-size-lg); }
+    .carte-form { margin-block-end: var(--space-5); scroll-margin-top: 80px; }
+    .grille-ref { display: grid; grid-template-columns: 1.6fr 1fr 1.2fr; gap: var(--space-3); }
+    .champ-suite { margin-block-start: var(--space-2); }
+    .groupe-clients { border: none; padding: 0; margin-inline: 0; min-width: 0; }
+    .groupe-clients legend { padding: 0; }
+    .choix-clients { display: grid; gap: var(--space-1); max-height: 240px; overflow-y: auto; }
+    .choix-clients:empty { display: none; }
+    .case {
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+      min-height: 44px;
+      padding-inline: var(--space-3);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-sm);
+      background-color: var(--color-input-bg);
+      color: var(--color-heading);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .case:has(input:checked) { border-color: var(--color-accent); background-color: var(--color-accent-soft); }
+    .case input { width: 1.1rem; height: 1.1rem; accent-color: var(--color-accent); flex-shrink: 0; }
+    .case small { font-weight: 400; color: var(--color-text-muted); }
+    #btn-nouveau-client { margin-block-start: var(--space-2); }
+    .nouveau-client { margin-block-start: var(--space-3); padding: var(--space-4); border: 1px dashed var(--color-border-input); border-radius: var(--radius); }
+    .form-boutons { display: flex; gap: var(--space-3); }
+    .form-boutons .btn-primary { flex: 1; }
+
+    /* ---------- Filtre ---------- */
+    .filtres { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-end: var(--space-4); }
+    .filtre {
+      font-family: inherit;
+      font-size: var(--font-size-sm);
+      font-weight: 600;
+      min-height: 40px;
+      padding-inline: var(--space-4);
+      border: 1px solid var(--color-border-input);
+      border-radius: var(--radius-full);
+      background-color: var(--color-surface);
+      color: var(--color-heading);
+      cursor: pointer;
+    }
+    .filtre:hover { border-color: var(--color-accent); color: var(--color-accent); }
+    .filtre[aria-pressed="true"] { background-color: var(--color-accent-soft); border-color: var(--color-accent); color: var(--color-accent); }
+    .filtre span { color: var(--color-text-muted); }
+
+    /* ---------- Cartes de procuration ---------- */
+    .liste { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+    .tawkil {
+      background-color: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius);
+      padding: var(--space-4);
+      box-shadow: var(--shadow-xs);
+      scroll-margin-top: 80px;
+    }
+    .tawkil.is-new { animation: flash 2s ease; }
+    @keyframes flash { 0%, 40% { border-color: var(--color-accent); box-shadow: var(--ring); } }
+    .tawkil-entete { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); }
+    .tawkil-titre { margin: 0; font-size: var(--font-size-base); font-weight: 800; }
+    .tawkil p { margin: var(--space-1) 0 0; font-size: var(--font-size-sm); }
+    .tawkil-meta { color: var(--color-text); }
+    .tawkil-clients { color: var(--color-heading); font-weight: 600; display: flex; gap: var(--space-2); align-items: baseline; }
+    .tawkil-clients .icon { width: 1rem; height: 1rem; flex-shrink: 0; color: var(--color-accent); align-self: center; }
+    .tawkil-notes { color: var(--color-text-muted); white-space: pre-line; }
+    .tawkil-actions { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin-block-start: var(--space-3); padding-block-start: var(--space-3); border-block-start: 1px solid var(--color-border); }
+    .tawkil-actions .btn-link { font-size: var(--font-size-sm); }
+    .btn-link-danger { color: var(--color-danger); }
+    .btn-link-danger:hover { color: var(--color-danger-hover); }
+    /* Procuration annulée : grisée (couleurs, pas d'opacité, pour garder le contraste) */
+    .tawkil.is-annule { background-color: var(--color-bg); border-style: dashed; border-color: var(--color-border-input); box-shadow: none; }
+    .tawkil.is-annule .tawkil-titre { color: var(--color-text-muted); }
+    .tawkil.is-annule .tawkil-meta,
+    .tawkil.is-annule .tawkil-clients { color: var(--color-text-muted); }
+    .tawkil.is-annule .tawkil-clients .icon { color: var(--color-text-muted); }
+    .badge-annule { background-color: var(--color-surface); border-color: var(--color-border-input); color: var(--color-text-muted); }
+
+    /* Confirmation dans la page (pas de confirm() du navigateur) */
+    .confirm { margin-block-start: var(--space-3); padding: var(--space-4); border: 1px solid var(--color-danger-line); border-radius: var(--radius); background-color: var(--color-danger-soft); }
+    .confirm p { margin: 0 0 var(--space-3); color: var(--color-heading); }
+    .confirm-boutons { display: flex; gap: var(--space-3); }
+    .confirm-boutons .btn { flex: 1; }
+
     .vide { text-align: center; color: var(--color-text-muted); padding: var(--space-6); border: 1px dashed var(--color-border-input); border-radius: var(--radius); background-color: var(--color-surface); margin: 0; }
   </style>
 </head>
@@ -132,8 +215,97 @@
 
     <!-- Onglet 1 : procurations -->
     <section class="panneau" role="tabpanel" id="panneau-tawkilat" aria-labelledby="onglet-tawkilat" tabindex="-1">
-      <div class="panneau-entete"><h2>التوكيلات</h2></div>
-      <p class="vide">لسه مفيش توكيلات.</p>
+      <div class="panneau-entete">
+        <h2>التوكيلات</h2>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-ajout-tawkil" aria-expanded="false" aria-controls="carte-tawkil">+ إضافة توكيل</button>
+      </div>
+
+      <!-- Formulaire d'ajout / de modification (rempli par mowakelin.js en mode édition) -->
+      <div class="card card-accent carte-form" id="carte-tawkil" hidden>
+        <h3 class="card-title" id="titre-form-tawkil">إضافة توكيل</h3>
+        <form id="form-tawkil" novalidate>
+          <div class="grille-ref">
+            <div class="form-group">
+              <label class="form-label" for="t-numero">رقم التوكيل</label>
+              <input class="form-control" id="t-numero" name="numero" inputmode="numeric" autocomplete="off">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="t-lettre">الحرف</label>
+              <!-- Liste des lettres + saisie libre (une seule lettre arabe) -->
+              <input class="form-control" id="t-lettre" name="lettre" list="lettres" maxlength="2" autocomplete="off">
+              <datalist id="lettres"></datalist>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="t-annee">السنة</label>
+              <input class="form-control" id="t-annee" name="annee" inputmode="numeric" maxlength="4" autocomplete="off">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="t-date">تاريخ التوكيل</label>
+            <input class="form-control" type="date" id="t-date" name="date">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="t-type">نوع التوكيل</label>
+            <select class="form-control" id="t-type" name="type"></select>
+            <!-- Type personnalisé : affiché si « نوع تاني » est choisi, mémorisé à l'enregistrement -->
+            <input class="form-control champ-suite" id="t-type-autre" name="typeAutre" autocomplete="off" placeholder="اكتب نوع التوكيل" aria-label="نوع التوكيل (نوع تاني)" hidden>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="t-bureau">مكتب التوثيق</label>
+            <input class="form-control" id="t-bureau" name="bureau" autocomplete="off" placeholder="مثال: مكتب توثيق سيدي جابر">
+          </div>
+
+          <fieldset class="form-group groupe-clients" id="groupe-clients">
+            <legend class="form-label">الموكلين <span class="text-muted">(واحد أو أكتر)</span></legend>
+            <div class="choix-clients" id="choix-clients"><!-- Cases à cocher générées par mowakelin.js --></div>
+            <p class="form-hint" id="choix-clients-vide">لسه مفيش موكلين. ضيف موكل جديد من هنا.</p>
+            <button type="button" class="btn-link" id="btn-nouveau-client" aria-expanded="false" aria-controls="nouveau-client">+ موكل جديد</button>
+            <!-- Création rapide d'un client sans quitter le formulaire -->
+            <div class="nouveau-client" id="nouveau-client" hidden>
+              <div class="form-group">
+                <label class="form-label" for="nc-nom">اسم الموكل</label>
+                <input class="form-control" id="nc-nom" autocomplete="off">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="nc-adresse">العنوان</label>
+                <input class="form-control" id="nc-adresse" autocomplete="off">
+              </div>
+              <p class="form-error" id="nc-erreur" role="alert" hidden></p>
+              <button type="button" class="btn btn-outline btn-sm" id="nc-ajouter">أضف الموكل</button>
+            </div>
+          </fieldset>
+
+          <div class="form-group">
+            <label class="form-label" for="t-hafza">رقم الحافظة</label>
+            <input class="form-control" id="t-hafza" name="hafza" inputmode="numeric" autocomplete="off">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="t-notes">ملاحظات <span class="text-muted">(اختياري)</span></label>
+            <textarea class="form-control" id="t-notes" name="notes" rows="2"></textarea>
+          </div>
+
+          <p class="form-error" id="erreur-tawkil" role="alert" hidden></p>
+
+          <div class="form-boutons">
+            <button type="submit" class="btn btn-primary" id="btn-sauver-tawkil">احفظ التوكيل</button>
+            <button type="button" class="btn btn-outline" id="btn-annuler-tawkil">إلغاء</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Filtre par statut (boutons à bascule, aria-pressed) -->
+      <div class="filtres" role="group" aria-label="اعرض">
+        <button type="button" class="filtre" data-filtre="tous" aria-pressed="true">الكل <span data-compte="tous"></span></button>
+        <button type="button" class="filtre" data-filtre="sari" aria-pressed="false">ساري <span data-compte="sari"></span></button>
+        <button type="button" class="filtre" data-filtre="malghi" aria-pressed="false">ملغي <span data-compte="malghi"></span></button>
+      </div>
+
+      <p class="vide" id="vide-tawkilat">لسه مفيش توكيلات. اضغط «إضافة توكيل».</p>
+      <ul class="liste" id="liste-tawkilat"></ul>
     </section>
 
     <!-- Onglet 2 : clients -->
