@@ -2824,6 +2824,67 @@
     verifier('Libellé lisible', phraseResultat(P[0]), 'توكيل رقم ١٢٣٤ حرف أ لسنة ٢٠٢٦، في الحافظة رقم ٧');
     verifier('Audience de l\'agenda reliée au client (ى / ي, espaces)', audiencesDuClient('فلان الفلاني', [{ client: ' فلان  الفلانى ' }, { client: 'علان' }]).length, 1);
 
+    // Listes de choix : type et bureau ajoutés sans doublon
+    const lt = ajouterSansDoublon(TYPES_DE_BASE, 'بيع  وشراء', cleComparaison);
+    verifier('Nouveau type ajouté à la liste', [lt.ajoute, lt.liste.length, lt.valeur], [true, 4, 'بيع وشراء']);
+    verifier('Type en double (espaces) : non ajouté, orthographe existante', ajouterSansDoublon(TYPES_DE_BASE, 'عام  قضايا', cleComparaison), { liste: TYPES_DE_BASE, valeur: 'عام قضايا', ajoute: false });
+    verifier('Type en double (أ/ا, ة/ه, ى/ي)', ajouterSansDoublon(['توكيل إدارة أملاك'], 'توكيل اداره املاك', cleComparaison).ajoute, false);
+    verifier('Nouveau bureau ajouté', ajouterSansDoublon(['سيدي جابر'], 'العطارين', cleBureau).liste, ['سيدي جابر', 'العطارين']);
+    verifier('Bureau en double : « مكتب توثيق سيدى جابر » = « سيدي جابر »', ajouterSansDoublon(['سيدي جابر'], 'مكتب توثيق  سيدى جابر', cleBureau).valeur, 'سيدي جابر');
+    verifier('Migration des bureaux des procurations existantes', migrerListe([], [], P, 'bureau', cleBureau), { liste: ['سيدي جابر', 'المنشية', 'محرم بك'], ajoutes: 3 });
+    verifier('Migration des bureaux : relancée, rien de plus', migrerListe(['سيدي جابر', 'المنشيه', 'محرم بك'], [], P, 'bureau', cleBureau).ajoutes, 0);
+    verifier('Migration des types : types de base non recopiés', migrerListe([], TYPES_DE_BASE, P, 'type', cleComparaison).ajoutes, 0);
+    verifier('Usage d\'un bureau (pas supprimable)', usageValeur('مكتب توثيق محرم بك', P, 'bureau', cleBureau), 1);
+    verifier('Bureau inutilisé (supprimable)', usageValeur('العطارين', P, 'bureau', cleBureau), 0);
+
+    // Numéro dans le classeur
+    const PS = [
+      { id: 's1', numero: '1', lettre: 'أ', annee: '2026', hafza: '7', serie: '1' },
+      { id: 's2', numero: '2', lettre: 'أ', annee: '2026', hafza: '7', serie: '2' },
+      { id: 's3', numero: '3', lettre: 'أ', annee: '2026', hafza: '7', serie: '4' },
+      { id: 's4', numero: '4', lettre: 'أ', annee: '2026', hafza: '8', serie: '1' }
+    ];
+    verifier('Numéro auto = premier libre du classeur (trou comblé)', prochainSerieLibre('7', PS, 100, null), '3');
+    verifier('Numéro auto dans un classeur vide', prochainSerieLibre('9', PS, 100, null), '1');
+    verifier('Classeur plein : pas de numéro libre', prochainSerieLibre('7', PS, 2, null), '');
+    verifier('Numéros libres du classeur', texteNumeros(numerosLibres('7', PS, 10, null)), '٣، من ٥ لـ ١٠');
+    verifier('Doublon de numéro refusé', erreurSerie('2', '7', PS, 100, null).indexOf('متاخد') !== -1, true);
+    verifier('Même numéro dans un autre classeur accepté', erreurSerie('2', '8', PS, 100, null), '');
+    verifier('La procuration modifiée garde son numéro', erreurSerie('2', '7', PS, 100, 's2'), '');
+    verifier('Dépassement de capacité refusé', erreurSerie('101', '7', PS, 100, null).indexOf('سعتها') !== -1, true);
+    verifier('Numéro = capacité accepté', erreurSerie('100', '7', PS, 100, null), '');
+    const ms = migrerSeries([
+      { id: 'm1', hafza: '7', serie: '' }, { id: 'm2', hafza: '7', serie: '2' }, { id: 'm3', hafza: '7' }, { id: 'm4', hafza: '8' }, { id: 'm5', hafza: '7' }
+    ], [{ id: 'h', numero: '7', capacite: 3, nom: '' }], 100);
+    verifier('Migration des numéros dans l\'ordre d\'ajout', ms.procurations.map(function (p) { return p.serie; }), ['1', '2', '3', '1', '4']);
+    verifier('Migration des numéros : relancée, rien de plus', migrerSeries(ms.procurations, [], 100).ajoutes, 0);
+    verifier('Recherche « ٧/٢٣ » = classeur 7, numéro 23', requetePlace('٧/٢٣'), { hafza: '7', serie: '23' });
+    verifier('Recherche « حافظة ٧ رقم ٢٣ »', requetePlace('حافظة ٧ رقم ٢٣'), { hafza: '7', serie: '23' });
+    verifier('Recherche « الحافظة رقم ٧، رقم ٢٣ »', requetePlace('الحافظة رقم ٧، رقم ٢٣'), { hafza: '7', serie: '23' });
+    verifier('« 1234/إ/2026 » n\'est pas une place', requetePlace('1234/إ/2026'), null);
+    verifier('Recherche « ٧/٤ » trouve la procuration', ids(rechercher('٧/٤', PS, [])), 's3');
+    verifier('Recherche « 1234/2026 » sans place : recherche normale', ids(rechercher('1234/2026', P, C)), 'p1');
+    verifier('Libellé « الحافظة رقم ٧، رقم ٤ »', libellePlace(PS[2]), 'الحافظة رقم ٧، رقم ٤');
+
+    // Import : colonne du numéro dans le classeur
+    ['الرقم جوه الحافظة', 'مسلسل', 'رقم المسلسل', 'المسلسل', 'م', 'Serial'].forEach(function (e) { verifier('Colonne « ' + e + ' »', reconnaitreColonne(e), 'serie'); });
+    verifier('« رقم الحافظة » reste le classeur', reconnaitreColonne('رقم الحافظة'), 'hafza');
+    const corrS = ['nom', 'numero', 'lettre', 'annee', 'hafza', 'serie'];
+    const exS = { clients: [], procurations: PS, hawafez: [{ id: 'h', numero: '7', capacite: 50, nom: '' }], capacite: 100 };
+    const a5 = analyserImport([
+      ['فلان', '10', 'ب', '2026', '٧', '٣'],     // libre → ok
+      ['علان', '11', 'ب', '2026', '7', '2'],     // pris par s2
+      ['ترتان', '12', 'ب', '2026', '7', '60'],   // > capacité 50
+      ['زيد', '13', 'ب', '2026', '7', '3'],      // pris par la 1re ligne du fichier
+      ['عمرو', '10', 'ب', '2026', '7', '3'],     // même procuration que la 1re ligne : client de plus
+      ['بكر', '14', 'ب', '2026', '9', '']        // sans numéro : donné par la migration
+    ], corrS, exS);
+    verifier('Import : numéro en chiffres arabes lu', a5.lignes[0].procuration.serie, '3');
+    verifier('Import : erreurs de numéro (pris, capacité, pris dans le fichier)', a5.lignes.map(function (r) { return r.erreurs.length; }), [0, 1, 1, 1, 0, 0]);
+    verifier('Import : compteurs', [a5.nbProcurations, a5.nbErreurs], [2, 3]);
+    const r5 = appliquerImport(a5, 'ignorer', exS);
+    verifier('Import : numéros après migration', migrerSeries(r5.procurations, exS.hawafez, 100).procurations.slice(4).map(function (p) { return p.hafza + '/' + p.serie + '/' + p.clients.length; }), ['7/3/2', '9/1/1']);
+
     let echecs = 0;
     cas.forEach(function (c) {
       if (c.ok) console.log('✓ ' + c.nom);

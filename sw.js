@@ -15,7 +15,7 @@
    le nouveau cache est créé et les anciens sont supprimés à l'activation.
    ========================================================= */
 
-const VERSION = 'galsa-v3';
+const VERSION = 'galsa-v4';
 const CACHE_SITE = VERSION + '-site';        // fichiers du site, pré-chargés
 const CACHE_POLICES = VERSION + '-polices';  // Google Fonts, gardées à la volée
 const CACHE_LIBS = VERSION + '-libs';        // SheetJS (import Excel), depuis cdnjs
