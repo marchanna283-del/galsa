@@ -8,6 +8,9 @@
    3. Le résultat s'affiche dans un formulaire modifiable.
    4. « أضف للأجندة » enregistre l'audience dans localStorage.
    5. L'agenda est affiché trié par date, avec badges « النهارده » / « بكرة ».
+   6. « رول النهارده » : rôle du jour imprimable (CSS @media print dans demo.html).
+   7. Aperçus WhatsApp : rappel à l'avocat (veille, 20 h) et message au client.
+   8. « امسح بيانات الديمو » : efface les données Galsa, confirmation dans la page.
 
    Toutes les regex sont regroupées dans la section 2 :
    pour gérer un nouveau format de SMS, c'est là qu'il faut agir.
@@ -309,7 +312,30 @@ const EXEMPLES_SMS = [
     btnAnnuler: document.getElementById('btn-annuler'),
     liste: document.getElementById('liste-audiences'),
     vide: document.getElementById('agenda-vide'),
-    compteur: document.getElementById('compteur')
+    compteur: document.getElementById('compteur'),
+    // Rôle du jour
+    btnRole: document.getElementById('btn-role'),
+    role: document.getElementById('role'),
+    roleTitre: document.getElementById('role-titre'),
+    roleVide: document.getElementById('role-vide'),
+    roleTable: document.getElementById('role-table'),
+    roleCorps: document.getElementById('role-corps'),
+    btnImprimer: document.getElementById('btn-imprimer'),
+    // Aperçus WhatsApp
+    apercuVide: document.getElementById('apercu-vide'),
+    apercuContenu: document.getElementById('apercu-contenu'),
+    apercuChoix: document.getElementById('apercu-choix'),
+    waJourAvocat: document.getElementById('wa-jour-avocat'),
+    waBulleAvocat: document.getElementById('wa-bulle-avocat'),
+    waJourClient: document.getElementById('wa-jour-client'),
+    waBulleClient: document.getElementById('wa-bulle-client'),
+    waClientNom: document.getElementById('wa-client-nom'),
+    // Effacement des données
+    btnReset: document.getElementById('btn-reset'),
+    confirmReset: document.getElementById('confirm-reset'),
+    btnResetOui: document.getElementById('btn-reset-oui'),
+    btnResetNon: document.getElementById('btn-reset-non'),
+    resetOk: document.getElementById('reset-ok')
   };
 
   // Champs du formulaire, dans le même ordre que l'objet renvoyé par extraire()
@@ -343,6 +369,8 @@ const EXEMPLES_SMS = [
       champ.value = donnees[nom] || '';
       champ.classList.toggle('is-missing', !champ.value);
     });
+    // Le client n'apparaît pas dans les SMS du tribunal : saisie manuelle, sans signalement
+    el.form.elements.client.value = donnees.client || '';
     el.erreurForm.hidden = true;
     el.carte.hidden = false;
   }
@@ -387,7 +415,7 @@ const EXEMPLES_SMS = [
 
   // Dès qu'un champ est rempli, il n'est plus signalé comme manquant
   el.form.addEventListener('input', function (e) {
-    if (e.target.classList) e.target.classList.toggle('is-missing', !e.target.value);
+    if (e.target.classList && e.target.name !== 'client') e.target.classList.toggle('is-missing', !e.target.value);
     el.erreurForm.hidden = true;
   });
 
@@ -401,6 +429,7 @@ const EXEMPLES_SMS = [
     const f = el.form.elements;
     const audience = {};
     CHAMPS.forEach(function (nom) { audience[nom] = normaliser(f[nom].value).trim(); });
+    audience.client = f.client.value.trim();
 
     if (!audience.numero) {
       el.erreurForm.textContent = 'اكتب رقم القضية.';
@@ -471,6 +500,7 @@ const EXEMPLES_SMS = [
       (n > 1 ? ' — ' + texteDelai(n) : '');
     corps.appendChild(creer('p', 'audience-infos', infos));
 
+    if (a.client) corps.appendChild(creer('p', 'audience-client', 'الموكل: ' + a.client));
     if (a.decision) corps.appendChild(creer('p', 'audience-decision', 'القرار: ' + enChiffresArabes(a.decision)));
     li.appendChild(corps);
 
@@ -506,7 +536,170 @@ const EXEMPLES_SMS = [
 
     el.vide.hidden = liste.length > 0;
     el.compteur.textContent = liste.length ? enChiffresArabes(aVenir.length) + ' جلسة جاية' : '';
+
+    afficherRole(liste);
+    afficherApercus(aVenir);
   }
+
+  /* ---------------------------------------------------------
+     8. Rôle du jour (« رول النهارده »)
+     --------------------------------------------------------- */
+
+  // Libellé du numéro d'affaire : « ١٥٤٣ لسنة ٢٠٢٤ »
+  function libelleAffaire(a) {
+    return enChiffresArabes(a.numero) + (a.annee ? ' لسنة ' + enChiffresArabes(a.annee) : '');
+  }
+
+  // Cellule de tableau ; data-label sert à l'affichage en blocs sur mobile
+  function cellule(texte, etiquette, classe) {
+    const td = creer('td', classe || null, texte || '—');
+    if (etiquette) td.setAttribute('data-label', etiquette);
+    return td;
+  }
+
+  // Remplit le rôle avec les audiences du jour, triées par tribunal puis circuit
+  // (l'ordre dans lequel l'avocat passe d'une salle à l'autre).
+  function afficherRole(liste) {
+    const duJour = liste
+      .filter(function (a) { return joursRestants(a.date) === 0; })
+      .sort(function (x, y) {
+        return (x.tribunal || '').localeCompare(y.tribunal || '', 'ar') ||
+               (x.circuit || '').localeCompare(y.circuit || '', 'ar');
+      });
+
+    el.roleTitre.textContent = 'يوم ' + new Date().toLocaleDateString('ar-EG',
+      { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    el.roleCorps.textContent = '';
+    duJour.forEach(function (a, i) {
+      const tr = document.createElement('tr');
+      tr.appendChild(cellule(enChiffresArabes(i + 1), null, 'role-num'));
+      tr.appendChild(cellule(libelleAffaire(a), 'رقم القضية'));
+      tr.appendChild(cellule(a.tribunal, 'المحكمة'));
+      tr.appendChild(cellule(a.circuit ? enChiffresArabes(a.circuit) : '', 'الدائرة'));
+      tr.appendChild(cellule(a.client, 'الموكل'));
+      el.roleCorps.appendChild(tr);
+    });
+    el.roleVide.hidden = duJour.length > 0;
+    el.roleTable.hidden = duJour.length === 0;
+  }
+
+  el.btnRole.addEventListener('click', function () {
+    const ouvrir = el.role.hidden;
+    el.role.hidden = !ouvrir;
+    el.btnRole.setAttribute('aria-expanded', String(ouvrir));
+    if (ouvrir) el.role.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  });
+
+  // L'impression n'affiche que le rôle (voir @media print dans demo.html)
+  el.btnImprimer.addEventListener('click', function () {
+    window.print();
+  });
+
+  /* ---------------------------------------------------------
+     9. Aperçus WhatsApp (maquettes : aucun message n'est envoyé)
+     --------------------------------------------------------- */
+
+  function formatLong(d) {
+    return d.toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  }
+
+  // Contenu d'une bulle : titre en gras (facultatif), texte, heure
+  function remplirBulle(bulle, titre, texte, heure) {
+    bulle.textContent = '';
+    if (titre) bulle.appendChild(creer('strong', null, titre));
+    bulle.appendChild(creer('p', null, texte));
+    bulle.appendChild(creer('span', 'wa-heure', heure));
+  }
+
+  // Remplit la liste des audiences à venir et affiche l'aperçu de celle choisie
+  function afficherApercus(aVenir) {
+    el.apercuVide.hidden = aVenir.length > 0;
+    el.apercuContenu.hidden = aVenir.length === 0;
+    if (!aVenir.length) return;
+
+    const precedent = el.apercuChoix.value;
+    el.apercuChoix.textContent = '';
+    aVenir.forEach(function (a) {
+      const o = document.createElement('option');
+      o.value = a.id;
+      o.textContent = 'قضية ' + libelleAffaire(a) + ' — ' +
+        versDate(a.date).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long' });
+      el.apercuChoix.appendChild(o);
+    });
+    if (aVenir.some(function (a) { return a.id === precedent; })) el.apercuChoix.value = precedent;
+
+    const a = aVenir.find(function (x) { return x.id === el.apercuChoix.value; }) || aVenir[0];
+    majApercu(a);
+  }
+
+  function majApercu(a) {
+    const jourAudience = versDate(a.date);
+    const veille = new Date(jourAudience.getFullYear(), jourAudience.getMonth(), jourAudience.getDate() - 1);
+    const heure = '٨:٠٠ م';  // rappel envoyé la veille à 20 h
+    const libelleVeille = veille.toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' });
+
+    // --- Message à l'avocat ---
+    const lignes = ['بكرة ' + formatLong(jourAudience) + ' عندك جلسة:', 'قضية ' + libelleAffaire(a)];
+    const lieu = [a.tribunal, a.circuit].filter(Boolean).map(enChiffresArabes).join(' — ');
+    if (lieu) lignes.push(lieu);
+    if (a.client) lignes.push('الموكل: ' + a.client);
+    if (a.decision) lignes.push('آخر قرار: ' + enChiffresArabes(a.decision));
+    el.waJourAvocat.textContent = libelleVeille;
+    remplirBulle(el.waBulleAvocat, 'تذكير من جلسة', lignes.join('\n'), heure);
+
+    // --- Message au client ---
+    el.waClientNom.textContent = a.client ? 'إلى: ' + a.client : 'إلى: الموكل';
+    el.waJourClient.textContent = libelleVeille;
+    remplirBulle(el.waBulleClient, null,
+      'موعد جلستك القادمة يوم ' + formatLong(jourAudience) + ' — أُرسلت عبر جلسة', heure);
+  }
+
+  el.apercuChoix.addEventListener('change', function () {
+    const a = lireAudiences().find(function (x) { return x.id === el.apercuChoix.value; });
+    if (a) majApercu(a);
+  });
+
+  /* ---------------------------------------------------------
+     10. Effacement des données de démo
+     ---------------------------------------------------------
+     On supprime uniquement les clés qui commencent par « galsa_ »
+     (agenda + liste d'attente) et non tout localStorage : sur GitHub
+     Pages, plusieurs sites partagent le même domaine *.github.io.
+     --------------------------------------------------------- */
+
+  function effacerDonneesGalsa() {
+    try {
+      const cles = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const cle = localStorage.key(i);
+        if (cle && cle.indexOf('galsa_') === 0) cles.push(cle);
+      }
+      cles.forEach(function (cle) { localStorage.removeItem(cle); });
+    } catch (e) { /* stockage indisponible : rien à effacer */ }
+  }
+
+  function basculerConfirmation(ouvrir) {
+    el.confirmReset.hidden = !ouvrir;
+    el.btnReset.setAttribute('aria-expanded', String(ouvrir));
+    if (ouvrir) {
+      el.resetOk.hidden = true;
+      el.btnResetNon.focus();   // le choix sans risque reçoit le focus
+    }
+  }
+
+  el.btnReset.addEventListener('click', function () { basculerConfirmation(el.confirmReset.hidden); });
+  el.btnResetNon.addEventListener('click', function () { basculerConfirmation(false); el.btnReset.focus(); });
+
+  el.btnResetOui.addEventListener('click', function () {
+    effacerDonneesGalsa();
+    basculerConfirmation(false);
+    el.carte.hidden = true;
+    el.statut.hidden = true;
+    el.role.hidden = true;
+    el.btnRole.setAttribute('aria-expanded', 'false');
+    afficherAgenda();
+    el.resetOk.hidden = false;
+  });
 
   afficherAgenda();
 })();

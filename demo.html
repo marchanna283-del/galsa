@@ -145,9 +145,94 @@
     }
     .audience-suppr:hover { background-color: #EFEBE2; color: var(--color-danger); }
 
+    .audience-client { color: var(--color-text-muted); }
+
+    /* ---------- Rôle du jour ---------- */
+    .btn-role { margin-block-start: var(--space-4); }
+    .btn-role[aria-expanded="true"] { background-color: var(--color-primary); color: #fff; }
+    .role { margin-block-start: var(--space-4); }
+    .role-entete { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); margin-block-end: var(--space-3); }
+    .role-surtitre { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-muted); }
+    .role-titre { margin: 0; }
+    .role-vide { color: var(--color-text-muted); margin: 0; }
+    .role-table { width: 100%; border-collapse: collapse; font-size: var(--font-size-sm); }
+    .role-table th, .role-table td { padding: var(--space-2); border-block-end: 1px solid var(--color-border); text-align: start; vertical-align: top; }
+    .role-table th { background-color: #EFEBE2; color: var(--color-primary); }
+    .role-pied { display: none; }
+
+    /* Sur petit écran, chaque ligne du rôle devient un bloc lisible */
+    @media screen and (max-width: 599px) {
+      .role-table thead { display: none; }
+      .role-table tr { display: block; padding-block: var(--space-2); border-block-end: 1px solid var(--color-border); }
+      .role-table td { display: flex; gap: var(--space-2); border: none; padding: 2px 0; }
+      .role-table td::before { content: attr(data-label); flex: 0 0 90px; color: var(--color-text-muted); }
+      .role-table td.role-num { font-weight: 800; color: var(--color-accent); }
+      .role-table td.role-num::before { content: none; }
+    }
+
+    /* ---------- Aperçus WhatsApp (maquette générique, sans logo) ---------- */
+    .apercus { padding-block-end: var(--space-8); }
+    .phones { display: grid; gap: var(--space-4); }
+    .phone { margin: 0; }
+    .phone figcaption { font-weight: 700; color: var(--color-primary); margin-block-end: var(--space-2); }
+    .wa { border-radius: 18px; overflow: hidden; border: 1px solid var(--color-border); box-shadow: var(--shadow); background-color: #EFE7DD; }
+    .wa-header { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); background-color: #1F5C4F; color: #fff; }
+    .wa-header div { display: flex; flex-direction: column; line-height: 1.3; }
+    .wa-header small { font-size: 0.75rem; opacity: 0.8; }
+    .wa-avatar { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background-color: var(--color-accent); color: var(--color-primary); font-weight: 800; }
+    .wa-chat {
+      display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2);
+      padding: var(--space-4) var(--space-3);
+      /* Motif discret en fond, comme une conversation */
+      background-image: radial-gradient(rgba(27, 42, 65, 0.06) 1px, transparent 1px);
+      background-size: 14px 14px;
+    }
+    .wa-jour { align-self: center; font-size: 0.75rem; background-color: #fff; color: var(--color-text-muted); padding: 2px var(--space-3); border-radius: 8px; box-shadow: 0 1px 1px rgba(0,0,0,0.08); }
+    .wa-bulle {
+      position: relative; max-width: 88%;
+      background-color: #fff; color: #111;
+      padding: var(--space-2) var(--space-3) var(--space-1);
+      border-radius: 10px; border-start-start-radius: 0;
+      box-shadow: 0 1px 1px rgba(0,0,0,0.1);
+      font-size: 0.9375rem; line-height: 1.6;
+    }
+    .wa-bulle p { margin: 0; white-space: pre-line; }
+    .wa-heure { display: block; text-align: end; font-size: 0.6875rem; color: #8A8F98; margin-block-start: 2px; }
+
+    /* ---------- Effacement des données ---------- */
+    .reset { padding-block-end: var(--space-8); text-align: center; }
+    .btn-link-danger { color: var(--color-danger); text-decoration-color: var(--color-danger); }
+    .confirm { text-align: start; margin-block-start: var(--space-3); padding: var(--space-4); border: 1px solid var(--color-danger); border-radius: var(--radius); background-color: rgba(180, 35, 24, 0.05); }
+    .confirm p { margin-block-end: var(--space-3); }
+    .confirm-boutons { display: flex; gap: var(--space-3); }
+    .confirm-boutons .btn { flex: 1; }
+    .btn-danger { background-color: var(--color-danger); color: #fff; }
+    .btn-danger:hover { background-color: #8F1C13; }
+
     @media (min-width: 768px) {
       .demo-layout { max-width: 720px; }
       .actions { flex-direction: row; align-items: center; }
+      .phones { grid-template-columns: 1fr 1fr; }
+    }
+
+    /* ---------- Impression : uniquement le rôle du jour ---------- */
+    @media print {
+      @page { size: A4; margin: 15mm; }
+      body { background: #fff; color: #000; font-size: 12pt; }
+      .site-header, .site-footer,
+      main > section:not(#agenda),
+      #agenda > *:not(#role),
+      #btn-imprimer { display: none !important; }
+      .demo-layout { max-width: none; padding: 0; }
+      #agenda { padding: 0; }
+      #role, #role[hidden] { display: block !important; border: none; box-shadow: none; padding: 0; margin: 0; }
+      .role-titre { font-size: 16pt; color: #000; }
+      .role-surtitre { color: #000; }
+      .role-table { font-size: 11pt; }
+      .role-table th, .role-table td { border: 1px solid #000; color: #000; background: none; padding: 6pt 8pt; }
+      .role-table thead { display: table-header-group; } /* en-tête répété sur chaque page */
+      .role-table tr { break-inside: avoid; }
+      .role-pied { display: block; margin-block-start: 12pt; font-size: 9pt; color: #444; }
     }
   </style>
 </head>
@@ -219,6 +304,12 @@
         </div>
 
         <div class="form-group">
+          <label class="form-label" for="f-client">الموكل <span class="text-muted">(اختياري)</span></label>
+          <input class="form-control" id="f-client" name="client" autocomplete="off" placeholder="اسم الموكل">
+          <small class="form-hint">بيظهر في الرول وبيتبعتله تذكير بميعاد الجلسة.</small>
+        </div>
+
+        <div class="form-group">
           <label class="form-label" for="f-date">تاريخ الجلسة الجاية</label>
           <input class="form-control" type="date" id="f-date" name="date">
         </div>
@@ -254,8 +345,86 @@
         <h2>أجندتي</h2>
         <span id="compteur"></span>
       </div>
+      <button type="button" class="btn btn-outline btn-block-mobile btn-role" id="btn-role" aria-expanded="false" aria-controls="role">رول النهارده</button>
+
+      <!-- Rôle du jour : toujours rempli par demo.js, affiché au clic, et seul contenu imprimé -->
+      <div class="card role" id="role" hidden>
+        <div class="role-entete">
+          <div>
+            <p class="role-surtitre">رول الجلسات</p>
+            <h3 class="role-titre" id="role-titre"></h3>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-imprimer">اطبع الرول</button>
+        </div>
+        <p class="role-vide" id="role-vide" hidden>مفيش جلسات النهارده.</p>
+        <table class="role-table" id="role-table">
+          <thead>
+            <tr><th>#</th><th>رقم القضية</th><th>المحكمة</th><th>الدائرة</th><th>الموكل</th></tr>
+          </thead>
+          <tbody id="role-corps"></tbody>
+        </table>
+        <p class="role-pied">جلسة — أداة تنظيمية ولا تغني عن مراجعة المحامي</p>
+      </div>
+
       <p class="agenda-vide" id="agenda-vide">لسه مفيش جلسات. جرّب مثال من فوق وأضفه للأجندة.</p>
       <ul class="agenda-liste" id="liste-audiences"></ul>
+    </section>
+
+    <!-- Aperçus des messages WhatsApp (maquettes en CSS, aucun envoi réel) -->
+    <section class="apercus" id="apercus">
+      <h2>شكل التنبيه على واتساب</h2>
+      <p class="text-muted">ده شكل الرسالة اللي هتوصلك الساعة ٨ بالليل قبل الجلسة بيوم، والرسالة اللي ممكن توصل لموكلك.</p>
+      <p class="agenda-vide" id="apercu-vide">أضف جلسة جاية للأجندة عشان تشوف شكل التنبيه.</p>
+
+      <div id="apercu-contenu" hidden>
+        <div class="form-group">
+          <label class="form-label" for="apercu-choix">اختار الجلسة</label>
+          <select class="form-control" id="apercu-choix"></select>
+        </div>
+
+        <div class="phones">
+          <figure class="phone">
+            <figcaption>التنبيه اللي يوصلك</figcaption>
+            <div class="wa">
+              <div class="wa-header">
+                <span class="wa-avatar" aria-hidden="true">ج</span>
+                <div><strong>جلسة</strong><small>تنبيهات الجلسات</small></div>
+              </div>
+              <div class="wa-chat">
+                <span class="wa-jour" id="wa-jour-avocat"></span>
+                <div class="wa-bulle" id="wa-bulle-avocat"></div>
+              </div>
+            </div>
+          </figure>
+
+          <figure class="phone">
+            <figcaption>الرسالة اللي توصل لموكلك</figcaption>
+            <div class="wa">
+              <div class="wa-header">
+                <span class="wa-avatar" aria-hidden="true">م</span>
+                <div><strong>مكتب المحاماة</strong><small id="wa-client-nom"></small></div>
+              </div>
+              <div class="wa-chat">
+                <span class="wa-jour" id="wa-jour-client"></span>
+                <div class="wa-bulle" id="wa-bulle-client"></div>
+              </div>
+            </div>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- Effacement des données de démo, avec confirmation dans la page -->
+    <section class="reset">
+      <button type="button" class="btn-link btn-link-danger" id="btn-reset" aria-expanded="false" aria-controls="confirm-reset">امسح بيانات الديمو</button>
+      <div class="confirm" id="confirm-reset" hidden>
+        <p><strong>متأكد؟</strong> ده هيمسح كل الجلسات وبيانات الديمو المحفوظة على الجهاز ده، ومش هينفع ترجّعها.</p>
+        <div class="confirm-boutons">
+          <button type="button" class="btn btn-danger" id="btn-reset-oui">أيوه، امسح</button>
+          <button type="button" class="btn btn-outline" id="btn-reset-non">لأ، رجوع</button>
+        </div>
+      </div>
+      <p class="statut statut-succes" id="reset-ok" role="status" hidden>اتمسحت بيانات الديمو ✓</p>
     </section>
 
   </main>
