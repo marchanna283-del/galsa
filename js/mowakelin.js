@@ -216,7 +216,6 @@
      --------------------------------------------------------- */
 
   const TYPES_DE_BASE = ['عام قضايا', 'خاص', 'عام'];
-  const AUTRE_TYPE = '__autre';
   const LETTRES = 'أ ب ت ث ج ح خ د ذ ر ز س ش ص ض ط ظ ع غ ف ق ك ل م ن ه و ي'.split(' ');
 
   const el = {
@@ -226,7 +225,6 @@
     form: document.getElementById('form-tawkil'),
     lettres: document.getElementById('lettres'),
     type: document.getElementById('t-type'),
-    typeAutre: document.getElementById('t-type-autre'),
     choixClients: document.getElementById('choix-clients'),
     choixClientsVide: document.getElementById('choix-clients-vide'),
     btnNouveauClient: document.getElementById('btn-nouveau-client'),
@@ -265,23 +263,216 @@
     el.lettres.appendChild(o);
   });
 
-  function tousLesTypes() {
-    const perso = lireListe(CLES.types);
-    return TYPES_DE_BASE.concat(perso.filter(function (t) { return TYPES_DE_BASE.indexOf(t) === -1; }));
+  /* --- Listes de choix (type ; bureau à l'étape suivante) ---
+     Valeurs de base + valeurs ajoutées par l'avocat (localStorage).
+     « أخرى… » ouvre un champ : la nouvelle valeur est ajoutée pour
+     toujours à la liste, sans doublon, puis sélectionnée.
+     Doublon = même texte sans tenir compte de أ/إ/ا, ة/ه, ى/ي ni des espaces. */
+
+  // Clé de comparaison des listes de choix
+  function cleComparaison(texte) {
+    return normaliserTexte(texte).replace(/\s+/g, '');
   }
 
-  function remplirTypes(valeur) {
-    el.type.textContent = '';
-    tousLesTypes().forEach(function (t) { el.type.appendChild(new Option(t, t)); });
-    el.type.appendChild(new Option('نوع تاني…', AUTRE_TYPE));
-    el.type.value = valeur && tousLesTypes().indexOf(valeur) !== -1 ? valeur : TYPES_DE_BASE[0];
-    el.typeAutre.hidden = el.type.value !== AUTRE_TYPE;
+  function textePropre(texte) {
+    return String(texte == null ? '' : texte).trim().replace(/\s+/g, ' ');
   }
 
-  el.type.addEventListener('change', function () {
-    el.typeAutre.hidden = el.type.value !== AUTRE_TYPE;
-    if (!el.typeAutre.hidden) el.typeAutre.focus();
+  // Ajoute une valeur sans doublon (fonction pure, testée)
+  // → { liste, valeur (orthographe déjà enregistrée si doublon), ajoute }
+  function ajouterSansDoublon(liste, valeur, cleFn) {
+    const v = textePropre(valeur);
+    const k = cleFn(v);
+    const existant = liste.find(function (x) { return cleFn(x) === k; });
+    if (existant) return { liste: liste, valeur: existant, ajoute: false };
+    return { liste: liste.concat(v), valeur: v, ajoute: true };
+  }
+
+  // Migration (fonction pure, testée) : valeurs utilisées par les procurations
+  // ajoutées à la liste personnelle si elles n'y sont pas (ni dans la base)
+  function migrerListe(perso, base, procurations, champ, cleFn) {
+    let tout = base.slice();
+    perso.forEach(function (v) { tout = ajouterSansDoublon(tout, v, cleFn).liste; });
+    const ajouts = [];
+    procurations.forEach(function (p) {
+      if (!textePropre(p[champ])) return;
+      const r = ajouterSansDoublon(tout, p[champ], cleFn);
+      if (r.ajoute) { tout = r.liste; ajouts.push(r.valeur); }
+    });
+    return { liste: perso.concat(ajouts), ajoutes: ajouts.length };
+  }
+
+  // Nombre de procurations qui utilisent une valeur
+  function usageValeur(valeur, procurations, champ, cleFn) {
+    const k = cleFn(valeur);
+    return procurations.filter(function (p) { return textePropre(p[champ]) && cleFn(p[champ]) === k; }).length;
+  }
+
+  const AUTRE = '__autre';
+  const LISTES = {
+    type: { cle: CLES.types, base: TYPES_DE_BASE, champ: 'type', cleFn: cleComparaison, vide: null }
+  };
+
+  // Base + valeurs ajoutées, sans doublon, dans l'ordre d'ajout
+  function valeursListe(nom) {
+    const L = LISTES[nom];
+    let tout = L.base.slice();
+    lireListe(L.cle).forEach(function (v) { if (textePropre(v)) tout = ajouterSansDoublon(tout, v, L.cleFn).liste; });
+    return tout;
+  }
+
+  // Mémorise une valeur ; retourne l'orthographe enregistrée (existante si doublon)
+  function memoriser(nom, valeur) {
+    const L = LISTES[nom];
+    if (!textePropre(valeur)) return '';
+    const r = ajouterSansDoublon(valeursListe(nom), valeur, L.cleFn);
+    if (r.ajoute) ecrire(L.cle, lireListe(L.cle).concat(r.valeur));
+    return r.valeur;
+  }
+
+  function memoriserType(type) { return memoriser('type', type); }
+
+  // Valeurs utilisées par d'anciennes procurations : ajoutées aux listes
+  function assurerListes() {
+    const procurations = lireProcurations();
+    Object.keys(LISTES).forEach(function (nom) {
+      const L = LISTES[nom];
+      const r = migrerListe(lireListe(L.cle), L.base, procurations, L.champ, L.cleFn);
+      if (r.ajoutes) ecrire(L.cle, r.liste);
+    });
+  }
+
+  // Liste déroulante + champ « أخرى… » d'une liste de choix
+  function controleListe(nom, prefixe) {
+    const L = LISTES[nom];
+    const c = {
+      select: document.getElementById(prefixe),
+      zone: document.getElementById(prefixe + '-zone'),
+      champ: document.getElementById(prefixe + '-autre'),
+      bouton: document.getElementById(prefixe + '-ajouter'),
+      message: document.getElementById(prefixe + '-message')
+    };
+
+    function message(texte, erreur) {
+      c.message.textContent = texte;
+      c.message.classList.toggle('is-erreur', !!erreur);
+      c.message.hidden = !texte;
+    }
+
+    function basculerZone(ouvrir) {
+      c.zone.hidden = !ouvrir;
+      if (ouvrir) { c.champ.value = ''; c.champ.focus(); }
+    }
+
+    // valeur : à sélectionner (équivalente acceptée) ; absente de la liste = gardée quand même
+    c.remplir = function (valeur) {
+      const valeurs = valeursListe(nom);
+      c.select.textContent = '';
+      if (L.vide) c.select.appendChild(new Option(L.vide, ''));
+      valeurs.forEach(function (v) { c.select.appendChild(new Option(v, v)); });
+      let choisie = L.vide ? '' : valeurs[0];
+      if (textePropre(valeur)) {
+        const k = L.cleFn(valeur);
+        choisie = valeurs.find(function (v) { return L.cleFn(v) === k; });
+        if (!choisie) {
+          choisie = textePropre(valeur);
+          c.select.appendChild(new Option(choisie, choisie));
+        }
+      }
+      c.select.appendChild(new Option('أخرى…', AUTRE));
+      c.select.value = choisie;
+      basculerZone(false);
+      message('');
+    };
+
+    // Valeur choisie (texte du champ si « أخرى… »)
+    c.valeur = function () {
+      return c.select.value === AUTRE ? textePropre(c.champ.value) : c.select.value;
+    };
+
+    c.ajouter = function () {
+      const v = textePropre(c.champ.value);
+      if (!v) { message('اكتب الاسم الأول.', true); c.champ.focus(); return; }
+      const avant = valeursListe(nom).length;
+      const enregistree = memoriser(nom, v);
+      c.remplir(enregistree);
+      message(valeursListe(nom).length > avant
+        ? 'اتضاف «' + enregistree + '» للقايمة ✓'
+        : '«' + enregistree + '» موجود في القايمة، اخترناه.');
+      c.select.focus();
+      afficherListes();
+    };
+
+    c.select.addEventListener('change', function () {
+      message('');
+      basculerZone(c.select.value === AUTRE);
+    });
+    c.bouton.addEventListener('click', c.ajouter);
+    c.champ.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); c.ajouter(); }
+    });
+    return c;
+  }
+
+  const choixType = controleListe('type', 't-type');
+  const CONTROLES = { type: choixType };
+
+  /* Réglage des listes : supprimer une valeur ajoutée par erreur,
+     seulement si aucune procuration ne l'utilise (valeurs de base gardées) */
+  const elListes = {
+    bouton: document.getElementById('btn-listes'),
+    carte: document.getElementById('carte-listes'),
+    statut: document.getElementById('listes-statut')
+  };
+
+  elListes.bouton.addEventListener('click', function () {
+    const ouvrir = elListes.carte.hidden;
+    elListes.carte.hidden = !ouvrir;
+    elListes.bouton.setAttribute('aria-expanded', String(ouvrir));
+    elListes.statut.hidden = true;
   });
+
+  function supprimerDeListe(nom, valeur) {
+    const L = LISTES[nom];
+    ecrire(L.cle, lireListe(L.cle).filter(function (v) { return v !== valeur; }));
+  }
+
+  function afficherListes() {
+    const procurations = lireProcurations();
+    Object.keys(LISTES).forEach(function (nom) {
+      const L = LISTES[nom];
+      const ul = document.getElementById('valeurs-' + nom);
+      if (!ul) return;
+      ul.textContent = '';
+      const perso = lireListe(L.cle);
+      valeursListe(nom).forEach(function (v) {
+        const li = document.createElement('li');
+        li.appendChild(creer('span', null, v));
+        const n = usageValeur(v, procurations, L.champ, L.cleFn);
+        if (L.base.indexOf(v) !== -1) {
+          li.appendChild(creer('span', 'valeur-info', 'أساسي'));
+        } else if (n) {
+          li.appendChild(creer('span', 'valeur-info', 'في ' + enChiffresArabes(n) + (n === 1 ? ' توكيل' : ' توكيلات')));
+        } else if (perso.indexOf(v) !== -1) {
+          const b = creer('button', 'btn-link btn-link-danger', 'امسح');
+          b.type = 'button';
+          b.setAttribute('aria-label', 'امسح «' + v + '» من القايمة');
+          b.addEventListener('click', function () {
+            supprimerDeListe(nom, v);
+            afficherListes();
+            // Formulaire ouvert : la liste déroulante suit (sauf saisie « أخرى… » en cours)
+            const ctrl = CONTROLES[nom];
+            if (ctrl && ctrl.select.value !== AUTRE) ctrl.remplir(ctrl.select.value === v ? null : ctrl.select.value);
+            elListes.statut.textContent = 'اتمسح «' + v + '» من القايمة ✓';
+            elListes.statut.hidden = false;
+            elListes.bouton.focus();
+          });
+          li.appendChild(b);
+        }
+        ul.appendChild(li);
+      });
+    });
+  }
 
   // Cases à cocher des clients (ceux déjà cochés restent cochés)
   function remplirChoixClients(cochés) {
@@ -387,7 +578,7 @@
     } else {
       f.annee.value = enChiffresArabes(new Date().getFullYear());
     }
-    remplirTypes(p ? p.type : null);
+    choixType.remplir(p ? p.type : null);
     remplirChoixClients(p ? p.clients || [] : []);
     remplirSelectHafza(p ? p.hafza : undefined);
     verifierHafza();
@@ -423,7 +614,7 @@
       lettre: f.lettre.value.trim(),
       annee: nombreSaisi(f.annee.value),
       date: f.date.value,
-      type: el.type.value === AUTRE_TYPE ? el.typeAutre.value.trim().replace(/\s+/g, ' ') : el.type.value,
+      type: choixType.valeur(),
       bureau: f.bureau.value.trim().replace(/\s+/g, ' '),
       clients: clientsCoches(),
       hafza: el.hafza.value === NOUVELLE_HAFZA ? '' : el.hafza.value,
@@ -434,7 +625,7 @@
     const annee = parseInt(p.annee, 10);
     if (!/^\d{4}$/.test(p.annee) || annee < 1950 || annee > anneeCourante + 1) return { erreur: 'اكتب سنة التوكيل بأربع أرقام (مثال: ٢٠٢٦).', champ: f.annee };
     if (!p.date) return { erreur: 'اختار تاريخ التوكيل.', champ: f.date };
-    if (!p.type) return { erreur: 'اكتب نوع التوكيل.', champ: el.typeAutre };
+    if (!p.type) return { erreur: 'اكتب نوع التوكيل.', champ: choixType.select.value === AUTRE ? choixType.champ : el.type };
     if (!p.bureau) return { erreur: 'اكتب مكتب التوثيق.', champ: f.bureau };
     if (!p.clients.length) return { erreur: 'اختار موكل واحد على الأقل، أو ضيف موكل جديد.', champ: el.choixClients.querySelector('input') || el.btnNouveauClient };
     if (!p.hafza) return { erreur: 'اختار الحافظة، أو اعمل حافظة جديدة.', champ: el.hafza };
@@ -445,14 +636,6 @@
     });
     if (doublon) return { erreur: 'التوكيل ده متسجّل قبل كده.', champ: f.numero };
     return { procuration: p };
-  }
-
-  // Mémorise un type personnalisé pour les prochaines fois
-  function memoriserType(type) {
-    if (tousLesTypes().indexOf(type) !== -1) return;
-    const perso = lireListe(CLES.types);
-    perso.push(type);
-    ecrire(CLES.types, perso);
   }
 
   el.form.addEventListener('submit', function (e) {
@@ -467,7 +650,8 @@
       return;
     }
     el.erreur.hidden = true;
-    memoriserType(r.procuration.type);
+    // Nouveau type saisi dans « أخرى… » : ajouté à la liste (orthographe existante si doublon)
+    r.procuration.type = memoriserType(r.procuration.type);
 
     const liste = lireProcurations();
     let id;
@@ -2460,12 +2644,14 @@
 
   function rafraichir(idNouveau) {
     assurerHawafez();
+    assurerListes();
     compter('compte-tawkilat', lireProcurations().length);
     compter('compte-mowakelin', lireClients().length);
     afficherProcurations(idNouveau);
     afficherClients();
     if (idFiche) remplirFiche();
     afficherHawafez();
+    afficherListes();
     afficherRecherche();
   }
 

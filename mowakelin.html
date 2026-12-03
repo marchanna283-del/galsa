@@ -98,6 +98,19 @@
     .carte-form { margin-block-end: var(--space-5); scroll-margin-top: 80px; }
     .grille-ref { display: grid; grid-template-columns: 1.6fr 1fr 1.2fr; gap: var(--space-3); }
     .champ-suite { margin-block-start: var(--space-2); }
+    /* Listes de choix (type, bureau) : saisie d'une nouvelle valeur + réglage */
+    .ajout-liste { display: flex; gap: var(--space-2); margin-block-start: var(--space-2); }
+    .ajout-liste .form-control { flex: 1; min-width: 0; }
+    .ajout-liste .btn { flex-shrink: 0; min-height: 48px; }
+    .liste-message { margin: var(--space-2) 0 0; font-size: var(--font-size-sm); font-weight: 600; color: var(--color-accent); }
+    .liste-message.is-erreur { color: var(--color-danger); }
+    .listes-reglage { margin-block-start: var(--space-6); }
+    .carte-listes { margin-block-start: var(--space-3); }
+    .carte-listes .card-title:not(:first-child) { margin-block-start: var(--space-5); }
+    .liste-valeurs { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
+    .liste-valeurs li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 48px; border-block-end: 1px solid var(--color-border); }
+    .liste-valeurs li:last-child { border-block-end: 0; }
+    .liste-valeurs .valeur-info { font-size: var(--font-size-sm); color: var(--color-text-muted); white-space: nowrap; }
     .groupe-clients { border: none; padding: 0; margin-inline: 0; min-width: 0; }
     .groupe-clients legend { padding: 0; }
     .choix-clients { display: grid; gap: var(--space-1); max-height: 240px; overflow-y: auto; }
@@ -427,8 +440,12 @@
           <div class="form-group">
             <label class="form-label" for="t-type">نوع التوكيل</label>
             <select class="form-control" id="t-type" name="type"></select>
-            <!-- Type personnalisé : affiché si « نوع تاني » est choisi, mémorisé à l'enregistrement -->
-            <input class="form-control champ-suite" id="t-type-autre" name="typeAutre" autocomplete="off" placeholder="اكتب نوع التوكيل" aria-label="نوع التوكيل (نوع تاني)" hidden>
+            <!-- « أخرى… » : nouveau type ajouté définitivement à la liste (sans doublon) puis sélectionné -->
+            <div class="ajout-liste" id="t-type-zone" hidden>
+              <input class="form-control" id="t-type-autre" name="typeAutre" autocomplete="off" enterkeyhint="done" placeholder="اكتب النوع الجديد" aria-label="نوع التوكيل الجديد">
+              <button type="button" class="btn btn-outline btn-sm" id="t-type-ajouter">أضف للقايمة</button>
+            </div>
+            <p class="liste-message" id="t-type-message" role="status" hidden></p>
           </div>
 
           <div class="form-group">
@@ -524,6 +541,17 @@
 
       <p class="vide" id="vide-tawkilat">لسه مفيش توكيلات. اضغط «إضافة توكيل».</p>
       <ul class="liste" id="liste-tawkilat"></ul>
+
+      <!-- Réglage des listes de choix : supprimer une valeur ajoutée par erreur (si inutilisée) -->
+      <div class="listes-reglage">
+        <button type="button" class="btn-link" id="btn-listes" aria-expanded="false" aria-controls="carte-listes">تعديل قوايم الاختيار</button>
+        <div class="card carte-listes" id="carte-listes" hidden>
+          <h3 class="card-title">أنواع التوكيلات</h3>
+          <p class="form-hint">تقدر تمسح نوع اتضاف بالغلط، لو مفيش توكيل بيستخدمه.</p>
+          <ul class="liste-valeurs" id="valeurs-type"></ul>
+          <p class="reglage-ok" id="listes-statut" role="status" hidden></p>
+        </div>
+      </div>
     </section>
 
     <!-- Onglet 2 : clients -->
