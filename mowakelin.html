@@ -41,6 +41,30 @@
   <style>
     .registre { padding-block: var(--space-8) var(--space-12); }
 
+    /* ---------- Recherche ---------- */
+    .recherche { margin-block-end: var(--space-5); }
+    .recherche input[type="search"]::-webkit-search-cancel-button { cursor: pointer; }
+    .resultats { margin-block-start: var(--space-3); }
+    .resultats-resume { margin: 0 0 var(--space-2); font-size: var(--font-size-sm); font-weight: 600; color: var(--color-text-muted); }
+    .resultat {
+      display: block;
+      width: 100%;
+      padding: var(--space-3) var(--space-4);
+      font-family: inherit;
+      font-size: var(--font-size-sm);
+      text-align: start;
+      background-color: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius);
+      color: var(--color-text);
+      cursor: pointer;
+    }
+    .resultat:hover { border-color: var(--color-accent); }
+    .resultat:focus-visible { outline: none; border-color: var(--color-accent); box-shadow: var(--ring); }
+    .resultat strong { display: block; color: var(--color-heading); font-size: var(--font-size-base); }
+    .resultat .badge { margin-inline-start: var(--space-2); vertical-align: middle; }
+    .resultat.is-annule strong { color: var(--color-text-muted); }
+
     /* ---------- Onglets (contrôle segmenté) ---------- */
     .onglets {
       display: grid;
@@ -291,6 +315,19 @@
   </section>
 
   <main class="container container-narrow registre">
+
+    <!-- Recherche unique : clients, numéro, lettre, année, classeur, bureau -->
+    <div class="recherche" role="search">
+      <label class="form-label" for="recherche">دوّر في السجل</label>
+      <div class="input-icon">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+        <input class="form-control" type="search" id="recherche" autocomplete="off" enterkeyhint="search" placeholder="اسم الموكل، رقم التوكيل، الحرف، السنة، الحافظة أو المكتب" aria-describedby="resultats-resume">
+      </div>
+      <div class="resultats" id="resultats" hidden>
+        <p class="resultats-resume" id="resultats-resume" role="status"></p>
+        <ul class="liste" id="liste-resultats"></ul>
+      </div>
+    </div>
 
     <!-- Onglets : géré par js/mowakelin.js (flèches du clavier, aria-selected) -->
     <div class="onglets" role="tablist" aria-label="أقسام السجل">

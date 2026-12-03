@@ -13,6 +13,8 @@
       procurations et ses audiences de l'agenda de la démo (champ الموكل).
    7. Classeurs (الحوافظ) : capacité réglable (100 par défaut), remplissage,
       alertes à 90 % et 100 %, classeur suivant suggéré s'il est plein.
+   8. Recherche unique (nom, numéro, lettre, année, classeur, bureau),
+      chiffres arabes ou occidentaux, sans tenir compte de أ/إ/ا, ة/ه, ى/ي.
 
    Aucune donnée ne quitte le téléphone. Le dépôt est public :
    uniquement des données FICTIVES dans ce fichier.
@@ -997,6 +999,128 @@
     compter('compte-hawafez', numeros.length);
   }
 
+
+  /* ---------------------------------------------------------
+     8. Recherche
+     ---------------------------------------------------------
+     Chaque mot de la recherche doit correspondre (ET) :
+     - nombre    → début du numéro de procuration, année, ou classeur exact ;
+     - une lettre → la lettre de la procuration (أ = ا = إ) ;
+     - un mot    → contenu dans un nom de client, le bureau ou le type.
+     « ١٢٣٤أ » et « 1234/أ/2026 » sont découpés en mots.
+     --------------------------------------------------------- */
+
+  const MOTS_IGNORES = ['توكيل', 'رقم', 'حرف', 'لسنه', 'سنه', 'الحافظه', 'حافظه', 'في', 'مكتب', 'توثيق'];
+
+  function motsRecherche(requete) {
+    return normaliserTexte(requete)
+      .replace(/(\d)(\D)/g, '$1 $2')
+      .replace(/(\D)(\d)/g, '$1 $2')
+      .split(/[\s\/\\\-_.،,؛:()«»"']+/)
+      .filter(function (m) { return m && MOTS_IGNORES.indexOf(m) === -1; });
+  }
+
+  function motCorrespond(mot, p, nomsNormalises) {
+    if (/^\d+$/.test(mot)) {
+      return String(p.numero).indexOf(mot) === 0 || p.annee === mot || p.hafza === mot;
+    }
+    if (mot.length === 1) return normaliserTexte(p.lettre) === mot;
+    return nomsNormalises.some(function (n) { return n.indexOf(mot) !== -1; }) ||
+      normaliserTexte(p.bureau).indexOf(mot) !== -1 ||
+      normaliserTexte(p.type).indexOf(mot) !== -1;
+  }
+
+  // Fonction pure (testée) : { procurations: [...], clients: [...] }
+  function rechercher(requete, procurations, clients) {
+    const mots = motsRecherche(requete);
+    if (!mots.length) return { procurations: [], clients: [] };
+    const trouvees = procurations.filter(function (p) {
+      const noms = nomsClients(p, clients).map(normaliserTexte);
+      return mots.every(function (m) { return motCorrespond(m, p, noms); });
+    });
+    const clientsTrouves = clients.filter(function (c) {
+      const nom = normaliserTexte(c.nom);
+      return mots.every(function (m) {
+        if (/^\d+$/.test(m)) return false;
+        if (m.length === 1) return nom.split(' ').some(function (w) { return w.indexOf(m) === 0; });
+        return nom.indexOf(m) !== -1;
+      });
+    });
+    return { procurations: trierProcurations(trouvees), clients: clientsTrouves };
+  }
+
+  // « توكيل رقم ١٢٣٤ حرف أ لسنة ٢٠٢٦، في الحافظة رقم ٧ »
+  function phraseResultat(p) {
+    return titreProcuration(p) + '، في ' + libelleHafza(p.hafza);
+  }
+
+  const er = {
+    champ: document.getElementById('recherche'),
+    bloc: document.getElementById('resultats'),
+    resume: document.getElementById('resultats-resume'),
+    liste: document.getElementById('liste-resultats')
+  };
+
+  // Ouvre l'onglet des procurations et montre la carte
+  function montrerProcuration(id) {
+    activerOnglet(document.getElementById('onglet-tawkilat'), false);
+    filtre = 'tous';
+    afficherProcurations();
+    const carte = document.getElementById('tawkil-' + id);
+    if (!carte) return;
+    carte.classList.remove('is-new');
+    void carte.offsetWidth;   // relance l'animation
+    carte.classList.add('is-new');
+    carte.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const bouton = carte.querySelector('.tawkil-actions .btn-link');
+    if (bouton) bouton.focus({ preventScroll: true });
+  }
+
+  function afficherRecherche() {
+    const requete = er.champ.value.trim();
+    er.liste.textContent = '';
+    if (!requete) { er.bloc.hidden = true; return; }
+    const clients = lireClients();
+    const r = rechercher(requete, lireProcurations(), clients);
+
+    r.clients.forEach(function (c) {
+      const li = document.createElement('li');
+      const b = creer('button', 'resultat');
+      b.type = 'button';
+      b.appendChild(creer('strong', null, 'موكل: ' + c.nom));
+      const n = procurationsDuClient(c.id, lireProcurations()).length;
+      b.appendChild(document.createTextNode([c.adresse, enChiffresArabes(n) + (n === 1 ? ' توكيل' : ' توكيلات')].filter(Boolean).join(' · ')));
+      b.addEventListener('click', function () { ouvrirFiche(c.id); });
+      li.appendChild(b);
+      er.liste.appendChild(li);
+    });
+
+    r.procurations.forEach(function (p) {
+      const li = document.createElement('li');
+      const b = creer('button', 'resultat' + (p.annule ? ' is-annule' : ''));
+      b.type = 'button';
+      const titre = creer('strong', null, phraseResultat(p));
+      if (p.annule) titre.appendChild(creer('span', 'badge badge-annule', 'ملغي'));
+      b.appendChild(titre);
+      const noms = nomsClients(p, clients);
+      b.appendChild(document.createTextNode([noms.join('، '), libelleBureau(p.bureau)].filter(Boolean).join(' · ')));
+      b.addEventListener('click', function () { montrerProcuration(p.id); });
+      li.appendChild(b);
+      er.liste.appendChild(li);
+    });
+
+    const total = r.procurations.length + r.clients.length;
+    er.resume.textContent = total
+      ? enChiffresArabes(r.procurations.length) + ' توكيل' + (r.clients.length ? ' و' + enChiffresArabes(r.clients.length) + ' موكل' : '')
+      : 'مفيش نتيجة لـ «' + requete + '».';
+    er.bloc.hidden = false;
+  }
+
+  er.champ.addEventListener('input', afficherRecherche);
+  er.champ.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { er.champ.value = ''; afficherRecherche(); }
+  });
+
   /* ---------------------------------------------------------
      Rafraîchissement général (compteurs des onglets + listes)
      --------------------------------------------------------- */
@@ -1012,6 +1136,7 @@
     afficherClients();
     if (idFiche) remplirFiche();
     afficherHawafez();
+    afficherRecherche();
   }
 
   rafraichir();
