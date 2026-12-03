@@ -393,14 +393,15 @@ select.form-control:disabled,
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
 }
-/* Mention sous les formulaires envoyés à Formspree (lien vers privacy.html) */
-.form-consentement {
-  margin: var(--space-3) 0 0;
-  font-size: var(--font-size-sm);
+/* Lien discret vers privacy.html : petit texte gris, sans mise en avant
+   (sous les deux formulaires et dans la ligne de mentions du pied de page) */
+.lien-discret {
   color: var(--color-text-muted);
-  text-align: center;
+  font-size: var(--font-size-xs);
+  font-weight: 400;
 }
-.form-consentement a { font-weight: 600; }
+.lien-discret:hover { color: var(--color-text); text-decoration: underline; }
+.form-confidentialite { margin: var(--space-2) 0 0; line-height: 1.4; text-align: center; white-space: nowrap; }
 
 /* Message d'erreur de formulaire */
 .form-error {

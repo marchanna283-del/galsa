@@ -33,30 +33,10 @@
   <!-- Styles propres à cette page (le design commun est dans css/style.css) -->
   <style>
     main { padding-block: var(--space-8) var(--space-16); }
-
+    .politique-titre { font-size: var(--font-size-lg); margin: 0 0 var(--space-2); }
     /* Bandeau « brouillon » : texte pas encore relu par un juriste */
-    .bandeau-brouillon {
-      display: flex;
-      align-items: center;
-      gap: var(--space-2);
-      margin-block-end: var(--space-4);
-      padding: var(--space-3) var(--space-4);
-      border: 1px dashed var(--color-accent);
-      border-radius: var(--radius);
-      background-color: var(--color-accent-soft);
-      color: var(--color-heading);
-      font-weight: 700;
-    }
-    .bandeau-brouillon .icon { color: var(--color-accent); flex-shrink: 0; }
-
-    .politique h2 { font-size: var(--font-size-lg); margin: 0 0 var(--space-3); }
-    .politique section + section { margin-block-start: var(--space-8); padding-block-start: var(--space-8); border-block-start: 1px solid var(--color-border); }
-    .politique p, .politique li { line-height: 1.9; }
-    .politique p { margin: 0 0 var(--space-3); }
-    .politique ul { margin: 0 0 var(--space-3); padding-inline-start: var(--space-6); }
-    .politique li + li { margin-block-start: var(--space-2); }
-    .politique strong { color: var(--color-heading); }
-    .politique a { font-weight: 600; }
+    .bandeau-brouillon { display: inline-block; margin: 0 0 var(--space-4); padding: var(--space-1) var(--space-3); border: 1px dashed var(--color-border-input); border-radius: var(--radius-sm); font-size: var(--font-size-xs); color: var(--color-text-muted); }
+    .politique p { margin: 0 0 var(--space-2); font-size: var(--font-size-sm); line-height: 1.9; }
   </style>
 </head>
 <body>
@@ -87,72 +67,16 @@
     </div>
   </header>
 
-  <!-- Bande de contexte -->
-  <section class="page-band">
-    <div class="container">
-      <span class="eyebrow">
-        <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5.5c0 4.5-3 8-7 9.5-4-1.5-7-5-7-9.5V6z"/><path d="M9 12l2 2 4-4"/></svg>
-        الخصوصية
-      </span>
-      <h1>سياسة الخصوصية</h1>
-      <p class="page-band-lead">إزاي موقع جلسة بيتعامل مع بياناتك: إيه اللي بيفضل على جهازك، وإيه اللي بيوصلنا.</p>
-    </div>
-  </section>
-
   <!-- Contenu vérifié dans le code (js/demo.js, js/theme.js, js/index.js, js/avis.js,
        <head> des pages). À mettre à jour si un nouveau service externe est ajouté. -->
-  <main class="container container-narrow">
-
-    <p class="bandeau-brouillon" role="note">
-      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4.5M12 17.5v.01"/></svg>
-      مسودة، قيد المراجعة القانونية
-    </p>
-
-    <article class="card politique">
-
-      <section>
-        <h2>الأول</h2>
-        <p>جلسة دلوقتي نسخة ديمو تجريبية. الصفحة دي بتشرح ببساطة إيه اللي الموقع بيعمله فعلًا بالبيانات.</p>
-        <p>الموقع ما بيستخدمش كوكيز، ولا أدوات إحصائيات أو تتبّع.</p>
-      </section>
-
-      <section>
-        <h2>بيانات بتفضل على جهازك بس</h2>
-        <p>الحاجات دي بتتحفظ في متصفحك (<bdi>localStorage</bdi>)، <strong>وما بتتبعتلناش</strong>:</p>
-        <ul>
-          <li><strong>أجندة الديمو:</strong> الجلسات اللي بتضيفها في صفحة الديمو.</li>
-          <li><strong>شكل الموقع:</strong> اختيارك للوضع الفاتح أو الوضع الليلي.</li>
-          <li><strong>حاسبة مواعيد الطعن:</strong> الحساب كله بيتم جوه المتصفح، والحاسبة ما بتحفظش ولا بتبعت البيانات اللي بتكتبها.</li>
-          <li><strong>نسخة من تسجيلك في قائمة الانتظار:</strong> بعد ما التسجيل يتبعت بنجاح، نسخة منه بتتحفظ كمان في متصفحك.</li>
-        </ul>
-        <p>تقدر تمسح الأجندة ونسخة قائمة الانتظار بزرار «امسح بيانات الديمو» في <a href="demo.html">صفحة الديمو</a>، أو تمسح كل حاجة من إعدادات المتصفح (مسح بيانات المواقع).</p>
-      </section>
-
-      <section>
-        <h2>بيانات بتوصلنا</h2>
-        <p>فيه نموذجين بس في الموقع بيبعتوا البيانات اللي بتكتبها لخدمة اسمها <strong><bdi>Formspree</bdi></strong> على العنوان <bdi class="ltr">formspree.io</bdi>، وهي اللي بتبعتهالنا على الإيميل:</p>
-        <ul>
-          <li><strong>قائمة الانتظار</strong> (<a href="index.html#waitlist">الصفحة الرئيسية</a>): الاسم، ورقم الموبايل (واتساب)، والمدينة، وعدد المحامين في المكتب.</li>
-          <li><strong>«اقترح علينا»</strong> (<a href="avis.html">صفحة الاقتراحات</a>): الاسم (اختياري)، ورقم الموبايل أو الإيميل (اختياري)، والاقتراح.</li>
-        </ul>
-        <p>ومع كل نموذج بتتبعت خانة مخفية فيها عنوان الرسالة، وخانة تانية بتفضل فاضية ووظيفتها منع الرسائل الآلية.</p>
-      </section>
-
-      <section>
-        <h2>خدمات خارجية تانية</h2>
-        <ul>
-          <li><strong><bdi>Google Fonts</bdi>:</strong> عشان نحمّل خط <bdi>Cairo</bdi> وخط <bdi>Inter</bdi>. متصفحك بيتصل بسيرفرات جوجل وهو بيحمّل الصفحة، على العنوانين <bdi class="ltr">fonts.googleapis.com</bdi> و <bdi class="ltr">fonts.gstatic.com</bdi>.</li>
-          <li><strong><bdi>GitHub Pages</bdi>:</strong> الخدمة اللي مستضيفة الموقع.</li>
-        </ul>
-      </section>
-
-      <section>
-        <h2>عايز تمسح بياناتك؟</h2>
-        <p>لو بعتلنا بياناتك وعايز نمسحها، ابعتلنا طلب من صفحة <a href="avis.html">«اقترح علينا»</a>، واكتب الاسم أو الرقم اللي سجلت بيه عشان نعرف نلاقيه.</p>
-      </section>
-
-    </article>
-
+  <main class="container container-narrow politique">
+    <h1 class="politique-titre">سياسة الخصوصية</h1>
+    <p class="bandeau-brouillon" role="note">مسودة، قيد المراجعة القانونية</p>
+    <p>أجندة الديمو واختيارك للوضع الليلي بيتحفظوا على جهازك بس، وما بيوصلوناش.</p>
+    <p>نموذج قائمة الانتظار ونموذج «اقترح علينا» بيبعتوا البيانات اللي بتكتبها عن طريق خدمة <bdi>Formspree</bdi> لإيميلنا.</p>
+    <p>الخطوط بتتحمّل من <bdi>Google Fonts</bdi>، والموقع مستضاف على <bdi>GitHub Pages</bdi>.</p>
+    <p>الموقع ما بيستخدمش كوكيز ولا أدوات تتبّع.</p>
+    <p>عايز تمسح بياناتك؟ ابعتلنا من صفحة <a href="avis.html">«اقترح علينا»</a>.</p>
   </main>
 
   <!-- Pied de page fin (styles communs dans style.css) -->
@@ -170,7 +94,7 @@
       </nav>
       <p class="footer-meta">
         <span class="footer-disclaimer">جلسة أداة تنظيمية ولا تغني عن مراجعة المحامي.</span>
-        © ٢٠٢٦ جلسة
+        © ٢٠٢٦ جلسة · <a class="lien-discret" href="privacy.html">الخصوصية</a>
       </p>
     </div>
   </footer>
