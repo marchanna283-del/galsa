@@ -42,7 +42,7 @@
 
   const CLES = {
     clients: 'galsa-clients',              // [{ id, nom, adresse, mobile, carte }]
-    procurations: 'galsa-procurations',    // [{ id, numero, lettre, annee, date, type, bureau, clients: [id], hafza, notes, annule }]
+    procurations: 'galsa-procurations',    // [{ id, numero, lettre, annee, date, type, bureau, clients: [id], hafza, serie, notes, annule }]
     types: 'galsa-types-procuration',      // types personnalisés ajoutés par l'avocat
     bureaux: 'galsa-bureaux',              // bureaux de notariat saisis (liste de choix)
     capacite: 'galsa-capacite-classeur',   // capacité globale (classeurs sans capacité propre)
@@ -144,6 +144,11 @@
     return 'الحافظة رقم ' + enChiffresArabes(numero);
   }
 
+  // « الحافظة رقم ٧، رقم ٢٣ » : le classeur et la place de la procuration dedans
+  function libellePlace(p) {
+    return libelleHafza(p.hafza) + (p.serie ? '، رقم ' + enChiffresArabes(p.serie) : '');
+  }
+
   // Noms des clients d'une procuration, dans l'ordre choisi
   function nomsClients(p, clients) {
     return (p.clients || [])
@@ -169,7 +174,7 @@
   // Ligne « عام قضايا · مكتب توثيق ... · الحافظة رقم ٧ · بتاريخ ... »
   // (point médian plutôt que tiret cadratin, règle de la charte)
   function ligneMeta(p) {
-    return [p.type, libelleBureau(p.bureau), libelleHafza(p.hafza), p.date ? 'بتاريخ ' + dateLisible(p.date) : '']
+    return [p.type, libelleBureau(p.bureau), libellePlace(p), p.date ? 'بتاريخ ' + dateLisible(p.date) : '']
       .filter(Boolean).join(' · ');
   }
 
@@ -239,6 +244,8 @@
     ncAjouter: document.getElementById('nc-ajouter'),
     erreur: document.getElementById('erreur-tawkil'),
     hafza: document.getElementById('t-hafza'),
+    serie: document.getElementById('t-serie'),
+    serieAide: document.getElementById('t-serie-aide'),
     avert: document.getElementById('avert-hafza'),
     avertTexte: document.getElementById('avert-hafza-texte'),
     btnSuggeree: document.getElementById('btn-hafza-suggeree'),
@@ -257,6 +264,7 @@
   };
 
   let idEdition = null;    // id de la procuration en cours de modification (null = ajout)
+  let placeOrigine = null; // { hafza, serie } de la procuration modifiée (pour la remettre)
 
   LETTRES.forEach(function (l) {
     const o = document.createElement('option');
@@ -569,6 +577,7 @@
 
   function ouvrirFormulaire(p) {
     idEdition = p ? p.id : null;
+    placeOrigine = p ? { hafza: p.hafza, serie: p.serie || '' } : null;
     el.form.reset();
     el.titreForm.textContent = p ? 'تعديل التوكيل' : 'إضافة توكيل';
     el.btnSauver.textContent = p ? 'احفظ التعديل' : 'احفظ التوكيل';
@@ -627,6 +636,7 @@
       bureau: choixBureau.valeur(),
       clients: clientsCoches(),
       hafza: el.hafza.value === NOUVELLE_HAFZA ? '' : el.hafza.value,
+      serie: nombreSaisi(f.serie.value),
       notes: f.notes.value.trim()
     };
     if (!p.numero) return { erreur: 'اكتب رقم التوكيل (أرقام بس).', champ: f.numero };
@@ -638,6 +648,9 @@
     if (!p.bureau) return { erreur: 'اختار مكتب التوثيق، أو اختار «أخرى…» واكتبه.', champ: choixBureau.select.value === AUTRE ? choixBureau.champ : choixBureau.select };
     if (!p.clients.length) return { erreur: 'اختار موكل واحد على الأقل، أو ضيف موكل جديد.', champ: el.choixClients.querySelector('input') || el.btnNouveauClient };
     if (!p.hafza) return { erreur: 'اختار الحافظة، أو اعمل حافظة جديدة.', champ: el.hafza };
+    if (f.serie.value.trim() && !/^[0-9٠-٩۰-۹\s]+$/.test(f.serie.value.trim())) return { erreur: 'اكتب الرقم جوه الحافظة بالأرقام بس.', champ: f.serie };
+    const erreurPlace = erreurSerie(p.serie, p.hafza, lireProcurations(), capaciteDe(trouverHafza(p.hafza, lireHawafez()), lireCapacite()), idEdition);
+    if (erreurPlace) return { erreur: erreurPlace, champ: f.serie };
 
     // Même numéro + lettre + année + bureau = déjà enregistrée
     const doublon = lireProcurations().some(function (x) {
@@ -1180,6 +1193,8 @@
   function assurerHawafez() {
     const r = migrerHawafez(lireHawafez(), lireProcurations());
     if (r.ajoutes) sauverHawafez(r.hawafez);
+    const s = migrerSeries(lireProcurations(), r.hawafez, lireCapacite());
+    if (s.ajoutes) sauverProcurations(s.procurations);
   }
 
   // Crée un classeur s'il n'existe pas ; retourne le classeur
@@ -1226,6 +1241,89 @@
     return { numero: String(max + 1), existe: false };
   }
 
+  /* --- Numéro de la procuration dans son classeur (p.serie, « رقم مسلسل ») ---
+     De 1 à la capacité du classeur, unique dans le classeur. */
+
+  // { "23": procuration } des numéros déjà pris dans un classeur
+  function seriesPrises(numeroHafza, procurations, idExclu) {
+    const prises = {};
+    procurations.forEach(function (p) {
+      if (p.id !== idExclu && p.hafza === String(numeroHafza) && p.serie) prises[p.serie] = p;
+    });
+    return prises;
+  }
+
+  // Numéros libres de 1 à la capacité (fonction pure, testée)
+  function numerosLibres(numeroHafza, procurations, capacite, idExclu) {
+    const prises = seriesPrises(numeroHafza, procurations, idExclu);
+    const libres = [];
+    for (let n = 1; n <= capacite; n++) if (!prises[n]) libres.push(n);
+    return libres;
+  }
+
+  // Premier numéro libre (texte), '' si le classeur est plein (fonction pure, testée)
+  function prochainSerieLibre(numeroHafza, procurations, capacite, idExclu) {
+    const prises = seriesPrises(numeroHafza, procurations, idExclu);
+    for (let n = 1; n <= capacite; n++) if (!prises[n]) return String(n);
+    return '';
+  }
+
+  // Plus grand numéro utilisé dans un classeur (0 si aucun)
+  function serieMax(numeroHafza, procurations) {
+    return procurations.reduce(function (m, p) {
+      return p.hafza === String(numeroHafza) ? Math.max(m, parseInt(p.serie, 10) || 0) : m;
+    }, 0);
+  }
+
+  // Contrôle d'un numéro saisi (fonction pure, testée) : '' si correct, sinon le message
+  function erreurSerie(serie, numeroHafza, procurations, capacite, idExclu) {
+    const libre = prochainSerieLibre(numeroHafza, procurations, capacite, idExclu);
+    if (!serie || serie === '0') {
+      return libre
+        ? 'اكتب الرقم جوه الحافظة (أول رقم فاضي: ' + enChiffresArabes(libre) + ').'
+        : libelleHafza(numeroHafza) + ' اتملت، مفيش رقم فاضي جواها. اختار حافظة تانية.';
+    }
+    if (parseInt(serie, 10) > capacite) {
+      return libelleHafza(numeroHafza) + ' سعتها ' + enChiffresArabes(capacite) +
+        ': الرقم جوه الحافظة لازم من ١ لـ ' + enChiffresArabes(capacite) + '.';
+    }
+    const occupe = seriesPrises(numeroHafza, procurations, idExclu)[serie];
+    if (occupe) {
+      return 'الرقم ' + enChiffresArabes(serie) + ' في ' + libelleHafza(numeroHafza) + ' متاخد لـ ' + titreProcuration(occupe) + '.' +
+        (libre ? ' أول رقم فاضي: ' + enChiffresArabes(libre) + '.' : '');
+    }
+    return '';
+  }
+
+  // Migration (fonction pure, testée) : les procurations sans numéro reçoivent
+  // le premier numéro libre de leur classeur, dans l'ordre d'ajout.
+  // Un classeur déjà trop plein continue après sa capacité (rien n'est perdu).
+  function migrerSeries(procurations, hawafez, capaciteGlobale) {
+    let ajoutes = 0;
+    const liste = procurations.map(function (p) { return Object.assign({}, p); });
+    liste.forEach(function (p) {
+      if (!p.hafza || p.serie) return;
+      const capacite = capaciteDe(trouverHafza(p.hafza, hawafez), capaciteGlobale);
+      p.serie = prochainSerieLibre(p.hafza, liste, capacite, p.id) || String(serieMax(p.hafza, liste) + 1);
+      ajoutes++;
+    });
+    return { procurations: liste, ajoutes: ajoutes };
+  }
+
+  // « ٣، ٥، من ١٢ لـ ١٠٠ » (plages de numéros consécutifs)
+  function texteNumeros(numeros) {
+    const morceaux = [];
+    let i = 0;
+    while (i < numeros.length) {
+      let j = i;
+      while (j + 1 < numeros.length && numeros[j + 1] === numeros[j] + 1) j++;
+      if (j - i >= 2) morceaux.push('من ' + enChiffresArabes(numeros[i]) + ' لـ ' + enChiffresArabes(numeros[j]));
+      else for (let k = i; k <= j; k++) morceaux.push(enChiffresArabes(numeros[k]));
+      i = j + 1;
+    }
+    return morceaux.join('، ');
+  }
+
   function texteEtat(niveau) {
     if (niveau === 'plein') return 'الحافظة اتملت';
     if (niveau === 'presque') return 'الحافظة قربت تتملى';
@@ -1268,10 +1366,28 @@
   }
 
   /* Avertissement dans le formulaire (sans bloquer l'enregistrement) */
+  // Numéro dans le classeur : premier libre (ou celui d'origine en modification)
+  function remplirSerie() {
+    const numero = el.hafza.value;
+    el.serie.removeAttribute('aria-invalid');
+    if (!numero || numero === NOUVELLE_HAFZA) {
+      el.serie.value = '';
+      el.serieAide.textContent = 'اختار الحافظة الأول.';
+      return;
+    }
+    const capacite = capaciteDe(trouverHafza(numero, lireHawafez()), lireCapacite());
+    const libre = prochainSerieLibre(numero, lireProcurations(), capacite, idEdition);
+    const garde = placeOrigine && placeOrigine.hafza === numero && placeOrigine.serie;
+    el.serie.value = enChiffresArabes(garde ? placeOrigine.serie : libre);
+    el.serieAide.textContent = 'من ١ لـ ' + enChiffresArabes(capacite) + ' · ' +
+      (libre ? 'أول رقم فاضي: ' + enChiffresArabes(libre) : 'مفيش رقم فاضي');
+  }
+
   function verifierHafza() {
     const numero = el.hafza.value;
     el.avert.hidden = true;
     el.btnSuggeree.hidden = true;
+    remplirSerie();
     if (!numero || numero === NOUVELLE_HAFZA) return;
     const globale = lireCapacite();
     const hawafez = lireHawafez();
@@ -1286,7 +1402,7 @@
       const suivante = prochaineHafzaLibre(numero, procurations, hawafez, globale, idEdition);
       el.avertTexte.textContent = libelleHafza(numero) + ' اتملت ' + compte + '. ' +
         (suivante.existe ? 'أقرب حافظة فيها مكان: رقم ' : 'مفيش حافظة بعدها فيها مكان، ممكن تعمل حافظة رقم ') +
-        enChiffresArabes(suivante.numero) + '. تقدر تحفظ برضه.';
+        enChiffresArabes(suivante.numero) + '.';
       el.btnSuggeree.textContent = (suivante.existe ? 'استخدم الحافظة رقم ' : 'اعمل الحافظة رقم ') + enChiffresArabes(suivante.numero);
       el.btnSuggeree.dataset.numero = suivante.numero;
       el.btnSuggeree.hidden = false;
@@ -1383,6 +1499,17 @@
       eh.champ.focus();
       return;
     }
+    // Pas en dessous d'un numéro déjà utilisé dans un classeur sans capacité propre
+    const procurations = lireProcurations();
+    const max = lireHawafez().filter(function (h) { return !h.capacite; })
+      .reduce(function (m, h) { return Math.max(m, serieMax(h.numero, procurations)); }, 0);
+    if (n < max) {
+      eh.erreur.textContent = 'فيه توكيل رقمه ' + enChiffresArabes(max) + ' جوه حافظة. السعة لازم ' + enChiffresArabes(max) + ' أو أكتر.';
+      eh.erreur.hidden = false;
+      eh.champ.setAttribute('aria-invalid', 'true');
+      eh.champ.focus();
+      return;
+    }
     eh.erreur.hidden = true;
     eh.champ.removeAttribute('aria-invalid');
     ecrire(CLES.capacite, n);
@@ -1440,6 +1567,15 @@
     if (!numero || numero === '0' || !/^[0-9٠-٩۰-۹\s]+$/.test(f.numero.value.trim())) { erreur = 'اكتب رقم الحافظة (أرقام بس).'; champ = f.numero; }
     else if (autre && autre.id !== idHafzaEdition) { erreur = 'فيه حافظة بنفس الرقم.'; champ = f.numero; }
     else if (capacite === false) { erreur = 'اكتب السعة بالأرقام بس، أو سيبها فاضية.'; champ = f.capacite; }
+    else if (idHafzaEdition) {
+      // La capacité ne peut pas descendre sous un numéro déjà utilisé dans ce classeur
+      const ancien = hawafez.find(function (h) { return h.id === idHafzaEdition; });
+      const max = serieMax(ancien.numero, lireProcurations());
+      if ((capacite || lireCapacite()) < max) {
+        erreur = 'فيه توكيل رقمه ' + enChiffresArabes(max) + ' جوه الحافظة دي. السعة لازم ' + enChiffresArabes(max) + ' أو أكتر.';
+        champ = f.capacite;
+      }
+    }
     eh.formHafza.querySelectorAll('[aria-invalid]').forEach(function (x) { x.removeAttribute('aria-invalid'); });
     if (erreur) {
       eh.erreurHafza.textContent = erreur;
@@ -1541,10 +1677,15 @@
       const contenu = creer('ul', 'liste hafza-contenu');
       contenu.id = 'hafza-' + h.id;
       contenu.hidden = !ouverts[numero];
-      trierProcurations(procurations.filter(function (p) { return p.hafza === numero; })).forEach(function (p) {
-        contenu.appendChild(carteProcuration(p, clients, { actions: false }));
-      });
-      if (!nombre) contenu.appendChild(creer('li', 'vide', 'الحافظة دي فاضية.'));
+      // Numéros libres, puis les procurations dans l'ordre de leur numéro
+      const libres = numerosLibres(numero, procurations, capacite, null);
+      const ligneLibres = creer('li', 'hafza-libres');
+      ligneLibres.appendChild(creer('strong', null, 'الأرقام الفاضية: '));
+      ligneLibres.appendChild(document.createTextNode(libres.length ? texteNumeros(libres) : 'مفيش، الحافظة اتملت.'));
+      contenu.appendChild(ligneLibres);
+      procurations.filter(function (p) { return p.hafza === numero; })
+        .sort(function (a, b) { return (parseInt(a.serie, 10) || 0) - (parseInt(b.serie, 10) || 0); })
+        .forEach(function (p) { contenu.appendChild(carteProcuration(p, clients, { actions: false })); });
       li.appendChild(contenu);
 
       bouton.addEventListener('click', function () {
@@ -1600,7 +1741,7 @@
 
   function motCorrespond(mot, p, nomsNormalises) {
     if (/^\d+$/.test(mot)) {
-      return String(p.numero).indexOf(mot) === 0 || p.annee === mot || p.hafza === mot;
+      return String(p.numero).indexOf(mot) === 0 || p.annee === mot || p.hafza === mot || p.serie === mot;
     }
     if (mot.length === 1) return normaliserTexte(p.lettre) === mot;
     return nomsNormalises.some(function (n) { return n.indexOf(mot) !== -1; }) ||
@@ -1608,8 +1749,22 @@
       normaliserTexte(p.type).indexOf(mot) !== -1;
   }
 
+  // « ٧/٢٣ », « حافظة ٧ رقم ٢٣ », « الحافظة ٧، رقم ٢٣ » → { hafza: '7', serie: '23' }
+  function requetePlace(requete) {
+    const t = normaliserTexte(requete);
+    const m = /^(?:ال)?(?:حافظه\s*)?(?:رقم\s*)?(\d+)\s*\/\s*(\d+)$/.exec(t) ||
+      /^(?:ال)?حافظه\s*(?:رقم\s*)?(\d+)\s*[،,]?\s*(?:رقم|مسلسل)\s*(\d+)$/.exec(t);
+    return m ? { hafza: String(parseInt(m[1], 10)), serie: String(parseInt(m[2], 10)) } : null;
+  }
+
   // Fonction pure (testée) : { procurations: [...], clients: [...] }
   function rechercher(requete, procurations, clients) {
+    // Place exacte dans un classeur (sinon recherche normale, ex. « 1234/2026 »)
+    const place = requetePlace(requete);
+    if (place) {
+      const exactes = procurations.filter(function (p) { return p.hafza === place.hafza && p.serie === place.serie; });
+      if (exactes.length) return { procurations: exactes, clients: [] };
+    }
     const mots = motsRecherche(requete);
     if (!mots.length) return { procurations: [], clients: [] };
     const trouvees = procurations.filter(function (p) {
@@ -1629,7 +1784,7 @@
 
   // « توكيل رقم ١٢٣٤ حرف أ لسنة ٢٠٢٦، في الحافظة رقم ٧ »
   function phraseResultat(p) {
-    return titreProcuration(p) + '، في ' + libelleHafza(p.hafza);
+    return titreProcuration(p) + '، في ' + libellePlace(p);
   }
 
   const er = {
@@ -1864,9 +2019,10 @@
     { cle: 'type', libelle: 'نوع التوكيل' },
     { cle: 'bureau', libelle: 'مكتب التوثيق' },
     { cle: 'hafza', libelle: 'رقم الحافظة' },
+    { cle: 'serie', libelle: 'الرقم جوه الحافظة' },
     { cle: 'notes', libelle: 'ملاحظات' }
   ];
-  const CHAMPS_PROCURATION = ['numero', 'lettre', 'annee', 'date', 'type', 'bureau', 'hafza'];
+  const CHAMPS_PROCURATION = ['numero', 'lettre', 'annee', 'date', 'type', 'bureau', 'hafza', 'serie'];
 
   // En-têtes connus (arabe, variantes, anglais) : comparés après normaliserTexte
   const SYNONYMES = {
@@ -1881,11 +2037,13 @@
     type: ['نوع التوكيل', 'النوع', 'نوع', 'type'],
     bureau: ['مكتب التوثيق', 'المكتب', 'مكتب', 'الشهر العقاري', 'شهر عقاري', 'مكتب الشهر العقاري', 'office', 'notary', 'notary office'],
     hafza: ['الحافظة', 'رقم الحافظة', 'حافظة', 'الملف', 'ملف', 'رقم الملف', 'folder', 'binder', 'file'],
+    serie: ['الرقم جوه الحافظة', 'رقم جوه الحافظة', 'الرقم داخل الحافظة', 'الرقم في الحافظة', 'مسلسل', 'المسلسل', 'رقم مسلسل', 'رقم المسلسل', 'م', 'serial', 'serial number'],
     notes: ['ملاحظات', 'ملاحظة', 'notes', 'note', 'remarks']
   };
   // Si l'en-tête n'est pas exact : mots-clés, testés dans cet ordre
   // (ex. « نوع التوكيل » doit donner le type avant « توكيل » → numéro)
   const MOTS_CLES = [
+    ['serie', ['مسلسل', 'جوه', 'داخل الحافظ', 'serial']],
     ['hafza', ['حافظه', 'ملف', 'folder', 'binder']],
     ['carte', ['بطاقه', 'قومي', 'national']],
     ['date', ['تاريخ', 'date']],
@@ -1951,7 +2109,7 @@
       else if (tous(/^(\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{4}|\d{4}[\/.\-]\d{1,2}[\/.\-]\d{1,2})$/)) champ = 'date';
       else if (tous(/^(19|20)\d{2}$/)) champ = 'annee';
       else if (tous(/^(حرف\s*)?[ء-ي]$/)) champ = 'lettre';
-      else if (tous(/^\d+$/)) { champ = ['numero', 'hafza'][nombres] || null; nombres++; }
+      else if (tous(/^\d+$/)) { champ = ['numero', 'hafza', 'serie'][nombres] || null; nombres++; }
       else if (valeurs.every(function (v) { return TYPES_DE_BASE.indexOf(v) !== -1; })) champ = 'type';
       else { champ = ['nom', 'adresse'][textes] || null; textes++; }
       if (champ && pris[champ]) champ = null;
@@ -2010,10 +2168,14 @@
 
   // Analyse (fonction pure, testée) : lignes de données + correspondance
   // → { lignes: [...], nbClients, nbProcurations, nbErreurs, nbDoublons }
+  // existants = { clients, procurations, hawafez?, capacite? }
   function analyserImport(lignes, correspondance, existants) {
     const anneeMax = new Date().getFullYear() + 1;
     const vusClients = {};
     const vusProcurations = {};
+    const hawafez = existants.hawafez || [];
+    const capaciteGlobale = existants.capacite || CAPACITE_PAR_DEFAUT;
+    const placesFichier = {};   // « 7|23 » déjà pris par une ligne précédente du fichier
     const resultat = { lignes: [], nbClients: 0, nbProcurations: 0, nbErreurs: 0, nbDoublons: 0 };
 
     lignes.forEach(function (ligne, index) {
@@ -2045,6 +2207,7 @@
           type: v.type || '',
           bureau: v.bureau || '',
           hafza: nombreSaisi(v.hafza || ''),
+          serie: nombreSaisi(v.serie || ''),
           notes: v.notes || ''
         };
         if (!p.numero || !/^[0-9٠-٩\s]+$/.test(String(v.numero))) r.erreurs.push('رقم التوكيل ناقص أو مش أرقام');
@@ -2052,7 +2215,22 @@
         if (!/^\d{4}$/.test(p.annee) || +p.annee < 1950 || +p.annee > anneeMax) r.erreurs.push('السنة لازم ٤ أرقام');
         if (!p.hafza || p.hafza === '0') r.erreurs.push('رقم الحافظة ناقص');
         if (date === false) r.erreurs.push('التاريخ مش مفهوم');
+        if (v.serie && (!/^[0-9٠-٩\s]+$/.test(String(v.serie)) || p.serie === '0')) r.erreurs.push('الرقم جوه الحافظة لازم أرقام');
+        else if (p.serie && p.hafza) {
+          const capacite = capaciteDe(trouverHafza(p.hafza, hawafez), capaciteGlobale);
+          if (+p.serie > capacite) r.erreurs.push('الرقم جوه الحافظة أكبر من سعتها (' + enChiffresArabes(capacite) + ')');
+        }
         r.procuration = p;
+      }
+      // Numéro dans le classeur déjà pris (procuration existante ou ligne précédente du fichier),
+      // sauf si c'est la même procuration (doublon ou client de plus)
+      if (r.procuration && !r.erreurs.length && r.procuration.serie) {
+        const cleP = cleProcuration(r.procuration);
+        const memeProcuration = vusProcurations[cleP] || existants.procurations.some(function (x) { return cleProcuration(x) === cleP; });
+        if (!memeProcuration && (placesFichier[r.procuration.hafza + '|' + r.procuration.serie] ||
+            seriesPrises(r.procuration.hafza, existants.procurations, null)[r.procuration.serie])) {
+          r.erreurs.push('الرقم ' + enChiffresArabes(r.procuration.serie) + ' متاخد في ' + libelleHafza(r.procuration.hafza));
+        }
       }
       r.client = client;
       if (r.erreurs.length) { resultat.nbErreurs++; return; }
@@ -2073,8 +2251,10 @@
         if (vusProcurations[cle]) {
           r.fusion = true;
         } else {
+          const deja = existants.procurations.some(function (x) { return cleProcuration(x) === cle; });
           vusProcurations[cle] = true;
-          if (existants.procurations.some(function (x) { return cleProcuration(x) === cle; })) {
+          if (r.procuration.serie) placesFichier[r.procuration.hafza + '|' + r.procuration.serie] = true;
+          if (deja) {
             r.doublonProcuration = true;
             resultat.nbDoublons++;
           } else {
@@ -2116,6 +2296,8 @@
       }
       if (r.doublonProcuration && choix === 'ignorer') return;
       const p = Object.assign({ id: nouvelId('p'), annule: false }, r.procuration, { clients: [idClient] });
+      // Numéro déjà pris dans le classeur (doublon ajouté quand même) : un numéro libre sera donné
+      if (p.serie && seriesPrises(p.hafza, procurations, null)[p.serie]) p.serie = '';
       procurations.push(p);
       parCle[cle] = p;
       ajoutProcurations++;
@@ -2242,7 +2424,7 @@
 
   function afficherVerification() {
     const imp = importEnCours;
-    const existants = { clients: lireClients(), procurations: lireProcurations() };
+    const existants = { clients: lireClients(), procurations: lireProcurations(), hawafez: lireHawafez(), capacite: lireCapacite() };
     imp.analyse = analyserImport(imp.donnees, imp.correspondance, existants);
     const a = imp.analyse;
     const decalage = imp.avecEntetes ? 2 : 1;   // numéro de ligne dans le fichier
@@ -2347,7 +2529,7 @@
   ei.valider.addEventListener('click', function () {
     if (!importEnCours) return;
     const choix = (ei.doublons.querySelector('input:checked') || {}).value || 'ignorer';
-    const existants = { clients: lireClients(), procurations: lireProcurations() };
+    const existants = { clients: lireClients(), procurations: lireProcurations(), hawafez: lireHawafez(), capacite: lireCapacite() };
     const r = appliquerImport(importEnCours.analyse, choix, existants);
     if (!sauverClients(r.clients) || !sauverProcurations(r.procurations)) {
       statutImport('ما قدرناش نحفظ على الجهاز ده (ممكن التصفح الخاص أو المساحة خلصت).', true);
@@ -2424,8 +2606,8 @@
     chargerSheetJS().then(function (XLSX) {
       const lignes = [
         CHAMPS_IMPORT.map(function (c) { return c.libelle; }),
-        ['فلان الفلاني', 'شارع ١٠، سموحة، الإسكندرية', '01000000000', '', '1001', 'أ', '2026', '12/01/2026', 'عام قضايا', 'سيدي جابر', '1', 'مثال، امسح السطر ده'],
-        ['علان العلاني', 'شارع ٢٥، ميامي، الإسكندرية', '', '', '457', 'ب', '2025', '03/06/2025', 'خاص', 'المنشية', '1', 'مثال، امسح السطر ده']
+        ['فلان الفلاني', 'شارع ١٠، سموحة، الإسكندرية', '01000000000', '', '1001', 'أ', '2026', '12/01/2026', 'عام قضايا', 'سيدي جابر', '1', '1', 'مثال، امسح السطر ده'],
+        ['علان العلاني', 'شارع ٢٥، ميامي، الإسكندرية', '', '', '457', 'ب', '2025', '03/06/2025', 'خاص', 'المنشية', '1', '2', 'مثال، امسح السطر ده']
       ];
       const feuille = XLSX.utils.aoa_to_sheet(lignes);
       feuille['!cols'] = CHAMPS_IMPORT.map(function (c) { return { wch: c.cle === 'adresse' || c.cle === 'notes' ? 28 : 16 }; });

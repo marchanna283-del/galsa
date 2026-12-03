@@ -98,6 +98,9 @@
     .carte-form { margin-block-end: var(--space-5); scroll-margin-top: 80px; }
     .grille-ref { display: grid; grid-template-columns: 1.6fr 1fr 1.2fr; gap: var(--space-3); }
     .champ-suite { margin-block-start: var(--space-2); }
+    .champ-court { max-width: 160px; }
+    .hafza-libres { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-muted); }
+    .hafza-libres strong { color: var(--color-heading); }
     /* Listes de choix (type, bureau) : saisie d'une nouvelle valeur + réglage */
     .ajout-liste { display: flex; gap: var(--space-2); margin-block-start: var(--space-2); }
     .ajout-liste .form-control { flex: 1; min-width: 0; }
@@ -522,6 +525,13 @@
               <p id="avert-hafza-texte"></p>
               <button type="button" class="btn btn-outline btn-sm" id="btn-hafza-suggeree" hidden></button>
             </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="t-serie">الرقم جوه الحافظة</label>
+            <!-- Rempli avec le premier numéro libre du classeur ; modifiable (1 à la capacité, unique) -->
+            <input class="form-control champ-court" id="t-serie" name="serie" inputmode="numeric" autocomplete="off" aria-describedby="t-serie-aide">
+            <small class="form-hint" id="t-serie-aide"></small>
           </div>
 
           <div class="form-group">
