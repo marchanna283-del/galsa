@@ -450,7 +450,13 @@
 
           <div class="form-group">
             <label class="form-label" for="t-bureau">مكتب التوثيق</label>
-            <input class="form-control" id="t-bureau" name="bureau" autocomplete="off" placeholder="مثال: مكتب توثيق سيدي جابر">
+            <select class="form-control" id="t-bureau" name="bureau"></select>
+            <!-- « أخرى… » : nouveau bureau ajouté définitivement à la liste (sans doublon) puis sélectionné -->
+            <div class="ajout-liste" id="t-bureau-zone" hidden>
+              <input class="form-control" id="t-bureau-autre" name="bureauAutre" autocomplete="off" enterkeyhint="done" placeholder="مثال: سيدي جابر" aria-label="مكتب التوثيق الجديد">
+              <button type="button" class="btn btn-outline btn-sm" id="t-bureau-ajouter">أضف للقايمة</button>
+            </div>
+            <p class="liste-message" id="t-bureau-message" role="status" hidden></p>
           </div>
 
           <fieldset class="form-group groupe-clients" id="groupe-clients">
@@ -549,6 +555,9 @@
           <h3 class="card-title">أنواع التوكيلات</h3>
           <p class="form-hint">تقدر تمسح نوع اتضاف بالغلط، لو مفيش توكيل بيستخدمه.</p>
           <ul class="liste-valeurs" id="valeurs-type"></ul>
+          <h3 class="card-title">مكاتب التوثيق</h3>
+          <p class="form-hint">تقدر تمسح مكتب اتضاف بالغلط، لو مفيش توكيل بيستخدمه.</p>
+          <ul class="liste-valeurs" id="valeurs-bureau"></ul>
           <p class="reglage-ok" id="listes-statut" role="status" hidden></p>
         </div>
       </div>

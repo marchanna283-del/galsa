@@ -44,6 +44,7 @@
     clients: 'galsa-clients',              // [{ id, nom, adresse, mobile, carte }]
     procurations: 'galsa-procurations',    // [{ id, numero, lettre, annee, date, type, bureau, clients: [id], hafza, notes, annule }]
     types: 'galsa-types-procuration',      // types personnalisés ajoutés par l'avocat
+    bureaux: 'galsa-bureaux',              // bureaux de notariat saisis (liste de choix)
     capacite: 'galsa-capacite-classeur',   // capacité globale (classeurs sans capacité propre)
     hawafez: 'galsa-hawafez'               // [{ id, numero, capacite (null = globale), nom }]
   };
@@ -263,7 +264,7 @@
     el.lettres.appendChild(o);
   });
 
-  /* --- Listes de choix (type ; bureau à l'étape suivante) ---
+  /* --- Listes de choix : نوع التوكيل et مكتب التوثيق ---
      Valeurs de base + valeurs ajoutées par l'avocat (localStorage).
      « أخرى… » ouvre un champ : la nouvelle valeur est ajoutée pour
      toujours à la liste, sans doublon, puis sélectionnée.
@@ -310,8 +311,14 @@
 
   const AUTRE = '__autre';
   const LISTES = {
-    type: { cle: CLES.types, base: TYPES_DE_BASE, champ: 'type', cleFn: cleComparaison, vide: null }
+    type: { cle: CLES.types, base: TYPES_DE_BASE, champ: 'type', cleFn: cleComparaison, vide: null },
+    // « سيدي جابر » = « مكتب توثيق سيدي جابر » (comparés avec le libellé complet)
+    bureau: { cle: CLES.bureaux, base: [], champ: 'bureau', cleFn: cleBureau, vide: 'اختار المكتب' }
   };
+
+  function cleBureau(bureau) {
+    return cleComparaison(libelleBureau(bureau));
+  }
 
   // Base + valeurs ajoutées, sans doublon, dans l'ordre d'ajout
   function valeursListe(nom) {
@@ -331,6 +338,7 @@
   }
 
   function memoriserType(type) { return memoriser('type', type); }
+  function memoriserBureau(bureau) { return memoriser('bureau', bureau); }
 
   // Valeurs utilisées par d'anciennes procurations : ajoutées aux listes
   function assurerListes() {
@@ -415,7 +423,8 @@
   }
 
   const choixType = controleListe('type', 't-type');
-  const CONTROLES = { type: choixType };
+  const choixBureau = controleListe('bureau', 't-bureau');
+  const CONTROLES = { type: choixType, bureau: choixBureau };
 
   /* Réglage des listes : supprimer une valeur ajoutée par erreur,
      seulement si aucune procuration ne l'utilise (valeurs de base gardées) */
@@ -452,7 +461,7 @@
         if (L.base.indexOf(v) !== -1) {
           li.appendChild(creer('span', 'valeur-info', 'أساسي'));
         } else if (n) {
-          li.appendChild(creer('span', 'valeur-info', 'في ' + enChiffresArabes(n) + (n === 1 ? ' توكيل' : ' توكيلات')));
+          li.appendChild(creer('span', 'valeur-info', n === 2 ? 'في توكيلين' : 'في ' + enChiffresArabes(n) + (n === 1 ? ' توكيل' : ' توكيلات')));
         } else if (perso.indexOf(v) !== -1) {
           const b = creer('button', 'btn-link btn-link-danger', 'امسح');
           b.type = 'button';
@@ -573,12 +582,12 @@
       f.lettre.value = p.lettre;
       f.annee.value = enChiffresArabes(p.annee);
       f.date.value = p.date || '';
-      f.bureau.value = p.bureau || '';
       f.notes.value = p.notes || '';
     } else {
       f.annee.value = enChiffresArabes(new Date().getFullYear());
     }
     choixType.remplir(p ? p.type : null);
+    choixBureau.remplir(p ? p.bureau : null);
     remplirChoixClients(p ? p.clients || [] : []);
     remplirSelectHafza(p ? p.hafza : undefined);
     verifierHafza();
@@ -615,7 +624,7 @@
       annee: nombreSaisi(f.annee.value),
       date: f.date.value,
       type: choixType.valeur(),
-      bureau: f.bureau.value.trim().replace(/\s+/g, ' '),
+      bureau: choixBureau.valeur(),
       clients: clientsCoches(),
       hafza: el.hafza.value === NOUVELLE_HAFZA ? '' : el.hafza.value,
       notes: f.notes.value.trim()
@@ -626,13 +635,13 @@
     if (!/^\d{4}$/.test(p.annee) || annee < 1950 || annee > anneeCourante + 1) return { erreur: 'اكتب سنة التوكيل بأربع أرقام (مثال: ٢٠٢٦).', champ: f.annee };
     if (!p.date) return { erreur: 'اختار تاريخ التوكيل.', champ: f.date };
     if (!p.type) return { erreur: 'اكتب نوع التوكيل.', champ: choixType.select.value === AUTRE ? choixType.champ : el.type };
-    if (!p.bureau) return { erreur: 'اكتب مكتب التوثيق.', champ: f.bureau };
+    if (!p.bureau) return { erreur: 'اختار مكتب التوثيق، أو اختار «أخرى…» واكتبه.', champ: choixBureau.select.value === AUTRE ? choixBureau.champ : choixBureau.select };
     if (!p.clients.length) return { erreur: 'اختار موكل واحد على الأقل، أو ضيف موكل جديد.', champ: el.choixClients.querySelector('input') || el.btnNouveauClient };
     if (!p.hafza) return { erreur: 'اختار الحافظة، أو اعمل حافظة جديدة.', champ: el.hafza };
 
     // Même numéro + lettre + année + bureau = déjà enregistrée
     const doublon = lireProcurations().some(function (x) {
-      return x.id !== idEdition && x.numero === p.numero && x.lettre === p.lettre && x.annee === p.annee && x.bureau === p.bureau;
+      return x.id !== idEdition && x.numero === p.numero && x.lettre === p.lettre && x.annee === p.annee && cleBureau(x.bureau) === cleBureau(p.bureau);
     });
     if (doublon) return { erreur: 'التوكيل ده متسجّل قبل كده.', champ: f.numero };
     return { procuration: p };
@@ -652,6 +661,7 @@
     el.erreur.hidden = true;
     // Nouveau type saisi dans « أخرى… » : ajouté à la liste (orthographe existante si doublon)
     r.procuration.type = memoriserType(r.procuration.type);
+    r.procuration.bureau = memoriserBureau(r.procuration.bureau);
 
     const liste = lireProcurations();
     let id;
@@ -1729,7 +1739,7 @@
     });
     EXEMPLES_PROCURATIONS.forEach(function (ex) {
       const existe = procurations.some(function (p) {
-        return p.numero === ex.numero && p.lettre === ex.lettre && p.annee === ex.annee && p.bureau === ex.bureau;
+        return p.numero === ex.numero && p.lettre === ex.lettre && p.annee === ex.annee && cleBureau(p.bureau) === cleBureau(ex.bureau);
       });
       if (existe) return;
       procurations.push(Object.assign({}, ex, { id: nouvelId('p'), clients: ex.clients.map(function (k) { return ids[k]; }) }));
@@ -1750,6 +1760,7 @@
       clients: lireClients(),
       procurations: lireProcurations(),
       types_procuration: lireListe(CLES.types),
+      bureaux: lireListe(CLES.bureaux),
       capacite_classeur: lireCapacite(),
       classeurs: lireHawafez()
     };
@@ -1982,7 +1993,7 @@
   }
 
   function cleProcuration(p) {
-    return [p.numero, p.lettre, p.annee, p.bureau].join('|');
+    return [p.numero, p.lettre, p.annee, p.bureau ? cleBureau(p.bureau) : ''].join('|');
   }
 
   // Doublon de client : même nom ET même carte ou même téléphone
@@ -2342,7 +2353,15 @@
       statutImport('ما قدرناش نحفظ على الجهاز ده (ممكن التصفح الخاص أو المساحة خلصت).', true);
       return;
     }
-    r.procurations.forEach(function (p) { if (p.type) memoriserType(p.type); });
+    // Nouveaux types et bureaux du fichier : ajoutés à leurs listes (orthographe existante si doublon)
+    const anciens = {};
+    existants.procurations.forEach(function (p) { anciens[p.id] = true; });
+    r.procurations.forEach(function (p) {
+      if (anciens[p.id]) return;
+      if (p.type) p.type = memoriserType(p.type);
+      if (p.bureau) p.bureau = memoriserBureau(p.bureau);
+    });
+    sauverProcurations(r.procurations);
     const erreurs = importEnCours.analyse.nbErreurs;
     if (importEnCours.source === 'القايمة الملصوقة') document.getElementById('texte-colle').value = '';
     fermerVerification();
