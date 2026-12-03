@@ -274,6 +274,13 @@
     .statut-outils { margin: 0 0 var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius); border: 1px solid var(--color-accent-soft-2); background-color: var(--color-accent-soft); color: var(--color-accent); font-size: var(--font-size-sm); font-weight: 600; }
     #btn-reset { margin-block-start: var(--space-2); }
 
+    /* Homonymes : même nom qu'un client existant */
+    .homonyme { margin-block-end: var(--space-4); padding: var(--space-3) var(--space-4); border: 1px solid var(--color-accent-line); border-radius: var(--radius); background-color: var(--color-accent-soft); }
+    .homonyme p { margin: 0 0 var(--space-2); font-weight: 700; color: var(--color-heading); }
+    .homonyme-choix { display: grid; gap: var(--space-2); }
+    .homonyme-choix .btn { justify-content: flex-start; text-align: start; height: auto; min-height: 44px; padding-block: var(--space-2); white-space: normal; }
+    .jalsa-mention { display: block; margin-block-start: var(--space-1); font-size: var(--font-size-xs); color: var(--color-text-muted); }
+
     .vide { text-align: center; color: var(--color-text-muted); padding: var(--space-6); border: 1px dashed var(--color-border-input); border-radius: var(--radius); background-color: var(--color-surface); margin: 0; }
     @media (min-width: 640px) {
       .grille-2 { grid-template-columns: 1fr 1fr; }
@@ -410,7 +417,19 @@
                 <label class="form-label" for="nc-adresse">العنوان</label>
                 <input class="form-control" id="nc-adresse" autocomplete="off">
               </div>
+              <div class="grille-2">
+                <div class="form-group">
+                  <label class="form-label" for="nc-mobile">الموبايل <span class="text-muted">(اختياري)</span></label>
+                  <input class="form-control ltr" id="nc-mobile" type="tel" inputmode="tel" dir="ltr" autocomplete="off">
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="nc-carte">رقم البطاقة <span class="text-muted">(اختياري)</span></label>
+                  <input class="form-control ltr" id="nc-carte" inputmode="numeric" dir="ltr" autocomplete="off">
+                </div>
+              </div>
               <p class="form-error" id="nc-erreur" role="alert" hidden></p>
+              <!-- Homonyme : choix « ده نفس الموكل » / « موكل تاني » -->
+              <div class="homonyme" id="nc-homonyme" role="status" hidden></div>
               <button type="button" class="btn btn-outline btn-sm" id="nc-ajouter">أضف الموكل</button>
             </div>
           </fieldset>
@@ -503,6 +522,8 @@
             </div>
           </div>
           <p class="form-error" id="erreur-client" role="alert" hidden></p>
+          <!-- Homonyme : choix « ده نفس الموكل » / « موكل تاني » -->
+          <div class="homonyme" id="homonyme-client" role="status" hidden></div>
           <div class="form-boutons">
             <button type="submit" class="btn btn-primary" id="btn-sauver-client">احفظ الموكل</button>
             <button type="button" class="btn btn-outline" id="btn-annuler-client">إلغاء</button>

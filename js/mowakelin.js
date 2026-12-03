@@ -11,6 +11,8 @@
       dans la page (jamais de confirm()).
    6. Clients : fiche (الاسم، العنوان، الموبايل، رقم البطاقة) avec ses
       procurations et ses audiences de l'agenda de la démo (champ الموكل).
+      Homonymes permis (client = id interne) : nom suivi de la carte ou du
+      téléphone partout, choix « ده نفس الموكل » / « موكل تاني ».
    7. Classeurs (الحوافظ) : capacité réglable (100 par défaut), remplissage,
       alertes à 90 % et 100 %, classeur suivant suggéré s'il est plein.
       Classeurs = entités (numéro unique, capacité propre, nom), création
@@ -145,6 +147,21 @@
       .filter(Boolean);
   }
 
+  // « فلان الفلاني · بطاقة ٢٩٠… » ou « فلان الفلاني · ٠١٠… » : distingue les homonymes
+  function libelleClient(c) {
+    if (c.carte) return c.nom + ' · بطاقة ' + enChiffresArabes(c.carte);
+    if (c.mobile) return c.nom + ' · ' + enChiffresArabes(c.mobile);
+    return c.nom;
+  }
+
+  // Libellés des clients d'une procuration (affichage)
+  function libellesClients(p, clients) {
+    return (p.clients || [])
+      .map(function (id) { return clients.find(function (x) { return x.id === id; }); })
+      .filter(Boolean)
+      .map(libelleClient);
+  }
+
   // Ligne « عام قضايا · مكتب توثيق ... · الحافظة رقم ٧ · بتاريخ ... »
   // (point médian plutôt que tiret cadratin, règle de la charte)
   function ligneMeta(p) {
@@ -213,7 +230,10 @@
     nouveauClient: document.getElementById('nouveau-client'),
     ncNom: document.getElementById('nc-nom'),
     ncAdresse: document.getElementById('nc-adresse'),
+    ncMobile: document.getElementById('nc-mobile'),
+    ncCarte: document.getElementById('nc-carte'),
     ncErreur: document.getElementById('nc-erreur'),
+    ncHomonyme: document.getElementById('nc-homonyme'),
     ncAjouter: document.getElementById('nc-ajouter'),
     erreur: document.getElementById('erreur-tawkil'),
     hafza: document.getElementById('t-hafza'),
@@ -272,7 +292,7 @@
       box.value = c.id;
       box.checked = cochés.indexOf(c.id) !== -1;
       label.appendChild(box);
-      const texte = creer('span', null, c.nom);
+      const texte = creer('span', null, libelleClient(c));
       if (c.adresse) { texte.appendChild(document.createTextNode(' ')); texte.appendChild(creer('small', null, c.adresse)); }
       label.appendChild(texte);
       el.choixClients.appendChild(label);
@@ -289,40 +309,59 @@
     el.nouveauClient.hidden = !ouvrir;
     el.btnNouveauClient.setAttribute('aria-expanded', String(ouvrir));
     el.ncErreur.hidden = true;
+    el.ncHomonyme.hidden = true;
     if (ouvrir) el.ncNom.focus();
   }
 
   el.btnNouveauClient.addEventListener('click', function () { basculerNouveauClient(el.nouveauClient.hidden); });
 
-  el.ncAjouter.addEventListener('click', function () {
-    const nom = el.ncNom.value.trim().replace(/\s+/g, ' ');
-    const adresse = el.ncAdresse.value.trim();
-    [el.ncNom, el.ncAdresse].forEach(function (c) { c.removeAttribute('aria-invalid'); });
-    if (!nom || !adresse) {
-      const champ = !nom ? el.ncNom : el.ncAdresse;
-      champ.setAttribute('aria-invalid', 'true');
-      el.ncErreur.textContent = !nom ? 'اكتب اسم الموكل.' : 'اكتب عنوان الموكل.';
-      el.ncErreur.hidden = false;
-      champ.focus();
-      return;
-    }
-    if (clientDuMemeNom(nom, null)) {
-      el.ncNom.setAttribute('aria-invalid', 'true');
-      el.ncErreur.textContent = 'فيه موكل متسجّل بنفس الاسم. علّم عليه من القايمة.';
-      el.ncErreur.hidden = false;
-      el.ncNom.focus();
-      return;
-    }
-    const client = { id: nouvelId('c'), nom: nom, adresse: adresse, mobile: '', carte: '' };
+  function creerClientRapide() {
+    const client = {
+      id: nouvelId('c'),
+      nom: el.ncNom.value.trim().replace(/\s+/g, ' '),
+      adresse: el.ncAdresse.value.trim(),
+      mobile: chiffresSeuls(el.ncMobile.value),
+      carte: chiffresSeuls(el.ncCarte.value)
+    };
     const clients = lireClients();
     clients.push(client);
     sauverClients(clients);
-    remplirChoixClients(clientsCoches().concat(client.id));
-    el.ncNom.value = '';
-    el.ncAdresse.value = '';
+    cocherClient(client.id);
+  }
+
+  // Coche un client (nouveau ou existant) et referme la création rapide
+  function cocherClient(id) {
+    remplirChoixClients(clientsCoches().concat(id));
+    [el.ncNom, el.ncAdresse, el.ncMobile, el.ncCarte].forEach(function (c) { c.value = ''; });
     basculerNouveauClient(false);
     el.btnNouveauClient.focus();
     rafraichir();
+  }
+
+  el.ncAjouter.addEventListener('click', function () {
+    const nom = el.ncNom.value.trim().replace(/\s+/g, ' ');
+    const adresse = el.ncAdresse.value.trim();
+    const champs = { nom: el.ncNom, adresse: el.ncAdresse, mobile: el.ncMobile, carte: el.ncCarte };
+    Object.keys(champs).forEach(function (k) { champs[k].removeAttribute('aria-invalid'); });
+    el.ncHomonyme.hidden = true;
+    let r = null;
+    if (!nom) r = { erreur: 'اكتب اسم الموكل.', champ: 'nom' };
+    else if (!adresse) r = { erreur: 'اكتب عنوان الموكل.', champ: 'adresse' };
+    else r = erreurIdentifiants(el.ncMobile.value, el.ncCarte.value);
+    if (r) {
+      champs[r.champ].setAttribute('aria-invalid', 'true');
+      el.ncErreur.textContent = r.erreur;
+      el.ncErreur.hidden = false;
+      champs[r.champ].focus();
+      return;
+    }
+    el.ncErreur.hidden = true;
+    const homonymes = clientsDuMemeNom(nom, lireClients(), null);
+    if (homonymes.length) {
+      afficherHomonymes(el.ncHomonyme, homonymes, function (c) { cocherClient(c.id); }, creerClientRapide);
+      return;
+    }
+    creerClientRapide();
   });
 
   function ouvrirFormulaire(p) {
@@ -491,7 +530,7 @@
 
     li.appendChild(creer('p', 'tawkil-meta', ligneMeta(p)));
 
-    const noms = nomsClients(p, clients);
+    const noms = libellesClients(p, clients);
     const ligneClients = creer('p', 'tawkil-clients');
     ligneClients.innerHTML = ICONE_PERSONNES;
     ligneClients.appendChild(creer('span', null, noms.length ? noms.join('، ') : 'من غير موكل'));
@@ -596,6 +635,7 @@
     titreForm: document.getElementById('titre-form-client'),
     form: document.getElementById('form-client'),
     erreur: document.getElementById('erreur-client'),
+    homonyme: document.getElementById('homonyme-client'),
     btnSauver: document.getElementById('btn-sauver-client'),
     btnAnnuler: document.getElementById('btn-annuler-client'),
     vue: document.getElementById('vue-clients'),
@@ -620,11 +660,43 @@
   };
 
   let idClientEdition = null;   // client en cours de modification
+  let forcerHomonyme = false;   // « موكل تاني » choisi : créer malgré le même nom
   let idFiche = null;           // client dont la fiche est ouverte
 
-  function clientDuMemeNom(nom, idExclu) {
+  // Clients portant le même nom (comparaison normalisée) : homonymes possibles
+  function clientsDuMemeNom(nom, clients, idExclu) {
     const n = normaliserTexte(nom);
-    return lireClients().find(function (c) { return c.id !== idExclu && normaliserTexte(c.nom) === n; }) || null;
+    return clients.filter(function (c) { return c.id !== idExclu && normaliserTexte(c.nom) === n; });
+  }
+
+  // Bloc « فيه موكل بنفس الاسم » : un bouton « ده نفس الموكل » par homonyme
+  // + « موكل تاني » (créer quand même)
+  function afficherHomonymes(bloc, homonymes, surMeme, surAutre) {
+    bloc.textContent = '';
+    bloc.appendChild(creer('p', null, homonymes.length > 1 ? 'فيه ' + enChiffresArabes(homonymes.length) + ' موكلين بنفس الاسم.' : 'فيه موكل بنفس الاسم.'));
+    const choix = creer('div', 'homonyme-choix');
+    homonymes.forEach(function (c) {
+      const b = creer('button', 'btn btn-outline btn-sm', 'ده نفس الموكل: ' + libelleClient(c) + (c.adresse ? ' · ' + c.adresse : ''));
+      b.type = 'button';
+      b.addEventListener('click', function () { bloc.hidden = true; surMeme(c); });
+      choix.appendChild(b);
+    });
+    const autre = creer('button', 'btn btn-primary btn-sm', 'موكل تاني (ضيفه برضه)');
+    autre.type = 'button';
+    autre.addEventListener('click', function () { bloc.hidden = true; surAutre(); });
+    choix.appendChild(autre);
+    bloc.appendChild(choix);
+    bloc.hidden = false;
+    choix.querySelector('button').focus();
+  }
+
+  // Téléphone / carte facultatifs : message d'erreur ou ''
+  function erreurIdentifiants(mobileBrut, carteBrut) {
+    const mobile = chiffresSeuls(mobileBrut);
+    const carte = chiffresSeuls(carteBrut);
+    if (String(mobileBrut).trim() && (mobile.length < 7 || mobile.length > 15)) return { erreur: 'رقم الموبايل مش مظبوط (أرقام بس).', champ: 'mobile' };
+    if (String(carteBrut).trim() && carte.length !== 14) return { erreur: 'الرقم القومي ١٤ رقم.', champ: 'carte' };
+    return null;
   }
 
   // Procurations où figure le client
@@ -651,6 +723,8 @@
     ec.titreForm.textContent = c ? 'تعديل بيانات الموكل' : 'إضافة موكل';
     ec.btnSauver.textContent = c ? 'احفظ التعديل' : 'احفظ الموكل';
     ec.erreur.hidden = true;
+    ec.homonyme.hidden = true;
+    forcerHomonyme = false;
     ec.form.querySelectorAll('[aria-invalid]').forEach(function (x) { x.removeAttribute('aria-invalid'); });
     if (c) {
       const f = ec.form.elements;
@@ -686,10 +760,9 @@
       carte: chiffresSeuls(f.carte.value)
     };
     if (!c.nom) return { erreur: 'اكتب اسم الموكل.', champ: f.nom };
-    if (clientDuMemeNom(c.nom, idClientEdition)) return { erreur: 'فيه موكل متسجّل بنفس الاسم.', champ: f.nom };
     if (!c.adresse) return { erreur: 'اكتب عنوان الموكل.', champ: f.adresse };
-    if (f.mobile.value.trim() && (c.mobile.length < 7 || c.mobile.length > 15)) return { erreur: 'رقم الموبايل مش مظبوط (أرقام بس).', champ: f.mobile };
-    if (f.carte.value.trim() && c.carte.length !== 14) return { erreur: 'الرقم القومي ١٤ رقم.', champ: f.carte };
+    const ident = erreurIdentifiants(f.mobile.value, f.carte.value);
+    if (ident) return { erreur: ident.erreur, champ: f[ident.champ] };
     return { client: c };
   }
 
@@ -704,7 +777,17 @@
       r.champ.focus();
       return;
     }
+    ec.erreur.hidden = true;
     const clients = lireClients();
+    // Nouveau client au nom déjà connu : on demande avant de créer
+    const homonymes = idClientEdition ? [] : clientsDuMemeNom(r.client.nom, clients, null);
+    if (homonymes.length && !forcerHomonyme) {
+      afficherHomonymes(ec.homonyme, homonymes,
+        function (c) { fermerFormulaireClient(); ouvrirFiche(c.id); },
+        function () { forcerHomonyme = true; ec.form.requestSubmit(); });
+      return;
+    }
+    forcerHomonyme = false;
     let id;
     if (idClientEdition) {
       id = idClientEdition;
@@ -736,7 +819,7 @@
       b.dataset.id = c.id;
       b.appendChild(creer('span', 'client-initiale', c.nom.charAt(0))).setAttribute('aria-hidden', 'true');
       const texte = creer('span', 'client-texte');
-      texte.appendChild(creer('strong', null, c.nom));
+      texte.appendChild(creer('strong', null, libelleClient(c)));
       const n = procurationsDuClient(c.id, procurations).length;
       texte.appendChild(creer('small', null, [c.adresse, n ? enChiffresArabes(n) + (n === 1 ? ' توكيل' : ' توكيلات') : 'من غير توكيلات'].filter(Boolean).join(' · ')));
       b.appendChild(texte);
@@ -749,7 +832,7 @@
   }
 
   /* Fiche client */
-  function ligneAudience(a) {
+  function ligneAudience(a, homonyme) {
     const li = creer('li', 'jalsa');
     const aujourdhui = new Date();
     const isoJour = aujourdhui.getFullYear() + '-' + String(aujourdhui.getMonth() + 1).padStart(2, '0') + '-' + String(aujourdhui.getDate()).padStart(2, '0');
@@ -760,6 +843,8 @@
     p.appendChild(creer('strong', null, affaire));
     const suite = [a.tribunal, a.circuit, a.decision].filter(Boolean).join(' · ');
     if (suite) { p.appendChild(document.createElement('br')); p.appendChild(document.createTextNode(enChiffresArabes(suite))); }
+    // Lien par le nom seulement : prévenir s'il y a des homonymes
+    if (homonyme) p.appendChild(creer('small', 'jalsa-mention', 'ممكن تكون لموكل تاني بنفس الاسم'));
     li.appendChild(p);
     return li;
   }
@@ -787,7 +872,8 @@
 
     const audiences = audiencesDuClient(c.nom, lireAudiences()).sort(function (x, y) { return String(y.date).localeCompare(String(x.date)); });
     ec.jalasat.textContent = '';
-    audiences.forEach(function (a) { ec.jalasat.appendChild(ligneAudience(a)); });
+    const homonyme = clientsDuMemeNom(c.nom, clients, c.id).length > 0;
+    audiences.forEach(function (a) { ec.jalasat.appendChild(ligneAudience(a, homonyme)); });
     ec.nbJalasat.textContent = '(' + enChiffresArabes(audiences.length) + ')';
     ec.videJalasat.hidden = audiences.length > 0;
 
@@ -1382,7 +1468,7 @@
       const li = document.createElement('li');
       const b = creer('button', 'resultat');
       b.type = 'button';
-      b.appendChild(creer('strong', null, 'موكل: ' + c.nom));
+      b.appendChild(creer('strong', null, 'موكل: ' + libelleClient(c)));
       const n = procurationsDuClient(c.id, lireProcurations()).length;
       b.appendChild(document.createTextNode([c.adresse, enChiffresArabes(n) + (n === 1 ? ' توكيل' : ' توكيلات')].filter(Boolean).join(' · ')));
       b.addEventListener('click', function () { ouvrirFiche(c.id); });
@@ -1397,7 +1483,7 @@
       const titre = creer('strong', null, phraseResultat(p));
       if (p.annule) titre.appendChild(creer('span', 'badge badge-annule', 'ملغي'));
       b.appendChild(titre);
-      const noms = nomsClients(p, clients);
+      const noms = libellesClients(p, clients);
       b.appendChild(document.createTextNode([noms.join('، '), libelleBureau(p.bureau)].filter(Boolean).join(' · ')));
       b.addEventListener('click', function () { montrerProcuration(p.id); });
       li.appendChild(b);
