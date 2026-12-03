@@ -724,18 +724,49 @@ const TESTS_VARIANTES_SMS = [
     if (refs.length) corps.appendChild(creer('p', 'audience-infos', refs.join(' · ')));
     li.appendChild(corps);
 
-    // Suppression
+    // Suppression : confirmation DANS la page (même style que « امسح بيانات الديمو »),
+    // jamais la boîte de dialogue du navigateur
     const suppr = creer('button', 'audience-suppr', '×');
     suppr.type = 'button';
     suppr.setAttribute('aria-label', 'امسح الجلسة');
-    suppr.addEventListener('click', function () {
-      if (!confirm('تمسح الجلسة دي من الأجندة؟')) return;
+    suppr.setAttribute('aria-expanded', 'false');
+    li.appendChild(suppr);
+
+    const confirmation = creer('div', 'confirm audience-confirm');
+    confirmation.hidden = true;
+    confirmation.id = 'confirm-' + a.id;
+    suppr.setAttribute('aria-controls', confirmation.id);
+    confirmation.appendChild(creer('p', null, 'تمسح الجلسة دي من الأجندة؟'));
+    const boutons = creer('div', 'confirm-boutons');
+    const oui = creer('button', 'btn btn-danger', 'أيوه، امسح');
+    const non = creer('button', 'btn btn-outline', 'لأ، رجوع');
+    oui.type = non.type = 'button';
+    boutons.appendChild(oui);
+    boutons.appendChild(non);
+    confirmation.appendChild(boutons);
+    li.appendChild(confirmation);
+
+    function basculer(ouvrir) {
+      // Une seule confirmation ouverte à la fois dans l'agenda
+      if (ouvrir) fermerConfirmationsAudiences();
+      confirmation.hidden = !ouvrir;
+      suppr.setAttribute('aria-expanded', String(ouvrir));
+      if (ouvrir) non.focus();   // le choix sans risque reçoit le focus
+    }
+    suppr.addEventListener('click', function () { basculer(confirmation.hidden); });
+    non.addEventListener('click', function () { basculer(false); suppr.focus(); });
+    oui.addEventListener('click', function () {
       sauverAudiences(lireAudiences().filter(function (x) { return x.id !== a.id; }));
       afficherAgenda();
     });
-    li.appendChild(suppr);
 
     return li;
+  }
+
+  // Ferme toutes les confirmations de suppression ouvertes dans l'agenda
+  function fermerConfirmationsAudiences() {
+    el.liste.querySelectorAll('.audience-confirm').forEach(function (c) { c.hidden = true; });
+    el.liste.querySelectorAll('.audience-suppr').forEach(function (b) { b.setAttribute('aria-expanded', 'false'); });
   }
 
   // Affiche l'agenda : audiences à venir (date croissante), puis audiences passées
