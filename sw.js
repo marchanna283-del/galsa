@@ -7,17 +7,18 @@
    Stratégies :
    - Pages HTML (navigation) : RÉSEAU D'ABORD, pour toujours voir la
      dernière version ; si pas de réseau → copie en cache, sinon l'accueil.
-   - CSS, JS, images, manifest, polices : CACHE D'ABORD (rapide, hors
-     connexion) ; s'il manque, on le télécharge et on le garde.
+   - CSS, JS, images, manifest, polices, SheetJS (cdnjs) : CACHE D'ABORD
+     (rapide, hors connexion) ; s'il manque, on le télécharge et on le garde.
    - Tout le reste (POST vers Formspree, autres sites) : non intercepté.
 
    ⚠️ À chaque modification d'un fichier du site, INCRÉMENTER VERSION :
    le nouveau cache est créé et les anciens sont supprimés à l'activation.
    ========================================================= */
 
-const VERSION = 'galsa-v2';
+const VERSION = 'galsa-v4';
 const CACHE_SITE = VERSION + '-site';        // fichiers du site, pré-chargés
 const CACHE_POLICES = VERSION + '-polices';  // Google Fonts, gardées à la volée
+const CACHE_LIBS = VERSION + '-libs';        // SheetJS (import Excel), depuis cdnjs
 
 // Fichiers pré-chargés à l'installation (chemins relatifs à sw.js)
 const FICHIERS = [
@@ -48,11 +49,21 @@ const FICHIERS = [
 
 const HOTES_POLICES = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 
+// Bibliothèque d'import Excel (mowakelin.html) : pré-chargée si possible,
+// sans bloquer l'installation si cdnjs ne répond pas (gardée au 1er usage sinon)
+const URL_SHEETJS = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+const HOTES_LIBS = ['cdnjs.cloudflare.com'];
+
 // Installation : pré-chargement du site, puis activation sans attendre
 self.addEventListener('install', function (event) {
   event.waitUntil(
     caches.open(CACHE_SITE)
       .then(function (cache) { return cache.addAll(FICHIERS); })
+      .then(function () {
+        return caches.open(CACHE_LIBS)
+          .then(function (cache) { return cache.add(new Request(URL_SHEETJS, { mode: 'cors' })); })
+          .catch(function () { /* hors connexion ou cdnjs indisponible : ce sera au 1er usage */ });
+      })
       .then(function () { return self.skipWaiting(); })
   );
 });
@@ -112,6 +123,8 @@ self.addEventListener('fetch', function (event) {
     else event.respondWith(cacheDabord(requete, CACHE_SITE));
   } else if (HOTES_POLICES.indexOf(url.hostname) !== -1) {
     event.respondWith(cacheDabord(requete, CACHE_POLICES));
+  } else if (HOTES_LIBS.indexOf(url.hostname) !== -1) {
+    event.respondWith(cacheDabord(requete, CACHE_LIBS));
   }
   // Autres domaines : comportement normal du navigateur
 });

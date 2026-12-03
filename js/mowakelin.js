@@ -11,13 +11,20 @@
       dans la page (jamais de confirm()).
    6. Clients : fiche (الاسم، العنوان، الموبايل، رقم البطاقة) avec ses
       procurations et ses audiences de l'agenda de la démo (champ الموكل).
+      Homonymes permis (client = id interne) : nom suivi de la carte ou du
+      téléphone partout, choix « ده نفس الموكل » / « موكل تاني ».
    7. Classeurs (الحوافظ) : capacité réglable (100 par défaut), remplissage,
       alertes à 90 % et 100 %, classeur suivant suggéré s'il est plein.
+      Classeurs = entités (numéro unique, capacité propre, nom), création
+      sur place depuis le formulaire, migration des numéros déjà utilisés.
    8. Recherche unique (nom, numéro, lettre, année, classeur, bureau),
       chiffres arabes ou occidentaux, sans tenir compte de أ/إ/ا, ة/ه, ى/ي.
    9. Démo : « حمّل أمثلة » (données FICTIVES), « صدّر بياناتك » (JSON),
       « امسح بيانات الديمو » (même effacement que demo.html).
   10. Tests : console → galsaTesterMowakelin(), ou mowakelin.html?tests
+  11. Import Excel / CSV (SheetJS depuis cdnjs) : colonnes reconnues,
+      écran de vérification, doublons, modèle .xlsx à télécharger.
+  12. Coller une liste (tabulations, CSV, « - », « , », « ، »).
 
    Aucune donnée ne quitte le téléphone. Le dépôt est public :
    uniquement des données FICTIVES dans ce fichier.
@@ -35,9 +42,11 @@
 
   const CLES = {
     clients: 'galsa-clients',              // [{ id, nom, adresse, mobile, carte }]
-    procurations: 'galsa-procurations',    // [{ id, numero, lettre, annee, date, type, bureau, clients: [id], hafza, notes, annule }]
+    procurations: 'galsa-procurations',    // [{ id, numero, lettre, annee, date, type, bureau, clients: [id], hafza, serie, notes, annule }]
     types: 'galsa-types-procuration',      // types personnalisés ajoutés par l'avocat
-    capacite: 'galsa-capacite-classeur'    // nombre de procurations par classeur
+    bureaux: 'galsa-bureaux',              // bureaux de notariat saisis (liste de choix)
+    capacite: 'galsa-capacite-classeur',   // capacité globale (classeurs sans capacité propre)
+    hawafez: 'galsa-hawafez'               // [{ id, numero, capacite (null = globale), nom }]
   };
 
   function lire(cle, parDefaut) {
@@ -135,6 +144,11 @@
     return 'الحافظة رقم ' + enChiffresArabes(numero);
   }
 
+  // « الحافظة رقم ٧، رقم ٢٣ » : le classeur et la place de la procuration dedans
+  function libellePlace(p) {
+    return libelleHafza(p.hafza) + (p.serie ? '، رقم ' + enChiffresArabes(p.serie) : '');
+  }
+
   // Noms des clients d'une procuration, dans l'ordre choisi
   function nomsClients(p, clients) {
     return (p.clients || [])
@@ -142,10 +156,25 @@
       .filter(Boolean);
   }
 
+  // « فلان الفلاني · بطاقة ٢٩٠… » ou « فلان الفلاني · ٠١٠… » : distingue les homonymes
+  function libelleClient(c) {
+    if (c.carte) return c.nom + ' · بطاقة ' + enChiffresArabes(c.carte);
+    if (c.mobile) return c.nom + ' · ' + enChiffresArabes(c.mobile);
+    return c.nom;
+  }
+
+  // Libellés des clients d'une procuration (affichage)
+  function libellesClients(p, clients) {
+    return (p.clients || [])
+      .map(function (id) { return clients.find(function (x) { return x.id === id; }); })
+      .filter(Boolean)
+      .map(libelleClient);
+  }
+
   // Ligne « عام قضايا · مكتب توثيق ... · الحافظة رقم ٧ · بتاريخ ... »
   // (point médian plutôt que tiret cadratin, règle de la charte)
   function ligneMeta(p) {
-    return [p.type, libelleBureau(p.bureau), libelleHafza(p.hafza), p.date ? 'بتاريخ ' + dateLisible(p.date) : '']
+    return [p.type, libelleBureau(p.bureau), libellePlace(p), p.date ? 'بتاريخ ' + dateLisible(p.date) : '']
       .filter(Boolean).join(' · ');
   }
 
@@ -193,7 +222,6 @@
      --------------------------------------------------------- */
 
   const TYPES_DE_BASE = ['عام قضايا', 'خاص', 'عام'];
-  const AUTRE_TYPE = '__autre';
   const LETTRES = 'أ ب ت ث ج ح خ د ذ ر ز س ش ص ض ط ظ ع غ ف ق ك ل م ن ه و ي'.split(' ');
 
   const el = {
@@ -203,20 +231,31 @@
     form: document.getElementById('form-tawkil'),
     lettres: document.getElementById('lettres'),
     type: document.getElementById('t-type'),
-    typeAutre: document.getElementById('t-type-autre'),
     choixClients: document.getElementById('choix-clients'),
     choixClientsVide: document.getElementById('choix-clients-vide'),
     btnNouveauClient: document.getElementById('btn-nouveau-client'),
     nouveauClient: document.getElementById('nouveau-client'),
     ncNom: document.getElementById('nc-nom'),
     ncAdresse: document.getElementById('nc-adresse'),
+    ncMobile: document.getElementById('nc-mobile'),
+    ncCarte: document.getElementById('nc-carte'),
     ncErreur: document.getElementById('nc-erreur'),
+    ncHomonyme: document.getElementById('nc-homonyme'),
     ncAjouter: document.getElementById('nc-ajouter'),
     erreur: document.getElementById('erreur-tawkil'),
     hafza: document.getElementById('t-hafza'),
+    serie: document.getElementById('t-serie'),
+    serieAide: document.getElementById('t-serie-aide'),
     avert: document.getElementById('avert-hafza'),
     avertTexte: document.getElementById('avert-hafza-texte'),
     btnSuggeree: document.getElementById('btn-hafza-suggeree'),
+    nouvelleHafza: document.getElementById('nouvelle-hafza'),
+    nhNumero: document.getElementById('nh-numero'),
+    nhCapacite: document.getElementById('nh-capacite'),
+    nhNom: document.getElementById('nh-nom'),
+    nhErreur: document.getElementById('nh-erreur'),
+    nhAjouter: document.getElementById('nh-ajouter'),
+    nhAnnuler: document.getElementById('nh-annuler'),
     btnSauver: document.getElementById('btn-sauver-tawkil'),
     btnAnnuler: document.getElementById('btn-annuler-tawkil'),
     liste: document.getElementById('liste-tawkilat'),
@@ -225,6 +264,7 @@
   };
 
   let idEdition = null;    // id de la procuration en cours de modification (null = ajout)
+  let placeOrigine = null; // { hafza, serie } de la procuration modifiée (pour la remettre)
 
   LETTRES.forEach(function (l) {
     const o = document.createElement('option');
@@ -232,23 +272,224 @@
     el.lettres.appendChild(o);
   });
 
-  function tousLesTypes() {
-    const perso = lireListe(CLES.types);
-    return TYPES_DE_BASE.concat(perso.filter(function (t) { return TYPES_DE_BASE.indexOf(t) === -1; }));
+  /* --- Listes de choix : نوع التوكيل et مكتب التوثيق ---
+     Valeurs de base + valeurs ajoutées par l'avocat (localStorage).
+     « أخرى… » ouvre un champ : la nouvelle valeur est ajoutée pour
+     toujours à la liste, sans doublon, puis sélectionnée.
+     Doublon = même texte sans tenir compte de أ/إ/ا, ة/ه, ى/ي ni des espaces. */
+
+  // Clé de comparaison des listes de choix
+  function cleComparaison(texte) {
+    return normaliserTexte(texte).replace(/\s+/g, '');
   }
 
-  function remplirTypes(valeur) {
-    el.type.textContent = '';
-    tousLesTypes().forEach(function (t) { el.type.appendChild(new Option(t, t)); });
-    el.type.appendChild(new Option('نوع تاني…', AUTRE_TYPE));
-    el.type.value = valeur && tousLesTypes().indexOf(valeur) !== -1 ? valeur : TYPES_DE_BASE[0];
-    el.typeAutre.hidden = el.type.value !== AUTRE_TYPE;
+  function textePropre(texte) {
+    return String(texte == null ? '' : texte).trim().replace(/\s+/g, ' ');
   }
 
-  el.type.addEventListener('change', function () {
-    el.typeAutre.hidden = el.type.value !== AUTRE_TYPE;
-    if (!el.typeAutre.hidden) el.typeAutre.focus();
+  // Ajoute une valeur sans doublon (fonction pure, testée)
+  // → { liste, valeur (orthographe déjà enregistrée si doublon), ajoute }
+  function ajouterSansDoublon(liste, valeur, cleFn) {
+    const v = textePropre(valeur);
+    const k = cleFn(v);
+    const existant = liste.find(function (x) { return cleFn(x) === k; });
+    if (existant) return { liste: liste, valeur: existant, ajoute: false };
+    return { liste: liste.concat(v), valeur: v, ajoute: true };
+  }
+
+  // Migration (fonction pure, testée) : valeurs utilisées par les procurations
+  // ajoutées à la liste personnelle si elles n'y sont pas (ni dans la base)
+  function migrerListe(perso, base, procurations, champ, cleFn) {
+    let tout = base.slice();
+    perso.forEach(function (v) { tout = ajouterSansDoublon(tout, v, cleFn).liste; });
+    const ajouts = [];
+    procurations.forEach(function (p) {
+      if (!textePropre(p[champ])) return;
+      const r = ajouterSansDoublon(tout, p[champ], cleFn);
+      if (r.ajoute) { tout = r.liste; ajouts.push(r.valeur); }
+    });
+    return { liste: perso.concat(ajouts), ajoutes: ajouts.length };
+  }
+
+  // Nombre de procurations qui utilisent une valeur
+  function usageValeur(valeur, procurations, champ, cleFn) {
+    const k = cleFn(valeur);
+    return procurations.filter(function (p) { return textePropre(p[champ]) && cleFn(p[champ]) === k; }).length;
+  }
+
+  const AUTRE = '__autre';
+  const LISTES = {
+    type: { cle: CLES.types, base: TYPES_DE_BASE, champ: 'type', cleFn: cleComparaison, vide: null },
+    // « سيدي جابر » = « مكتب توثيق سيدي جابر » (comparés avec le libellé complet)
+    bureau: { cle: CLES.bureaux, base: [], champ: 'bureau', cleFn: cleBureau, vide: 'اختار المكتب' }
+  };
+
+  function cleBureau(bureau) {
+    return cleComparaison(libelleBureau(bureau));
+  }
+
+  // Base + valeurs ajoutées, sans doublon, dans l'ordre d'ajout
+  function valeursListe(nom) {
+    const L = LISTES[nom];
+    let tout = L.base.slice();
+    lireListe(L.cle).forEach(function (v) { if (textePropre(v)) tout = ajouterSansDoublon(tout, v, L.cleFn).liste; });
+    return tout;
+  }
+
+  // Mémorise une valeur ; retourne l'orthographe enregistrée (existante si doublon)
+  function memoriser(nom, valeur) {
+    const L = LISTES[nom];
+    if (!textePropre(valeur)) return '';
+    const r = ajouterSansDoublon(valeursListe(nom), valeur, L.cleFn);
+    if (r.ajoute) ecrire(L.cle, lireListe(L.cle).concat(r.valeur));
+    return r.valeur;
+  }
+
+  function memoriserType(type) { return memoriser('type', type); }
+  function memoriserBureau(bureau) { return memoriser('bureau', bureau); }
+
+  // Valeurs utilisées par d'anciennes procurations : ajoutées aux listes
+  function assurerListes() {
+    const procurations = lireProcurations();
+    Object.keys(LISTES).forEach(function (nom) {
+      const L = LISTES[nom];
+      const r = migrerListe(lireListe(L.cle), L.base, procurations, L.champ, L.cleFn);
+      if (r.ajoutes) ecrire(L.cle, r.liste);
+    });
+  }
+
+  // Liste déroulante + champ « أخرى… » d'une liste de choix
+  function controleListe(nom, prefixe) {
+    const L = LISTES[nom];
+    const c = {
+      select: document.getElementById(prefixe),
+      zone: document.getElementById(prefixe + '-zone'),
+      champ: document.getElementById(prefixe + '-autre'),
+      bouton: document.getElementById(prefixe + '-ajouter'),
+      message: document.getElementById(prefixe + '-message')
+    };
+
+    function message(texte, erreur) {
+      c.message.textContent = texte;
+      c.message.classList.toggle('is-erreur', !!erreur);
+      c.message.hidden = !texte;
+    }
+
+    function basculerZone(ouvrir) {
+      c.zone.hidden = !ouvrir;
+      if (ouvrir) { c.champ.value = ''; c.champ.focus(); }
+    }
+
+    // valeur : à sélectionner (équivalente acceptée) ; absente de la liste = gardée quand même
+    c.remplir = function (valeur) {
+      const valeurs = valeursListe(nom);
+      c.select.textContent = '';
+      if (L.vide) c.select.appendChild(new Option(L.vide, ''));
+      valeurs.forEach(function (v) { c.select.appendChild(new Option(v, v)); });
+      let choisie = L.vide ? '' : valeurs[0];
+      if (textePropre(valeur)) {
+        const k = L.cleFn(valeur);
+        choisie = valeurs.find(function (v) { return L.cleFn(v) === k; });
+        if (!choisie) {
+          choisie = textePropre(valeur);
+          c.select.appendChild(new Option(choisie, choisie));
+        }
+      }
+      c.select.appendChild(new Option('أخرى…', AUTRE));
+      c.select.value = choisie;
+      basculerZone(false);
+      message('');
+    };
+
+    // Valeur choisie (texte du champ si « أخرى… »)
+    c.valeur = function () {
+      return c.select.value === AUTRE ? textePropre(c.champ.value) : c.select.value;
+    };
+
+    c.ajouter = function () {
+      const v = textePropre(c.champ.value);
+      if (!v) { message('اكتب الاسم الأول.', true); c.champ.focus(); return; }
+      const avant = valeursListe(nom).length;
+      const enregistree = memoriser(nom, v);
+      c.remplir(enregistree);
+      message(valeursListe(nom).length > avant
+        ? 'اتضاف «' + enregistree + '» للقايمة ✓'
+        : '«' + enregistree + '» موجود في القايمة، اخترناه.');
+      c.select.focus();
+      afficherListes();
+    };
+
+    c.select.addEventListener('change', function () {
+      message('');
+      basculerZone(c.select.value === AUTRE);
+    });
+    c.bouton.addEventListener('click', c.ajouter);
+    c.champ.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); c.ajouter(); }
+    });
+    return c;
+  }
+
+  const choixType = controleListe('type', 't-type');
+  const choixBureau = controleListe('bureau', 't-bureau');
+  const CONTROLES = { type: choixType, bureau: choixBureau };
+
+  /* Réglage des listes : supprimer une valeur ajoutée par erreur,
+     seulement si aucune procuration ne l'utilise (valeurs de base gardées) */
+  const elListes = {
+    bouton: document.getElementById('btn-listes'),
+    carte: document.getElementById('carte-listes'),
+    statut: document.getElementById('listes-statut')
+  };
+
+  elListes.bouton.addEventListener('click', function () {
+    const ouvrir = elListes.carte.hidden;
+    elListes.carte.hidden = !ouvrir;
+    elListes.bouton.setAttribute('aria-expanded', String(ouvrir));
+    elListes.statut.hidden = true;
   });
+
+  function supprimerDeListe(nom, valeur) {
+    const L = LISTES[nom];
+    ecrire(L.cle, lireListe(L.cle).filter(function (v) { return v !== valeur; }));
+  }
+
+  function afficherListes() {
+    const procurations = lireProcurations();
+    Object.keys(LISTES).forEach(function (nom) {
+      const L = LISTES[nom];
+      const ul = document.getElementById('valeurs-' + nom);
+      if (!ul) return;
+      ul.textContent = '';
+      const perso = lireListe(L.cle);
+      valeursListe(nom).forEach(function (v) {
+        const li = document.createElement('li');
+        li.appendChild(creer('span', null, v));
+        const n = usageValeur(v, procurations, L.champ, L.cleFn);
+        if (L.base.indexOf(v) !== -1) {
+          li.appendChild(creer('span', 'valeur-info', 'أساسي'));
+        } else if (n) {
+          li.appendChild(creer('span', 'valeur-info', n === 2 ? 'في توكيلين' : 'في ' + enChiffresArabes(n) + (n === 1 ? ' توكيل' : ' توكيلات')));
+        } else if (perso.indexOf(v) !== -1) {
+          const b = creer('button', 'btn-link btn-link-danger', 'امسح');
+          b.type = 'button';
+          b.setAttribute('aria-label', 'امسح «' + v + '» من القايمة');
+          b.addEventListener('click', function () {
+            supprimerDeListe(nom, v);
+            afficherListes();
+            // Formulaire ouvert : la liste déroulante suit (sauf saisie « أخرى… » en cours)
+            const ctrl = CONTROLES[nom];
+            if (ctrl && ctrl.select.value !== AUTRE) ctrl.remplir(ctrl.select.value === v ? null : ctrl.select.value);
+            elListes.statut.textContent = 'اتمسح «' + v + '» من القايمة ✓';
+            elListes.statut.hidden = false;
+            elListes.bouton.focus();
+          });
+          li.appendChild(b);
+        }
+        ul.appendChild(li);
+      });
+    });
+  }
 
   // Cases à cocher des clients (ceux déjà cochés restent cochés)
   function remplirChoixClients(cochés) {
@@ -262,7 +503,7 @@
       box.value = c.id;
       box.checked = cochés.indexOf(c.id) !== -1;
       label.appendChild(box);
-      const texte = creer('span', null, c.nom);
+      const texte = creer('span', null, libelleClient(c));
       if (c.adresse) { texte.appendChild(document.createTextNode(' ')); texte.appendChild(creer('small', null, c.adresse)); }
       label.appendChild(texte);
       el.choixClients.appendChild(label);
@@ -279,44 +520,64 @@
     el.nouveauClient.hidden = !ouvrir;
     el.btnNouveauClient.setAttribute('aria-expanded', String(ouvrir));
     el.ncErreur.hidden = true;
+    el.ncHomonyme.hidden = true;
     if (ouvrir) el.ncNom.focus();
   }
 
   el.btnNouveauClient.addEventListener('click', function () { basculerNouveauClient(el.nouveauClient.hidden); });
 
-  el.ncAjouter.addEventListener('click', function () {
-    const nom = el.ncNom.value.trim().replace(/\s+/g, ' ');
-    const adresse = el.ncAdresse.value.trim();
-    [el.ncNom, el.ncAdresse].forEach(function (c) { c.removeAttribute('aria-invalid'); });
-    if (!nom || !adresse) {
-      const champ = !nom ? el.ncNom : el.ncAdresse;
-      champ.setAttribute('aria-invalid', 'true');
-      el.ncErreur.textContent = !nom ? 'اكتب اسم الموكل.' : 'اكتب عنوان الموكل.';
-      el.ncErreur.hidden = false;
-      champ.focus();
-      return;
-    }
-    if (clientDuMemeNom(nom, null)) {
-      el.ncNom.setAttribute('aria-invalid', 'true');
-      el.ncErreur.textContent = 'فيه موكل متسجّل بنفس الاسم. علّم عليه من القايمة.';
-      el.ncErreur.hidden = false;
-      el.ncNom.focus();
-      return;
-    }
-    const client = { id: nouvelId('c'), nom: nom, adresse: adresse, mobile: '', carte: '' };
+  function creerClientRapide() {
+    const client = {
+      id: nouvelId('c'),
+      nom: el.ncNom.value.trim().replace(/\s+/g, ' '),
+      adresse: el.ncAdresse.value.trim(),
+      mobile: chiffresSeuls(el.ncMobile.value),
+      carte: chiffresSeuls(el.ncCarte.value)
+    };
     const clients = lireClients();
     clients.push(client);
     sauverClients(clients);
-    remplirChoixClients(clientsCoches().concat(client.id));
-    el.ncNom.value = '';
-    el.ncAdresse.value = '';
+    cocherClient(client.id);
+  }
+
+  // Coche un client (nouveau ou existant) et referme la création rapide
+  function cocherClient(id) {
+    remplirChoixClients(clientsCoches().concat(id));
+    [el.ncNom, el.ncAdresse, el.ncMobile, el.ncCarte].forEach(function (c) { c.value = ''; });
     basculerNouveauClient(false);
     el.btnNouveauClient.focus();
     rafraichir();
+  }
+
+  el.ncAjouter.addEventListener('click', function () {
+    const nom = el.ncNom.value.trim().replace(/\s+/g, ' ');
+    const adresse = el.ncAdresse.value.trim();
+    const champs = { nom: el.ncNom, adresse: el.ncAdresse, mobile: el.ncMobile, carte: el.ncCarte };
+    Object.keys(champs).forEach(function (k) { champs[k].removeAttribute('aria-invalid'); });
+    el.ncHomonyme.hidden = true;
+    let r = null;
+    if (!nom) r = { erreur: 'اكتب اسم الموكل.', champ: 'nom' };
+    else if (!adresse) r = { erreur: 'اكتب عنوان الموكل.', champ: 'adresse' };
+    else r = erreurIdentifiants(el.ncMobile.value, el.ncCarte.value);
+    if (r) {
+      champs[r.champ].setAttribute('aria-invalid', 'true');
+      el.ncErreur.textContent = r.erreur;
+      el.ncErreur.hidden = false;
+      champs[r.champ].focus();
+      return;
+    }
+    el.ncErreur.hidden = true;
+    const homonymes = clientsDuMemeNom(nom, lireClients(), null);
+    if (homonymes.length) {
+      afficherHomonymes(el.ncHomonyme, homonymes, function (c) { cocherClient(c.id); }, creerClientRapide);
+      return;
+    }
+    creerClientRapide();
   });
 
   function ouvrirFormulaire(p) {
     idEdition = p ? p.id : null;
+    placeOrigine = p ? { hafza: p.hafza, serie: p.serie || '' } : null;
     el.form.reset();
     el.titreForm.textContent = p ? 'تعديل التوكيل' : 'إضافة توكيل';
     el.btnSauver.textContent = p ? 'احفظ التعديل' : 'احفظ التوكيل';
@@ -330,14 +591,14 @@
       f.lettre.value = p.lettre;
       f.annee.value = enChiffresArabes(p.annee);
       f.date.value = p.date || '';
-      f.bureau.value = p.bureau || '';
-      f.hafza.value = enChiffresArabes(p.hafza);
       f.notes.value = p.notes || '';
     } else {
       f.annee.value = enChiffresArabes(new Date().getFullYear());
     }
-    remplirTypes(p ? p.type : null);
+    choixType.remplir(p ? p.type : null);
+    choixBureau.remplir(p ? p.bureau : null);
     remplirChoixClients(p ? p.clients || [] : []);
+    remplirSelectHafza(p ? p.hafza : undefined);
     verifierHafza();
     el.carte.hidden = false;
     el.btnAjout.setAttribute('aria-expanded', 'true');
@@ -371,10 +632,11 @@
       lettre: f.lettre.value.trim(),
       annee: nombreSaisi(f.annee.value),
       date: f.date.value,
-      type: el.type.value === AUTRE_TYPE ? el.typeAutre.value.trim().replace(/\s+/g, ' ') : el.type.value,
-      bureau: f.bureau.value.trim().replace(/\s+/g, ' '),
+      type: choixType.valeur(),
+      bureau: choixBureau.valeur(),
       clients: clientsCoches(),
-      hafza: nombreSaisi(f.hafza.value),
+      hafza: el.hafza.value === NOUVELLE_HAFZA ? '' : el.hafza.value,
+      serie: nombreSaisi(f.serie.value),
       notes: f.notes.value.trim()
     };
     if (!p.numero) return { erreur: 'اكتب رقم التوكيل (أرقام بس).', champ: f.numero };
@@ -382,25 +644,20 @@
     const annee = parseInt(p.annee, 10);
     if (!/^\d{4}$/.test(p.annee) || annee < 1950 || annee > anneeCourante + 1) return { erreur: 'اكتب سنة التوكيل بأربع أرقام (مثال: ٢٠٢٦).', champ: f.annee };
     if (!p.date) return { erreur: 'اختار تاريخ التوكيل.', champ: f.date };
-    if (!p.type) return { erreur: 'اكتب نوع التوكيل.', champ: el.typeAutre };
-    if (!p.bureau) return { erreur: 'اكتب مكتب التوثيق.', champ: f.bureau };
+    if (!p.type) return { erreur: 'اكتب نوع التوكيل.', champ: choixType.select.value === AUTRE ? choixType.champ : el.type };
+    if (!p.bureau) return { erreur: 'اختار مكتب التوثيق، أو اختار «أخرى…» واكتبه.', champ: choixBureau.select.value === AUTRE ? choixBureau.champ : choixBureau.select };
     if (!p.clients.length) return { erreur: 'اختار موكل واحد على الأقل، أو ضيف موكل جديد.', champ: el.choixClients.querySelector('input') || el.btnNouveauClient };
-    if (!p.hafza || p.hafza === '0') return { erreur: 'اكتب رقم الحافظة (أرقام بس).', champ: f.hafza };
+    if (!p.hafza) return { erreur: 'اختار الحافظة، أو اعمل حافظة جديدة.', champ: el.hafza };
+    if (f.serie.value.trim() && !/^[0-9٠-٩۰-۹\s]+$/.test(f.serie.value.trim())) return { erreur: 'اكتب الرقم جوه الحافظة بالأرقام بس.', champ: f.serie };
+    const erreurPlace = erreurSerie(p.serie, p.hafza, lireProcurations(), capaciteDe(trouverHafza(p.hafza, lireHawafez()), lireCapacite()), idEdition);
+    if (erreurPlace) return { erreur: erreurPlace, champ: f.serie };
 
     // Même numéro + lettre + année + bureau = déjà enregistrée
     const doublon = lireProcurations().some(function (x) {
-      return x.id !== idEdition && x.numero === p.numero && x.lettre === p.lettre && x.annee === p.annee && x.bureau === p.bureau;
+      return x.id !== idEdition && x.numero === p.numero && x.lettre === p.lettre && x.annee === p.annee && cleBureau(x.bureau) === cleBureau(p.bureau);
     });
     if (doublon) return { erreur: 'التوكيل ده متسجّل قبل كده.', champ: f.numero };
     return { procuration: p };
-  }
-
-  // Mémorise un type personnalisé pour les prochaines fois
-  function memoriserType(type) {
-    if (tousLesTypes().indexOf(type) !== -1) return;
-    const perso = lireListe(CLES.types);
-    perso.push(type);
-    ecrire(CLES.types, perso);
   }
 
   el.form.addEventListener('submit', function (e) {
@@ -415,7 +672,9 @@
       return;
     }
     el.erreur.hidden = true;
-    memoriserType(r.procuration.type);
+    // Nouveau type saisi dans « أخرى… » : ajouté à la liste (orthographe existante si doublon)
+    r.procuration.type = memoriserType(r.procuration.type);
+    r.procuration.bureau = memoriserBureau(r.procuration.bureau);
 
     const liste = lireProcurations();
     let id;
@@ -481,7 +740,7 @@
 
     li.appendChild(creer('p', 'tawkil-meta', ligneMeta(p)));
 
-    const noms = nomsClients(p, clients);
+    const noms = libellesClients(p, clients);
     const ligneClients = creer('p', 'tawkil-clients');
     ligneClients.innerHTML = ICONE_PERSONNES;
     ligneClients.appendChild(creer('span', null, noms.length ? noms.join('، ') : 'من غير موكل'));
@@ -586,6 +845,7 @@
     titreForm: document.getElementById('titre-form-client'),
     form: document.getElementById('form-client'),
     erreur: document.getElementById('erreur-client'),
+    homonyme: document.getElementById('homonyme-client'),
     btnSauver: document.getElementById('btn-sauver-client'),
     btnAnnuler: document.getElementById('btn-annuler-client'),
     vue: document.getElementById('vue-clients'),
@@ -610,11 +870,43 @@
   };
 
   let idClientEdition = null;   // client en cours de modification
+  let forcerHomonyme = false;   // « موكل تاني » choisi : créer malgré le même nom
   let idFiche = null;           // client dont la fiche est ouverte
 
-  function clientDuMemeNom(nom, idExclu) {
+  // Clients portant le même nom (comparaison normalisée) : homonymes possibles
+  function clientsDuMemeNom(nom, clients, idExclu) {
     const n = normaliserTexte(nom);
-    return lireClients().find(function (c) { return c.id !== idExclu && normaliserTexte(c.nom) === n; }) || null;
+    return clients.filter(function (c) { return c.id !== idExclu && normaliserTexte(c.nom) === n; });
+  }
+
+  // Bloc « فيه موكل بنفس الاسم » : un bouton « ده نفس الموكل » par homonyme
+  // + « موكل تاني » (créer quand même)
+  function afficherHomonymes(bloc, homonymes, surMeme, surAutre) {
+    bloc.textContent = '';
+    bloc.appendChild(creer('p', null, homonymes.length > 1 ? 'فيه ' + enChiffresArabes(homonymes.length) + ' موكلين بنفس الاسم.' : 'فيه موكل بنفس الاسم.'));
+    const choix = creer('div', 'homonyme-choix');
+    homonymes.forEach(function (c) {
+      const b = creer('button', 'btn btn-outline btn-sm', 'ده نفس الموكل: ' + libelleClient(c) + (c.adresse ? ' · ' + c.adresse : ''));
+      b.type = 'button';
+      b.addEventListener('click', function () { bloc.hidden = true; surMeme(c); });
+      choix.appendChild(b);
+    });
+    const autre = creer('button', 'btn btn-primary btn-sm', 'موكل تاني (ضيفه برضه)');
+    autre.type = 'button';
+    autre.addEventListener('click', function () { bloc.hidden = true; surAutre(); });
+    choix.appendChild(autre);
+    bloc.appendChild(choix);
+    bloc.hidden = false;
+    choix.querySelector('button').focus();
+  }
+
+  // Téléphone / carte facultatifs : message d'erreur ou ''
+  function erreurIdentifiants(mobileBrut, carteBrut) {
+    const mobile = chiffresSeuls(mobileBrut);
+    const carte = chiffresSeuls(carteBrut);
+    if (String(mobileBrut).trim() && (mobile.length < 7 || mobile.length > 15)) return { erreur: 'رقم الموبايل مش مظبوط (أرقام بس).', champ: 'mobile' };
+    if (String(carteBrut).trim() && carte.length !== 14) return { erreur: 'الرقم القومي ١٤ رقم.', champ: 'carte' };
+    return null;
   }
 
   // Procurations où figure le client
@@ -641,6 +933,8 @@
     ec.titreForm.textContent = c ? 'تعديل بيانات الموكل' : 'إضافة موكل';
     ec.btnSauver.textContent = c ? 'احفظ التعديل' : 'احفظ الموكل';
     ec.erreur.hidden = true;
+    ec.homonyme.hidden = true;
+    forcerHomonyme = false;
     ec.form.querySelectorAll('[aria-invalid]').forEach(function (x) { x.removeAttribute('aria-invalid'); });
     if (c) {
       const f = ec.form.elements;
@@ -676,10 +970,9 @@
       carte: chiffresSeuls(f.carte.value)
     };
     if (!c.nom) return { erreur: 'اكتب اسم الموكل.', champ: f.nom };
-    if (clientDuMemeNom(c.nom, idClientEdition)) return { erreur: 'فيه موكل متسجّل بنفس الاسم.', champ: f.nom };
     if (!c.adresse) return { erreur: 'اكتب عنوان الموكل.', champ: f.adresse };
-    if (f.mobile.value.trim() && (c.mobile.length < 7 || c.mobile.length > 15)) return { erreur: 'رقم الموبايل مش مظبوط (أرقام بس).', champ: f.mobile };
-    if (f.carte.value.trim() && c.carte.length !== 14) return { erreur: 'الرقم القومي ١٤ رقم.', champ: f.carte };
+    const ident = erreurIdentifiants(f.mobile.value, f.carte.value);
+    if (ident) return { erreur: ident.erreur, champ: f[ident.champ] };
     return { client: c };
   }
 
@@ -694,7 +987,17 @@
       r.champ.focus();
       return;
     }
+    ec.erreur.hidden = true;
     const clients = lireClients();
+    // Nouveau client au nom déjà connu : on demande avant de créer
+    const homonymes = idClientEdition ? [] : clientsDuMemeNom(r.client.nom, clients, null);
+    if (homonymes.length && !forcerHomonyme) {
+      afficherHomonymes(ec.homonyme, homonymes,
+        function (c) { fermerFormulaireClient(); ouvrirFiche(c.id); },
+        function () { forcerHomonyme = true; ec.form.requestSubmit(); });
+      return;
+    }
+    forcerHomonyme = false;
     let id;
     if (idClientEdition) {
       id = idClientEdition;
@@ -726,7 +1029,7 @@
       b.dataset.id = c.id;
       b.appendChild(creer('span', 'client-initiale', c.nom.charAt(0))).setAttribute('aria-hidden', 'true');
       const texte = creer('span', 'client-texte');
-      texte.appendChild(creer('strong', null, c.nom));
+      texte.appendChild(creer('strong', null, libelleClient(c)));
       const n = procurationsDuClient(c.id, procurations).length;
       texte.appendChild(creer('small', null, [c.adresse, n ? enChiffresArabes(n) + (n === 1 ? ' توكيل' : ' توكيلات') : 'من غير توكيلات'].filter(Boolean).join(' · ')));
       b.appendChild(texte);
@@ -739,7 +1042,7 @@
   }
 
   /* Fiche client */
-  function ligneAudience(a) {
+  function ligneAudience(a, homonyme) {
     const li = creer('li', 'jalsa');
     const aujourdhui = new Date();
     const isoJour = aujourdhui.getFullYear() + '-' + String(aujourdhui.getMonth() + 1).padStart(2, '0') + '-' + String(aujourdhui.getDate()).padStart(2, '0');
@@ -750,6 +1053,8 @@
     p.appendChild(creer('strong', null, affaire));
     const suite = [a.tribunal, a.circuit, a.decision].filter(Boolean).join(' · ');
     if (suite) { p.appendChild(document.createElement('br')); p.appendChild(document.createTextNode(enChiffresArabes(suite))); }
+    // Lien par le nom seulement : prévenir s'il y a des homonymes
+    if (homonyme) p.appendChild(creer('small', 'jalsa-mention', 'ممكن تكون لموكل تاني بنفس الاسم'));
     li.appendChild(p);
     return li;
   }
@@ -777,7 +1082,8 @@
 
     const audiences = audiencesDuClient(c.nom, lireAudiences()).sort(function (x, y) { return String(y.date).localeCompare(String(x.date)); });
     ec.jalasat.textContent = '';
-    audiences.forEach(function (a) { ec.jalasat.appendChild(ligneAudience(a)); });
+    const homonyme = clientsDuMemeNom(c.nom, clients, c.id).length > 0;
+    audiences.forEach(function (a) { ec.jalasat.appendChild(ligneAudience(a, homonyme)); });
     ec.nbJalasat.textContent = '(' + enChiffresArabes(audiences.length) + ')';
     ec.videJalasat.hidden = audiences.length > 0;
 
@@ -837,16 +1143,69 @@
   /* ---------------------------------------------------------
      7. Classeurs (الحوافظ)
      ---------------------------------------------------------
+     Les classeurs sont une liste stockée (galsa-hawafez) :
+       { id, numero: "7", capacite: 120 | null, nom: "توكيلات ٢٠٢٦" }
+     capacite null = la capacité globale (galsa-capacite-classeur).
+     Une procuration pointe vers son classeur par son numéro (p.hafza).
      Une procuration annulée reste rangée dans son classeur :
      elle compte dans le remplissage.
      --------------------------------------------------------- */
 
   const CAPACITE_PAR_DEFAUT = 100;
   const SEUIL_PRESQUE_PLEIN = 0.9;
+  const NOUVELLE_HAFZA = '__nouvelle';
 
   function lireCapacite() {
     const n = parseInt(lire(CLES.capacite, CAPACITE_PAR_DEFAUT), 10);
     return n > 0 ? n : CAPACITE_PAR_DEFAUT;
+  }
+
+  const lireHawafez = function () { return lireListe(CLES.hawafez); };
+  const sauverHawafez = function (l) { return ecrire(CLES.hawafez, l); };
+
+  function trierHawafez(liste) {
+    return liste.slice().sort(function (a, b) { return a.numero - b.numero; });
+  }
+
+  function trouverHafza(numero, hawafez) {
+    return hawafez.find(function (h) { return h.numero === String(numero); }) || null;
+  }
+
+  // Capacité propre du classeur, sinon la capacité globale
+  function capaciteDe(h, capaciteGlobale) {
+    return h && h.capacite > 0 ? h.capacite : capaciteGlobale;
+  }
+
+  // Migration (fonction pure, testée) : chaque numéro utilisé par une
+  // procuration devient un classeur s'il n'existe pas encore.
+  function migrerHawafez(hawafez, procurations) {
+    const liste = hawafez.slice();
+    let ajoutes = 0;
+    procurations.forEach(function (p) {
+      if (!p.hafza || trouverHafza(p.hafza, liste)) return;
+      liste.push({ id: nouvelId('h'), numero: String(p.hafza), capacite: null, nom: '' });
+      ajoutes++;
+    });
+    return { hawafez: liste, ajoutes: ajoutes };
+  }
+
+  // Appliquée au chargement et après chaque modification (import, exemples…)
+  function assurerHawafez() {
+    const r = migrerHawafez(lireHawafez(), lireProcurations());
+    if (r.ajoutes) sauverHawafez(r.hawafez);
+    const s = migrerSeries(lireProcurations(), r.hawafez, lireCapacite());
+    if (s.ajoutes) sauverProcurations(s.procurations);
+  }
+
+  // Crée un classeur s'il n'existe pas ; retourne le classeur
+  function creerHafza(numero, capacite, nom) {
+    const hawafez = lireHawafez();
+    const existant = trouverHafza(numero, hawafez);
+    if (existant) return existant;
+    const h = { id: nouvelId('h'), numero: String(numero), capacite: capacite || null, nom: nom || '' };
+    hawafez.push(h);
+    sauverHawafez(hawafez);
+    return h;
   }
 
   // { "7": 87, "8": 3 } (idExclu : la procuration en cours de modification)
@@ -868,12 +1227,101 @@
     };
   }
 
-  // Premier classeur après « numero » qui a encore de la place
-  function prochaineHafzaLibre(numero, procurations, capacite, idExclu) {
+  // Premier classeur existant après « numero » qui a encore de la place
+  // (selon SA capacité) ; s'il n'y en a pas : un nouveau numéro à créer.
+  // Retourne { numero: "8", existe: true | false }
+  function prochaineHafzaLibre(numero, procurations, hawafez, capaciteGlobale, idExclu) {
     const comptes = compterParHafza(procurations, idExclu);
-    let n = parseInt(numero, 10) + 1;
-    while ((comptes[n] || 0) >= capacite) n++;
-    return String(n);
+    const n = parseInt(numero, 10);
+    const libre = trierHawafez(hawafez).find(function (h) {
+      return parseInt(h.numero, 10) > n && (comptes[h.numero] || 0) < capaciteDe(h, capaciteGlobale);
+    });
+    if (libre) return { numero: libre.numero, existe: true };
+    const max = hawafez.reduce(function (m, h) { return Math.max(m, parseInt(h.numero, 10) || 0); }, n);
+    return { numero: String(max + 1), existe: false };
+  }
+
+  /* --- Numéro de la procuration dans son classeur (p.serie, « رقم مسلسل ») ---
+     De 1 à la capacité du classeur, unique dans le classeur. */
+
+  // { "23": procuration } des numéros déjà pris dans un classeur
+  function seriesPrises(numeroHafza, procurations, idExclu) {
+    const prises = {};
+    procurations.forEach(function (p) {
+      if (p.id !== idExclu && p.hafza === String(numeroHafza) && p.serie) prises[p.serie] = p;
+    });
+    return prises;
+  }
+
+  // Numéros libres de 1 à la capacité (fonction pure, testée)
+  function numerosLibres(numeroHafza, procurations, capacite, idExclu) {
+    const prises = seriesPrises(numeroHafza, procurations, idExclu);
+    const libres = [];
+    for (let n = 1; n <= capacite; n++) if (!prises[n]) libres.push(n);
+    return libres;
+  }
+
+  // Premier numéro libre (texte), '' si le classeur est plein (fonction pure, testée)
+  function prochainSerieLibre(numeroHafza, procurations, capacite, idExclu) {
+    const prises = seriesPrises(numeroHafza, procurations, idExclu);
+    for (let n = 1; n <= capacite; n++) if (!prises[n]) return String(n);
+    return '';
+  }
+
+  // Plus grand numéro utilisé dans un classeur (0 si aucun)
+  function serieMax(numeroHafza, procurations) {
+    return procurations.reduce(function (m, p) {
+      return p.hafza === String(numeroHafza) ? Math.max(m, parseInt(p.serie, 10) || 0) : m;
+    }, 0);
+  }
+
+  // Contrôle d'un numéro saisi (fonction pure, testée) : '' si correct, sinon le message
+  function erreurSerie(serie, numeroHafza, procurations, capacite, idExclu) {
+    const libre = prochainSerieLibre(numeroHafza, procurations, capacite, idExclu);
+    if (!serie || serie === '0') {
+      return libre
+        ? 'اكتب الرقم جوه الحافظة (أول رقم فاضي: ' + enChiffresArabes(libre) + ').'
+        : libelleHafza(numeroHafza) + ' اتملت، مفيش رقم فاضي جواها. اختار حافظة تانية.';
+    }
+    if (parseInt(serie, 10) > capacite) {
+      return libelleHafza(numeroHafza) + ' سعتها ' + enChiffresArabes(capacite) +
+        ': الرقم جوه الحافظة لازم من ١ لـ ' + enChiffresArabes(capacite) + '.';
+    }
+    const occupe = seriesPrises(numeroHafza, procurations, idExclu)[serie];
+    if (occupe) {
+      return 'الرقم ' + enChiffresArabes(serie) + ' في ' + libelleHafza(numeroHafza) + ' متاخد لـ ' + titreProcuration(occupe) + '.' +
+        (libre ? ' أول رقم فاضي: ' + enChiffresArabes(libre) + '.' : '');
+    }
+    return '';
+  }
+
+  // Migration (fonction pure, testée) : les procurations sans numéro reçoivent
+  // le premier numéro libre de leur classeur, dans l'ordre d'ajout.
+  // Un classeur déjà trop plein continue après sa capacité (rien n'est perdu).
+  function migrerSeries(procurations, hawafez, capaciteGlobale) {
+    let ajoutes = 0;
+    const liste = procurations.map(function (p) { return Object.assign({}, p); });
+    liste.forEach(function (p) {
+      if (!p.hafza || p.serie) return;
+      const capacite = capaciteDe(trouverHafza(p.hafza, hawafez), capaciteGlobale);
+      p.serie = prochainSerieLibre(p.hafza, liste, capacite, p.id) || String(serieMax(p.hafza, liste) + 1);
+      ajoutes++;
+    });
+    return { procurations: liste, ajoutes: ajoutes };
+  }
+
+  // « ٣، ٥، من ١٢ لـ ١٠٠ » (plages de numéros consécutifs)
+  function texteNumeros(numeros) {
+    const morceaux = [];
+    let i = 0;
+    while (i < numeros.length) {
+      let j = i;
+      while (j + 1 < numeros.length && numeros[j + 1] === numeros[j] + 1) j++;
+      if (j - i >= 2) morceaux.push('من ' + enChiffresArabes(numeros[i]) + ' لـ ' + enChiffresArabes(numeros[j]));
+      else for (let k = i; k <= j; k++) morceaux.push(enChiffresArabes(numeros[k]));
+      i = j + 1;
+    }
+    return morceaux.join('، ');
   }
 
   function texteEtat(niveau) {
@@ -882,24 +1330,81 @@
     return '';
   }
 
+  // « ٨٧ / ١٢٠ »
+  function texteRemplissage(nombre, capacite) {
+    return enChiffresArabes(nombre) + ' / ' + enChiffresArabes(capacite);
+  }
+
+  // Lecture d'une capacité saisie : '' = globale (null), sinon entier > 0, sinon false
+  function capaciteSaisie(valeur) {
+    const brut = String(valeur || '').trim();
+    if (!brut) return null;
+    if (!/^[0-9٠-٩۰-۹]+$/.test(brut)) return false;
+    const n = parseInt(nombreSaisi(brut), 10);
+    return n > 0 ? n : false;
+  }
+
+  /* Liste déroulante des classeurs dans le formulaire de procuration */
+  function remplirSelectHafza(valeur) {
+    const hawafez = trierHawafez(lireHawafez());
+    const comptes = compterParHafza(lireProcurations(), idEdition);
+    const globale = lireCapacite();
+    el.hafza.textContent = '';
+    el.hafza.appendChild(new Option('اختار الحافظة', ''));
+    hawafez.forEach(function (h) {
+      const texte = libelleHafza(h.numero) + (h.nom ? ' · ' + h.nom : '') + ' (' + texteRemplissage(comptes[h.numero] || 0, capaciteDe(h, globale)) + ')';
+      el.hafza.appendChild(new Option(texte, h.numero));
+    });
+    el.hafza.appendChild(new Option('+ حافظة جديدة', NOUVELLE_HAFZA));
+    if (valeur === undefined) {
+      // Nouvelle procuration : le dernier classeur qui a encore de la place
+      const ouvert = hawafez.slice().reverse().find(function (h) { return (comptes[h.numero] || 0) < capaciteDe(h, globale); });
+      valeur = ouvert ? ouvert.numero : '';
+    }
+    el.hafza.value = trouverHafza(valeur, hawafez) ? String(valeur) : '';
+    basculerNouvelleHafza(false);
+  }
+
   /* Avertissement dans le formulaire (sans bloquer l'enregistrement) */
+  // Numéro dans le classeur : premier libre (ou celui d'origine en modification)
+  function remplirSerie() {
+    const numero = el.hafza.value;
+    el.serie.removeAttribute('aria-invalid');
+    if (!numero || numero === NOUVELLE_HAFZA) {
+      el.serie.value = '';
+      el.serieAide.textContent = 'اختار الحافظة الأول.';
+      return;
+    }
+    const capacite = capaciteDe(trouverHafza(numero, lireHawafez()), lireCapacite());
+    const libre = prochainSerieLibre(numero, lireProcurations(), capacite, idEdition);
+    const garde = placeOrigine && placeOrigine.hafza === numero && placeOrigine.serie;
+    el.serie.value = enChiffresArabes(garde ? placeOrigine.serie : libre);
+    el.serieAide.textContent = 'من ١ لـ ' + enChiffresArabes(capacite) + ' · ' +
+      (libre ? 'أول رقم فاضي: ' + enChiffresArabes(libre) : 'مفيش رقم فاضي');
+  }
+
   function verifierHafza() {
-    const numero = nombreSaisi(el.hafza.value);
+    const numero = el.hafza.value;
     el.avert.hidden = true;
     el.btnSuggeree.hidden = true;
-    if (!numero || numero === '0') return;
-    const capacite = lireCapacite();
+    remplirSerie();
+    if (!numero || numero === NOUVELLE_HAFZA) return;
+    const globale = lireCapacite();
+    const hawafez = lireHawafez();
+    const capacite = capaciteDe(trouverHafza(numero, hawafez), globale);
     const procurations = lireProcurations();
     const deja = compterParHafza(procurations, idEdition)[numero] || 0;
     const etat = etatHafza(deja, capacite);
     if (etat.niveau === 'ok') return;
-    const compte = '(' + enChiffresArabes(deja) + ' / ' + enChiffresArabes(capacite) + ')';
+    const compte = '(' + texteRemplissage(deja, capacite) + ')';
     el.avert.classList.toggle('is-plein', etat.niveau === 'plein');
     if (etat.niveau === 'plein') {
-      const suivante = prochaineHafzaLibre(numero, procurations, capacite, idEdition);
-      el.avertTexte.textContent = libelleHafza(numero) + ' اتملت ' + compte + '. أقرب حافظة فيها مكان: رقم ' + enChiffresArabes(suivante) + '. تقدر تحفظ برضه.';
-      el.btnSuggeree.textContent = 'استخدم الحافظة رقم ' + enChiffresArabes(suivante);
-      el.btnSuggeree.dataset.numero = suivante;
+      const suivante = prochaineHafzaLibre(numero, procurations, hawafez, globale, idEdition);
+      el.avertTexte.textContent = libelleHafza(numero) + ' اتملت ' + compte + '. ' +
+        (suivante.existe ? 'أقرب حافظة فيها مكان: رقم ' : 'مفيش حافظة بعدها فيها مكان، ممكن تعمل حافظة رقم ') +
+        enChiffresArabes(suivante.numero) + '.';
+      el.btnSuggeree.textContent = (suivante.existe ? 'استخدم الحافظة رقم ' : 'اعمل الحافظة رقم ') + enChiffresArabes(suivante.numero);
+      el.btnSuggeree.dataset.numero = suivante.numero;
       el.btnSuggeree.hidden = false;
     } else {
       el.avertTexte.textContent = libelleHafza(numero) + ' قربت تتملى ' + compte + '.';
@@ -907,34 +1412,99 @@
     el.avert.hidden = false;
   }
 
-  el.hafza.addEventListener('input', verifierHafza);
+  function basculerNouvelleHafza(ouvrir) {
+    el.nouvelleHafza.hidden = !ouvrir;
+    el.nhErreur.hidden = true;
+    if (ouvrir) {
+      const max = lireHawafez().reduce(function (m, h) { return Math.max(m, parseInt(h.numero, 10) || 0); }, 0);
+      el.nhNumero.value = enChiffresArabes(max + 1);
+      el.nhCapacite.value = '';
+      el.nhCapacite.placeholder = enChiffresArabes(lireCapacite()) + ' (السعة العامة)';
+      el.nhNom.value = '';
+      el.nhNumero.focus();
+    }
+  }
+
+  el.hafza.addEventListener('change', function () {
+    basculerNouvelleHafza(el.hafza.value === NOUVELLE_HAFZA);
+    verifierHafza();
+  });
   el.btnSuggeree.addEventListener('click', function () {
-    el.hafza.value = enChiffresArabes(el.btnSuggeree.dataset.numero);
+    const numero = el.btnSuggeree.dataset.numero;
+    creerHafza(numero, null, '');   // sans effet si le classeur existe déjà
+    remplirSelectHafza(numero);
+    verifierHafza();
+    el.hafza.focus();
+    rafraichir();
+  });
+  el.nhAnnuler.addEventListener('click', function () {
+    remplirSelectHafza();
     verifierHafza();
     el.hafza.focus();
   });
+  el.nhAjouter.addEventListener('click', function () {
+    const numero = nombreSaisi(el.nhNumero.value);
+    const capacite = capaciteSaisie(el.nhCapacite.value);
+    let erreur = '';
+    let champ = null;
+    if (!numero || numero === '0' || !/^[0-9٠-٩۰-۹\s]+$/.test(el.nhNumero.value.trim())) { erreur = 'اكتب رقم الحافظة (أرقام بس).'; champ = el.nhNumero; }
+    else if (trouverHafza(numero, lireHawafez())) { erreur = 'الحافظة رقم ' + enChiffresArabes(numero) + ' موجودة بالفعل، اختارها من القايمة.'; champ = el.nhNumero; }
+    else if (capacite === false) { erreur = 'اكتب السعة بالأرقام بس، أو سيبها فاضية.'; champ = el.nhCapacite; }
+    [el.nhNumero, el.nhCapacite].forEach(function (c) { c.removeAttribute('aria-invalid'); });
+    if (erreur) {
+      el.nhErreur.textContent = erreur;
+      el.nhErreur.hidden = false;
+      champ.setAttribute('aria-invalid', 'true');
+      champ.focus();
+      return;
+    }
+    creerHafza(numero, capacite, el.nhNom.value.trim());
+    remplirSelectHafza(numero);
+    verifierHafza();
+    el.hafza.focus();
+    rafraichir();
+  });
 
-  /* Réglage de la capacité */
+  /* Réglage de la capacité globale + formulaire classeur */
   const eh = {
     form: document.getElementById('form-capacite'),
     champ: document.getElementById('capacite'),
     erreur: document.getElementById('erreur-capacite'),
     ok: document.getElementById('capacite-ok'),
     liste: document.getElementById('liste-hawafez'),
-    vide: document.getElementById('vide-hawafez')
+    vide: document.getElementById('vide-hawafez'),
+    btnAjout: document.getElementById('btn-ajout-hafza'),
+    carte: document.getElementById('carte-hafza'),
+    titreForm: document.getElementById('titre-form-hafza'),
+    formHafza: document.getElementById('form-hafza'),
+    aideCapacite: document.getElementById('h-capacite-aide'),
+    erreurHafza: document.getElementById('erreur-hafza'),
+    btnSauver: document.getElementById('btn-sauver-hafza'),
+    btnAnnuler: document.getElementById('btn-annuler-hafza')
   };
-  const ouverts = {};   // classeurs dépliés : { "7": true }
+  const ouverts = {};          // classeurs dépliés : { "7": true }
+  let idHafzaEdition = null;   // classeur en cours de modification
 
   eh.champ.value = enChiffresArabes(lireCapacite());
   eh.champ.addEventListener('input', function () { eh.ok.hidden = true; });
 
   eh.form.addEventListener('submit', function (e) {
     e.preventDefault();
-    const brut = eh.champ.value.trim();
-    const n = parseInt(nombreSaisi(brut), 10);
+    const n = capaciteSaisie(eh.champ.value);
     eh.ok.hidden = true;
-    if (!/^[0-9٠-٩۰-۹]+$/.test(brut) || !(n > 0)) {
+    if (!n) {
       eh.erreur.textContent = 'اكتب السعة بالأرقام بس (مثال: ١٠٠).';
+      eh.erreur.hidden = false;
+      eh.champ.setAttribute('aria-invalid', 'true');
+      eh.champ.focus();
+      return;
+    }
+    // Pas en dessous d'un numéro déjà utilisé dans un classeur sans capacité propre
+    const procurations = lireProcurations();
+    const max = lireHawafez().filter(function (h) { return !h.capacite; })
+      .reduce(function (m, h) { return Math.max(m, serieMax(h.numero, procurations)); }, 0);
+    if (n < max) {
+      eh.erreur.textContent = 'فيه توكيل رقمه ' + enChiffresArabes(max) + ' جوه حافظة. السعة لازم ' + enChiffresArabes(max) + ' أو أكتر.';
       eh.erreur.hidden = false;
       eh.champ.setAttribute('aria-invalid', 'true');
       eh.champ.focus();
@@ -948,30 +1518,123 @@
     rafraichir();
   });
 
-  /* Liste des classeurs, triés par numéro */
+  function ouvrirFormulaireHafza(h) {
+    idHafzaEdition = h ? h.id : null;
+    eh.formHafza.reset();
+    eh.titreForm.textContent = h ? 'تعديل ' + libelleHafza(h.numero) : 'حافظة جديدة';
+    eh.btnSauver.textContent = h ? 'احفظ التعديل' : 'احفظ الحافظة';
+    eh.erreurHafza.hidden = true;
+    eh.formHafza.querySelectorAll('[aria-invalid]').forEach(function (x) { x.removeAttribute('aria-invalid'); });
+    const f = eh.formHafza.elements;
+    const globale = lireCapacite();
+    if (h) {
+      f.numero.value = enChiffresArabes(h.numero);
+      f.capacite.value = h.capacite ? enChiffresArabes(h.capacite) : '';
+      f.nom.value = h.nom || '';
+    } else {
+      const max = lireHawafez().reduce(function (m, x) { return Math.max(m, parseInt(x.numero, 10) || 0); }, 0);
+      f.numero.value = enChiffresArabes(max + 1);
+    }
+    f.capacite.placeholder = enChiffresArabes(globale);
+    eh.aideCapacite.textContent = 'سيبها فاضية تاخد السعة العامة (' + enChiffresArabes(globale) + ').';
+    eh.carte.hidden = false;
+    eh.btnAjout.setAttribute('aria-expanded', 'true');
+    eh.carte.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    f.numero.focus({ preventScroll: true });
+  }
+
+  function fermerFormulaireHafza() {
+    idHafzaEdition = null;
+    eh.carte.hidden = true;
+    eh.btnAjout.setAttribute('aria-expanded', 'false');
+  }
+
+  eh.btnAjout.addEventListener('click', function () {
+    if (eh.carte.hidden || idHafzaEdition) ouvrirFormulaireHafza(null);
+    else fermerFormulaireHafza();
+  });
+  eh.btnAnnuler.addEventListener('click', function () { fermerFormulaireHafza(); eh.btnAjout.focus(); });
+
+  eh.formHafza.addEventListener('submit', function (e) {
+    e.preventDefault();
+    const f = eh.formHafza.elements;
+    const numero = nombreSaisi(f.numero.value);
+    const capacite = capaciteSaisie(f.capacite.value);
+    const hawafez = lireHawafez();
+    const autre = trouverHafza(numero, hawafez);
+    let erreur = '';
+    let champ = null;
+    if (!numero || numero === '0' || !/^[0-9٠-٩۰-۹\s]+$/.test(f.numero.value.trim())) { erreur = 'اكتب رقم الحافظة (أرقام بس).'; champ = f.numero; }
+    else if (autre && autre.id !== idHafzaEdition) { erreur = 'فيه حافظة بنفس الرقم.'; champ = f.numero; }
+    else if (capacite === false) { erreur = 'اكتب السعة بالأرقام بس، أو سيبها فاضية.'; champ = f.capacite; }
+    else if (idHafzaEdition) {
+      // La capacité ne peut pas descendre sous un numéro déjà utilisé dans ce classeur
+      const ancien = hawafez.find(function (h) { return h.id === idHafzaEdition; });
+      const max = serieMax(ancien.numero, lireProcurations());
+      if ((capacite || lireCapacite()) < max) {
+        erreur = 'فيه توكيل رقمه ' + enChiffresArabes(max) + ' جوه الحافظة دي. السعة لازم ' + enChiffresArabes(max) + ' أو أكتر.';
+        champ = f.capacite;
+      }
+    }
+    eh.formHafza.querySelectorAll('[aria-invalid]').forEach(function (x) { x.removeAttribute('aria-invalid'); });
+    if (erreur) {
+      eh.erreurHafza.textContent = erreur;
+      eh.erreurHafza.hidden = false;
+      champ.setAttribute('aria-invalid', 'true');
+      champ.focus();
+      return;
+    }
+    const valeurs = { numero: numero, capacite: capacite, nom: f.nom.value.trim().replace(/\s+/g, ' ') };
+    if (idHafzaEdition) {
+      const i = hawafez.findIndex(function (h) { return h.id === idHafzaEdition; });
+      const ancien = hawafez[i].numero;
+      hawafez[i] = Object.assign({}, hawafez[i], valeurs);
+      // Renumérotation : les procurations suivent leur classeur
+      if (ancien !== numero) {
+        sauverProcurations(lireProcurations().map(function (p) {
+          return p.hafza === ancien ? Object.assign({}, p, { hafza: numero }) : p;
+        }));
+        if (ouverts[ancien]) { ouverts[numero] = true; delete ouverts[ancien]; }
+      }
+    } else {
+      hawafez.push(Object.assign({ id: nouvelId('h') }, valeurs));
+    }
+    sauverHawafez(hawafez);
+    fermerFormulaireHafza();
+    rafraichir();
+    const bouton = eh.liste.querySelector('[data-numero="' + numero + '"]');
+    if (bouton) { bouton.scrollIntoView({ behavior: 'smooth', block: 'center' }); bouton.focus({ preventScroll: true }); }
+  });
+
+  /* Liste de tous les classeurs (vides compris), triés par numéro */
   function afficherHawafez() {
     const procurations = lireProcurations();
     const clients = lireClients();
-    const capacite = lireCapacite();
+    const globale = lireCapacite();
     const comptes = compterParHafza(procurations, null);
-    const numeros = Object.keys(comptes).sort(function (a, b) { return a - b; });
+    const hawafez = trierHawafez(lireHawafez());
 
     eh.liste.textContent = '';
-    numeros.forEach(function (numero) {
-      const etat = etatHafza(comptes[numero], capacite);
+    hawafez.forEach(function (h) {
+      const numero = h.numero;
+      const nombre = comptes[numero] || 0;
+      const capacite = capaciteDe(h, globale);
+      const etat = etatHafza(nombre, capacite);
       const li = creer('li', 'hafza is-' + etat.niveau);
       const bouton = creer('button', 'hafza-bouton');
       bouton.type = 'button';
+      bouton.dataset.numero = numero;
       bouton.setAttribute('aria-expanded', String(!!ouverts[numero]));
-      bouton.setAttribute('aria-controls', 'hafza-' + numero);
+      bouton.setAttribute('aria-controls', 'hafza-' + h.id);
 
       const ligne = creer('span', 'hafza-ligne');
       const titre = creer('span', 'hafza-titre', libelleHafza(numero));
       titre.appendChild(creer('span', 'hafza-chevron', '‹')).setAttribute('aria-hidden', 'true');
       ligne.appendChild(titre);
-      // « ٨٧ / ١٢٠ » : nombre de procurations / capacité
-      ligne.appendChild(creer('bdi', 'hafza-compte', enChiffresArabes(comptes[numero]) + ' / ' + enChiffresArabes(capacite)));
+      // « ٨٧ / ١٢٠ » : nombre de procurations / capacité du classeur
+      ligne.appendChild(creer('bdi', 'hafza-compte', texteRemplissage(nombre, capacite)));
       bouton.appendChild(ligne);
+      if (h.nom) bouton.appendChild(creer('span', 'hafza-nom', h.nom));
 
       const barre = creer('span', 'barre');
       barre.setAttribute('aria-hidden', 'true');
@@ -979,16 +1642,50 @@
       remplissage.style.width = etat.pourcent + '%';
       barre.appendChild(remplissage);
       bouton.appendChild(barre);
-      bouton.appendChild(creer('span', 'hafza-etat', texteEtat(etat.niveau) || 'مليانة ' + enChiffresArabes(etat.pourcent) + '٪'));
+      bouton.appendChild(creer('span', 'hafza-etat',
+        (texteEtat(etat.niveau) || (nombre ? 'مليانة ' + enChiffresArabes(etat.pourcent) + '٪' : 'فاضية')) +
+        (h.capacite ? ' · سعة خاصة' : '')));
       li.appendChild(bouton);
+
+      // Actions : modifier, supprimer (seulement si vide)
+      const actions = creer('div', 'tawkil-actions hafza-actions');
+      const modifier = creer('button', 'btn-link', 'تعديل');
+      const suppr = creer('button', 'btn-link btn-link-danger', 'حذف');
+      [modifier, suppr].forEach(function (b) { b.type = 'button'; actions.appendChild(b); });
+      li.appendChild(actions);
+      const message = creer('p', 'hafza-message');
+      message.setAttribute('role', 'status');
+      message.hidden = true;
+      li.appendChild(message);
+      const confirmation = creer('div', 'confirm');
+      confirmation.hidden = true;
+      const question = creer('p');
+      question.appendChild(creer('strong', null, 'متأكد؟ '));
+      question.appendChild(document.createTextNode('هتتمسح ' + libelleHafza(numero) + ' (فاضية).'));
+      confirmation.appendChild(question);
+      const boutons = creer('div', 'confirm-boutons');
+      const oui = creer('button', 'btn btn-danger', 'أيوه، امسح');
+      const non = creer('button', 'btn btn-outline', 'لأ، رجوع');
+      oui.type = 'button';
+      non.type = 'button';
+      boutons.appendChild(oui);
+      boutons.appendChild(non);
+      confirmation.appendChild(boutons);
+      li.appendChild(confirmation);
 
       // Contenu : les procurations du classeur (au clic)
       const contenu = creer('ul', 'liste hafza-contenu');
-      contenu.id = 'hafza-' + numero;
+      contenu.id = 'hafza-' + h.id;
       contenu.hidden = !ouverts[numero];
-      trierProcurations(procurations.filter(function (p) { return p.hafza === numero; })).forEach(function (p) {
-        contenu.appendChild(carteProcuration(p, clients, { actions: false }));
-      });
+      // Numéros libres, puis les procurations dans l'ordre de leur numéro
+      const libres = numerosLibres(numero, procurations, capacite, null);
+      const ligneLibres = creer('li', 'hafza-libres');
+      ligneLibres.appendChild(creer('strong', null, 'الأرقام الفاضية: '));
+      ligneLibres.appendChild(document.createTextNode(libres.length ? texteNumeros(libres) : 'مفيش، الحافظة اتملت.'));
+      contenu.appendChild(ligneLibres);
+      procurations.filter(function (p) { return p.hafza === numero; })
+        .sort(function (a, b) { return (parseInt(a.serie, 10) || 0) - (parseInt(b.serie, 10) || 0); })
+        .forEach(function (p) { contenu.appendChild(carteProcuration(p, clients, { actions: false })); });
       li.appendChild(contenu);
 
       bouton.addEventListener('click', function () {
@@ -996,10 +1693,29 @@
         bouton.setAttribute('aria-expanded', String(ouverts[numero]));
         contenu.hidden = !ouverts[numero];
       });
+      modifier.addEventListener('click', function () { ouvrirFormulaireHafza(h); });
+      suppr.addEventListener('click', function () {
+        if (nombre) {
+          // Classeur non vide : pas de suppression, explication dans la page
+          message.textContent = 'مينفعش تمسح ' + libelleHafza(numero) + ' وفيها ' + enChiffresArabes(nombre) +
+            (nombre === 1 ? ' توكيل' : ' توكيلات') + '. انقلهم لحافظة تانية الأول.';
+          message.hidden = false;
+          return;
+        }
+        confirmation.hidden = !confirmation.hidden;
+        if (!confirmation.hidden) non.focus();
+      });
+      non.addEventListener('click', function () { confirmation.hidden = true; suppr.focus(); });
+      oui.addEventListener('click', function () {
+        sauverHawafez(lireHawafez().filter(function (x) { return x.id !== h.id; }));
+        if (idHafzaEdition === h.id) fermerFormulaireHafza();
+        rafraichir();
+        eh.btnAjout.focus();
+      });
       eh.liste.appendChild(li);
     });
-    eh.vide.hidden = numeros.length > 0;
-    compter('compte-hawafez', numeros.length);
+    eh.vide.hidden = hawafez.length > 0;
+    compter('compte-hawafez', hawafez.length);
   }
 
 
@@ -1025,7 +1741,7 @@
 
   function motCorrespond(mot, p, nomsNormalises) {
     if (/^\d+$/.test(mot)) {
-      return String(p.numero).indexOf(mot) === 0 || p.annee === mot || p.hafza === mot;
+      return String(p.numero).indexOf(mot) === 0 || p.annee === mot || p.hafza === mot || p.serie === mot;
     }
     if (mot.length === 1) return normaliserTexte(p.lettre) === mot;
     return nomsNormalises.some(function (n) { return n.indexOf(mot) !== -1; }) ||
@@ -1033,8 +1749,22 @@
       normaliserTexte(p.type).indexOf(mot) !== -1;
   }
 
+  // « ٧/٢٣ », « حافظة ٧ رقم ٢٣ », « الحافظة ٧، رقم ٢٣ » → { hafza: '7', serie: '23' }
+  function requetePlace(requete) {
+    const t = normaliserTexte(requete);
+    const m = /^(?:ال)?(?:حافظه\s*)?(?:رقم\s*)?(\d+)\s*\/\s*(\d+)$/.exec(t) ||
+      /^(?:ال)?حافظه\s*(?:رقم\s*)?(\d+)\s*[،,]?\s*(?:رقم|مسلسل)\s*(\d+)$/.exec(t);
+    return m ? { hafza: String(parseInt(m[1], 10)), serie: String(parseInt(m[2], 10)) } : null;
+  }
+
   // Fonction pure (testée) : { procurations: [...], clients: [...] }
   function rechercher(requete, procurations, clients) {
+    // Place exacte dans un classeur (sinon recherche normale, ex. « 1234/2026 »)
+    const place = requetePlace(requete);
+    if (place) {
+      const exactes = procurations.filter(function (p) { return p.hafza === place.hafza && p.serie === place.serie; });
+      if (exactes.length) return { procurations: exactes, clients: [] };
+    }
     const mots = motsRecherche(requete);
     if (!mots.length) return { procurations: [], clients: [] };
     const trouvees = procurations.filter(function (p) {
@@ -1054,7 +1784,7 @@
 
   // « توكيل رقم ١٢٣٤ حرف أ لسنة ٢٠٢٦، في الحافظة رقم ٧ »
   function phraseResultat(p) {
-    return titreProcuration(p) + '، في ' + libelleHafza(p.hafza);
+    return titreProcuration(p) + '، في ' + libellePlace(p);
   }
 
   const er = {
@@ -1090,7 +1820,7 @@
       const li = document.createElement('li');
       const b = creer('button', 'resultat');
       b.type = 'button';
-      b.appendChild(creer('strong', null, 'موكل: ' + c.nom));
+      b.appendChild(creer('strong', null, 'موكل: ' + libelleClient(c)));
       const n = procurationsDuClient(c.id, lireProcurations()).length;
       b.appendChild(document.createTextNode([c.adresse, enChiffresArabes(n) + (n === 1 ? ' توكيل' : ' توكيلات')].filter(Boolean).join(' · ')));
       b.addEventListener('click', function () { ouvrirFiche(c.id); });
@@ -1105,7 +1835,7 @@
       const titre = creer('strong', null, phraseResultat(p));
       if (p.annule) titre.appendChild(creer('span', 'badge badge-annule', 'ملغي'));
       b.appendChild(titre);
-      const noms = nomsClients(p, clients);
+      const noms = libellesClients(p, clients);
       b.appendChild(document.createTextNode([noms.join('، '), libelleBureau(p.bureau)].filter(Boolean).join(' · ')));
       b.addEventListener('click', function () { montrerProcuration(p.id); });
       li.appendChild(b);
@@ -1164,7 +1894,7 @@
     });
     EXEMPLES_PROCURATIONS.forEach(function (ex) {
       const existe = procurations.some(function (p) {
-        return p.numero === ex.numero && p.lettre === ex.lettre && p.annee === ex.annee && p.bureau === ex.bureau;
+        return p.numero === ex.numero && p.lettre === ex.lettre && p.annee === ex.annee && cleBureau(p.bureau) === cleBureau(ex.bureau);
       });
       if (existe) return;
       procurations.push(Object.assign({}, ex, { id: nouvelId('p'), clients: ex.clients.map(function (k) { return ids[k]; }) }));
@@ -1185,7 +1915,9 @@
       clients: lireClients(),
       procurations: lireProcurations(),
       types_procuration: lireListe(CLES.types),
-      capacite_classeur: lireCapacite()
+      bureaux: lireListe(CLES.bureaux),
+      capacite_classeur: lireCapacite(),
+      classeurs: lireHawafez()
     };
   }
 
@@ -1261,6 +1993,702 @@
 
 
   /* ---------------------------------------------------------
+     11. Import Excel / CSV (et liste collée, section 12)
+     ---------------------------------------------------------
+     Tout se passe dans le navigateur : le fichier n'est envoyé nulle part.
+     - .xlsx / .xls : bibliothèque SheetJS, chargée depuis cdnjs au premier
+       usage (puis gardée par le service worker pour le hors connexion).
+     - .csv : lu directement (UTF-8, sinon windows-1256 pour l'arabe d'Excel).
+     Étapes : lignes brutes → colonnes reconnues → analyse (erreurs,
+     doublons) → écran de vérification → import.
+     Une ligne = un client seul, ou un client + une procuration.
+     --------------------------------------------------------- */
+
+  const URL_SHEETJS = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+
+  // Champs reconnus, dans l'ordre du modèle .xlsx
+  const CHAMPS_IMPORT = [
+    { cle: 'nom', libelle: 'اسم الموكل' },
+    { cle: 'adresse', libelle: 'العنوان' },
+    { cle: 'mobile', libelle: 'الموبايل' },
+    { cle: 'carte', libelle: 'رقم البطاقة' },
+    { cle: 'numero', libelle: 'رقم التوكيل' },
+    { cle: 'lettre', libelle: 'الحرف' },
+    { cle: 'annee', libelle: 'السنة' },
+    { cle: 'date', libelle: 'تاريخ التوكيل' },
+    { cle: 'type', libelle: 'نوع التوكيل' },
+    { cle: 'bureau', libelle: 'مكتب التوثيق' },
+    { cle: 'hafza', libelle: 'رقم الحافظة' },
+    { cle: 'serie', libelle: 'الرقم جوه الحافظة' },
+    { cle: 'notes', libelle: 'ملاحظات' }
+  ];
+  const CHAMPS_PROCURATION = ['numero', 'lettre', 'annee', 'date', 'type', 'bureau', 'hafza', 'serie'];
+
+  // En-têtes connus (arabe, variantes, anglais) : comparés après normaliserTexte
+  const SYNONYMES = {
+    nom: ['اسم', 'الاسم', 'اسم الموكل', 'الموكل', 'موكل', 'الموكلين', 'اسم العميل', 'العميل', 'name', 'client', 'client name', 'full name'],
+    adresse: ['العنوان', 'عنوان', 'عنوان الموكل', 'address'],
+    mobile: ['موبايل', 'الموبايل', 'تليفون', 'التليفون', 'الهاتف', 'هاتف', 'محمول', 'المحمول', 'رقم الموبايل', 'رقم التليفون', 'رقم الهاتف', 'phone', 'mobile', 'tel', 'telephone', 'phone number'],
+    carte: ['رقم البطاقة', 'البطاقة', 'بطاقة', 'الرقم القومي', 'رقم قومي', 'national id', 'id', 'id number', 'id card'],
+    numero: ['رقم التوكيل', 'التوكيل', 'توكيل', 'poa', 'poa number', 'number', 'no'],
+    lettre: ['الحرف', 'حرف', 'حرف التوكيل', 'letter'],
+    annee: ['السنة', 'سنة', 'سنة التوكيل', 'year'],
+    date: ['تاريخ التوكيل', 'التاريخ', 'تاريخ', 'date'],
+    type: ['نوع التوكيل', 'النوع', 'نوع', 'type'],
+    bureau: ['مكتب التوثيق', 'المكتب', 'مكتب', 'الشهر العقاري', 'شهر عقاري', 'مكتب الشهر العقاري', 'office', 'notary', 'notary office'],
+    hafza: ['الحافظة', 'رقم الحافظة', 'حافظة', 'الملف', 'ملف', 'رقم الملف', 'folder', 'binder', 'file'],
+    serie: ['الرقم جوه الحافظة', 'رقم جوه الحافظة', 'الرقم داخل الحافظة', 'الرقم في الحافظة', 'مسلسل', 'المسلسل', 'رقم مسلسل', 'رقم المسلسل', 'م', 'serial', 'serial number'],
+    notes: ['ملاحظات', 'ملاحظة', 'notes', 'note', 'remarks']
+  };
+  // Si l'en-tête n'est pas exact : mots-clés, testés dans cet ordre
+  // (ex. « نوع التوكيل » doit donner le type avant « توكيل » → numéro)
+  const MOTS_CLES = [
+    ['serie', ['مسلسل', 'جوه', 'داخل الحافظ', 'serial']],
+    ['hafza', ['حافظه', 'ملف', 'folder', 'binder']],
+    ['carte', ['بطاقه', 'قومي', 'national']],
+    ['date', ['تاريخ', 'date']],
+    ['type', ['نوع', 'type']],
+    ['bureau', ['مكتب', 'شهر عقاري', 'توثيق', 'office', 'notary']],
+    ['mobile', ['موبايل', 'تليفون', 'هاتف', 'محمول', 'phone', 'mobile']],
+    ['adresse', ['عنوان', 'address']],
+    ['lettre', ['حرف', 'letter']],
+    ['annee', ['سنه', 'year']],
+    ['notes', ['ملاحظ', 'note', 'remark']],
+    ['numero', ['توكيل', 'poa']],
+    ['nom', ['اسم', 'موكل', 'عميل', 'name', 'client']]
+  ];
+  const SYNONYMES_NORMALISES = {};
+  Object.keys(SYNONYMES).forEach(function (cle) {
+    SYNONYMES[cle].forEach(function (s) { SYNONYMES_NORMALISES[normaliserTexte(s)] = cle; });
+  });
+
+  // « اسم الموكل » → 'nom' ; inconnu → null (fonction pure, testée)
+  function reconnaitreColonne(entete) {
+    const n = normaliserTexte(entete).replace(/[_\-.:#*()\[\]]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!n) return null;
+    if (SYNONYMES_NORMALISES[n]) return SYNONYMES_NORMALISES[n];
+    for (let i = 0; i < MOTS_CLES.length; i++) {
+      if (MOTS_CLES[i][1].some(function (m) { return n.indexOf(m) !== -1; })) return MOTS_CLES[i][0];
+    }
+    return null;
+  }
+
+  // Correspondance d'une ligne d'en-têtes ; un champ n'est attribué qu'une fois
+  function correspondanceEntetes(entetes) {
+    const pris = {};
+    return entetes.map(function (e) {
+      const champ = reconnaitreColonne(e);
+      if (!champ || pris[champ]) return null;
+      pris[champ] = true;
+      return champ;
+    });
+  }
+
+  // La première ligne ressemble-t-elle à des en-têtes ?
+  function ressembleEntetes(ligne) {
+    const reconnus = ligne.filter(function (c) { return reconnaitreColonne(c); }).length;
+    const nonVides = ligne.filter(function (c) { return String(c == null ? '' : c).trim(); }).length;
+    return reconnus >= 2 || (reconnus >= 1 && nonVides === 1);
+  }
+
+  // Sans en-têtes : on devine chaque colonne d'après son contenu
+  function devinerColonnes(lignes) {
+    const nbCols = lignes.reduce(function (m, l) { return Math.max(m, l.length); }, 0);
+    const pris = {};
+    const resultat = [];
+    let textes = 0;
+    let nombres = 0;
+    for (let col = 0; col < nbCols; col++) {
+      const valeurs = lignes.slice(0, 30).map(function (l) { return chiffresOccidentaux(String(l[col] == null ? '' : l[col]).trim()); })
+        .filter(Boolean);
+      const tous = function (re) { return valeurs.length > 0 && valeurs.every(function (v) { return re.test(v); }); };
+      let champ = null;
+      if (!valeurs.length) champ = null;
+      else if (tous(/^\d{14}$/)) champ = 'carte';
+      else if (tous(/^(\+?20|0)?1\d{9}$/)) champ = 'mobile';
+      else if (tous(/^(\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{4}|\d{4}[\/.\-]\d{1,2}[\/.\-]\d{1,2})$/)) champ = 'date';
+      else if (tous(/^(19|20)\d{2}$/)) champ = 'annee';
+      else if (tous(/^(حرف\s*)?[ء-ي]$/)) champ = 'lettre';
+      else if (tous(/^\d+$/)) { champ = ['numero', 'hafza', 'serie'][nombres] || null; nombres++; }
+      else if (valeurs.every(function (v) { return TYPES_DE_BASE.indexOf(v) !== -1; })) champ = 'type';
+      else { champ = ['nom', 'adresse'][textes] || null; textes++; }
+      if (champ && pris[champ]) champ = null;
+      if (champ) pris[champ] = true;
+      resultat.push(champ);
+    }
+    return resultat;
+  }
+
+  // Date d'Excel ou texte → « aaaa-mm-jj » ; '' si vide ; false si illisible
+  function lireDate(valeur) {
+    if (valeur == null || valeur === '') return '';
+    const deux = function (n) { return String(n).padStart(2, '0'); };
+    const iso = function (a, m, j) {
+      const d = new Date(a, m - 1, j);
+      return d.getFullYear() === a && d.getMonth() === m - 1 && d.getDate() === j ? a + '-' + deux(m) + '-' + deux(j) : false;
+    };
+    if (typeof valeur === 'number') {
+      // Numéro de série Excel (jours depuis le 30/12/1899)
+      if (valeur < 1000 || valeur > 80000) return false;
+      const d = new Date(Date.UTC(1899, 11, 30) + Math.round(valeur) * 86400000);
+      return iso(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+    }
+    const t = chiffresOccidentaux(String(valeur)).trim();
+    let m = /^(\d{4})[\/.\-](\d{1,2})[\/.\-](\d{1,2})/.exec(t);
+    if (m) return iso(+m[1], +m[2], +m[3]);
+    m = /^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/.exec(t);   // jj/mm/aaaa (usage égyptien)
+    if (m) return iso(+m[3], +m[2], +m[1]);
+    if (/^\d{5}$/.test(t)) return lireDate(+t);
+    return false;
+  }
+
+  // Téléphone lu dans Excel comme nombre : le 0 initial a disparu
+  function mobileImporte(valeur) {
+    let m = chiffresSeuls(valeur);
+    if (/^1\d{9}$/.test(m)) m = '0' + m;
+    if (/^20(1\d{9})$/.test(m)) m = '0' + m.slice(2);
+    return m;
+  }
+
+  function cleProcuration(p) {
+    return [p.numero, p.lettre, p.annee, p.bureau ? cleBureau(p.bureau) : ''].join('|');
+  }
+
+  // Doublon de client : même nom ET même carte ou même téléphone
+  // (ou, si aucun des deux n'a ni carte ni téléphone, le même nom seul)
+  function clientExistant(c, clients) {
+    const n = normaliserTexte(c.nom);
+    return clients.find(function (x) {
+      if (normaliserTexte(x.nom) !== n) return false;
+      if (c.carte && x.carte) return c.carte === x.carte;
+      if (c.mobile && x.mobile) return c.mobile === x.mobile;
+      return !c.carte && !c.mobile && !x.carte && !x.mobile;
+    }) || null;
+  }
+
+  // Analyse (fonction pure, testée) : lignes de données + correspondance
+  // → { lignes: [...], nbClients, nbProcurations, nbErreurs, nbDoublons }
+  // existants = { clients, procurations, hawafez?, capacite? }
+  function analyserImport(lignes, correspondance, existants) {
+    const anneeMax = new Date().getFullYear() + 1;
+    const vusClients = {};
+    const vusProcurations = {};
+    const hawafez = existants.hawafez || [];
+    const capaciteGlobale = existants.capacite || CAPACITE_PAR_DEFAUT;
+    const placesFichier = {};   // « 7|23 » déjà pris par une ligne précédente du fichier
+    const resultat = { lignes: [], nbClients: 0, nbProcurations: 0, nbErreurs: 0, nbDoublons: 0 };
+
+    lignes.forEach(function (ligne, index) {
+      const v = {};
+      correspondance.forEach(function (champ, col) {
+        if (!champ) return;
+        const brut = ligne[col];
+        v[champ] = champ === 'date' && typeof brut === 'number' ? brut : String(brut == null ? '' : brut).replace(/\s+/g, ' ').trim();
+      });
+      const vide = Object.keys(v).every(function (k) { return v[k] === ''; });
+      const r = { index: index, cellules: ligne, vide: vide, erreurs: [], client: null, procuration: null, doublonClient: null, doublonProcuration: false, fusion: false };
+      resultat.lignes.push(r);
+      if (vide) return;
+
+      // Client
+      const client = { nom: v.nom || '', adresse: v.adresse || '', mobile: mobileImporte(v.mobile || ''), carte: chiffresSeuls(v.carte || '') };
+      if (!client.nom) r.erreurs.push('اسم الموكل ناقص');
+      if (v.carte && client.carte.length !== 14) r.erreurs.push('رقم البطاقة لازم ١٤ رقم');
+      if (v.mobile && (client.mobile.length < 7 || client.mobile.length > 15)) r.erreurs.push('رقم الموبايل مش مظبوط');
+
+      // Procuration (si au moins une colonne de procuration est remplie)
+      if (CHAMPS_PROCURATION.some(function (k) { return v[k] !== undefined && v[k] !== ''; })) {
+        const date = lireDate(v.date);
+        const p = {
+          numero: nombreSaisi(v.numero || ''),
+          lettre: String(v.lettre || '').replace(/^حرف\s*/, '').trim(),
+          annee: nombreSaisi(v.annee || ''),
+          date: date || '',
+          type: v.type || '',
+          bureau: v.bureau || '',
+          hafza: nombreSaisi(v.hafza || ''),
+          serie: nombreSaisi(v.serie || ''),
+          notes: v.notes || ''
+        };
+        if (!p.numero || !/^[0-9٠-٩\s]+$/.test(String(v.numero))) r.erreurs.push('رقم التوكيل ناقص أو مش أرقام');
+        if (!lettreValide(p.lettre)) r.erreurs.push('الحرف لازم حرف عربي واحد');
+        if (!/^\d{4}$/.test(p.annee) || +p.annee < 1950 || +p.annee > anneeMax) r.erreurs.push('السنة لازم ٤ أرقام');
+        if (!p.hafza || p.hafza === '0') r.erreurs.push('رقم الحافظة ناقص');
+        if (date === false) r.erreurs.push('التاريخ مش مفهوم');
+        if (v.serie && (!/^[0-9٠-٩\s]+$/.test(String(v.serie)) || p.serie === '0')) r.erreurs.push('الرقم جوه الحافظة لازم أرقام');
+        else if (p.serie && p.hafza) {
+          const capacite = capaciteDe(trouverHafza(p.hafza, hawafez), capaciteGlobale);
+          if (+p.serie > capacite) r.erreurs.push('الرقم جوه الحافظة أكبر من سعتها (' + enChiffresArabes(capacite) + ')');
+        }
+        r.procuration = p;
+      }
+      // Numéro dans le classeur déjà pris (procuration existante ou ligne précédente du fichier),
+      // sauf si c'est la même procuration (doublon ou client de plus)
+      if (r.procuration && !r.erreurs.length && r.procuration.serie) {
+        const cleP = cleProcuration(r.procuration);
+        const memeProcuration = vusProcurations[cleP] || existants.procurations.some(function (x) { return cleProcuration(x) === cleP; });
+        if (!memeProcuration && (placesFichier[r.procuration.hafza + '|' + r.procuration.serie] ||
+            seriesPrises(r.procuration.hafza, existants.procurations, null)[r.procuration.serie])) {
+          r.erreurs.push('الرقم ' + enChiffresArabes(r.procuration.serie) + ' متاخد في ' + libelleHafza(r.procuration.hafza));
+        }
+      }
+      r.client = client;
+      if (r.erreurs.length) { resultat.nbErreurs++; return; }
+
+      // Client : une seule fois par fichier (même nom + même carte / téléphone)
+      const cleClient = normaliserTexte(client.nom) + '|' + (client.carte || client.mobile);
+      r.cleClient = cleClient;
+      if (!vusClients[cleClient]) {
+        vusClients[cleClient] = true;
+        const existant = clientExistant(client, existants.clients);
+        if (existant) { r.doublonClient = existant.id; resultat.nbDoublons++; }
+        else resultat.nbClients++;
+      }
+
+      // Procuration : répétée dans le fichier = même procuration, un client de plus
+      if (r.procuration) {
+        const cle = cleProcuration(r.procuration);
+        if (vusProcurations[cle]) {
+          r.fusion = true;
+        } else {
+          const deja = existants.procurations.some(function (x) { return cleProcuration(x) === cle; });
+          vusProcurations[cle] = true;
+          if (r.procuration.serie) placesFichier[r.procuration.hafza + '|' + r.procuration.serie] = true;
+          if (deja) {
+            r.doublonProcuration = true;
+            resultat.nbDoublons++;
+          } else {
+            resultat.nbProcurations++;
+          }
+        }
+      }
+    });
+    return resultat;
+  }
+
+  // Applique l'analyse (fonction pure, testée) → nouvelles listes + compteurs.
+  // choix = 'ignorer' (les doublons ne sont pas ajoutés) ou 'ajouter'
+  function appliquerImport(analyse, choix, existants) {
+    const clients = existants.clients.slice();
+    const procurations = existants.procurations.slice();
+    const idsClients = {};
+    const parCle = {};
+    let ajoutClients = 0;
+    let ajoutProcurations = 0;
+    analyse.lignes.forEach(function (r) {
+      if (r.vide || r.erreurs.length) return;
+      if (!idsClients[r.cleClient]) {
+        if (r.doublonClient && choix === 'ignorer') {
+          idsClients[r.cleClient] = r.doublonClient;
+        } else {
+          const c = Object.assign({ id: nouvelId('c') }, r.client);
+          clients.push(c);
+          idsClients[r.cleClient] = c.id;
+          ajoutClients++;
+        }
+      }
+      const idClient = idsClients[r.cleClient];
+      if (!r.procuration) return;
+      const cle = cleProcuration(r.procuration);
+      if (parCle[cle]) {
+        if (parCle[cle].clients.indexOf(idClient) === -1) parCle[cle].clients.push(idClient);
+        return;
+      }
+      if (r.doublonProcuration && choix === 'ignorer') return;
+      const p = Object.assign({ id: nouvelId('p'), annule: false }, r.procuration, { clients: [idClient] });
+      // Numéro déjà pris dans le classeur (doublon ajouté quand même) : un numéro libre sera donné
+      if (p.serie && seriesPrises(p.hafza, procurations, null)[p.serie]) p.serie = '';
+      procurations.push(p);
+      parCle[cle] = p;
+      ajoutProcurations++;
+    });
+    return { clients: clients, procurations: procurations, ajoutClients: ajoutClients, ajoutProcurations: ajoutProcurations };
+  }
+
+  // CSV (ou autre séparateur) avec guillemets « "..." » → tableau de lignes
+  function decouperDelimite(texte, sep) {
+    const lignes = [];
+    let ligne = [];
+    let cellule = '';
+    let guillemets = false;
+    for (let i = 0; i < texte.length; i++) {
+      const c = texte[i];
+      if (guillemets) {
+        if (c === '"' && texte[i + 1] === '"') { cellule += '"'; i++; }
+        else if (c === '"') guillemets = false;
+        else cellule += c;
+      } else if (c === '"' && cellule.trim() === '') {
+        guillemets = true;
+        cellule = '';
+      } else if (texte.substr(i, sep.length) === sep) {
+        ligne.push(cellule.trim());
+        cellule = '';
+        i += sep.length - 1;
+      } else if (c === '\n' || c === '\r') {
+        if (c === '\r' && texte[i + 1] === '\n') i++;
+        ligne.push(cellule.trim());
+        lignes.push(ligne);
+        ligne = [];
+        cellule = '';
+      } else {
+        cellule += c;
+      }
+    }
+    if (cellule !== '' || ligne.length) { ligne.push(cellule.trim()); lignes.push(ligne); }
+    return lignes;
+  }
+
+  // Retire les lignes entièrement vides
+  function lignesNonVides(lignes) {
+    return lignes.filter(function (l) { return l.some(function (c) { return String(c == null ? '' : c).trim() !== ''; }); });
+  }
+
+  /* --- Interface --- */
+
+  const ei = {
+    btnImporter: document.getElementById('btn-importer'),
+    fichier: document.getElementById('fichier-import'),
+    btnModele: document.getElementById('btn-modele'),
+    statut: document.getElementById('statut-import'),
+    verif: document.getElementById('verif'),
+    source: document.getElementById('verif-source'),
+    resume: document.getElementById('verif-resume'),
+    tableau: document.getElementById('verif-tableau'),
+    erreurs: document.getElementById('verif-erreurs'),
+    doublons: document.getElementById('verif-doublons'),
+    doublonsTitre: document.getElementById('verif-doublons-titre'),
+    doublonsListe: document.getElementById('verif-doublons-liste'),
+    valider: document.getElementById('btn-valider-import'),
+    annuler: document.getElementById('btn-annuler-import')
+  };
+
+  // Import en cours : { source, entetes, donnees, correspondance, decalage, analyse }
+  let importEnCours = null;
+
+  function statutImport(message, erreur) {
+    ei.statut.textContent = message;
+    ei.statut.classList.toggle('is-erreur', !!erreur);
+    ei.statut.hidden = false;
+  }
+
+  // Charge SheetJS une seule fois (cdnjs ; ensuite depuis le cache du service worker)
+  let promesseSheetJS = null;
+  function chargerSheetJS() {
+    if (window.XLSX) return Promise.resolve(window.XLSX);
+    if (promesseSheetJS) return promesseSheetJS;
+    promesseSheetJS = new Promise(function (ok, ko) {
+      const script = document.createElement('script');
+      script.src = URL_SHEETJS;
+      script.crossOrigin = 'anonymous';
+      script.onload = function () { window.XLSX ? ok(window.XLSX) : ko(new Error('XLSX')); };
+      script.onerror = function () { promesseSheetJS = null; script.remove(); ko(new Error('réseau')); };
+      document.head.appendChild(script);
+    });
+    return promesseSheetJS;
+  }
+
+  // Prépare l'écran de vérification à partir de lignes brutes
+  function preparerVerification(lignesBrutes, source) {
+    const lignes = lignesNonVides(lignesBrutes);
+    if (!lignes.length) {
+      statutImport('مفيش بيانات في ' + source + '.', true);
+      return;
+    }
+    const avecEntetes = ressembleEntetes(lignes[0]);
+    const donnees = avecEntetes ? lignes.slice(1) : lignes;
+    const nbCols = lignes.reduce(function (m, l) { return Math.max(m, l.length); }, 0);
+    const entetes = [];
+    for (let i = 0; i < nbCols; i++) entetes.push(avecEntetes ? String(lignes[0][i] == null ? '' : lignes[0][i]) : 'عمود ' + enChiffresArabes(i + 1));
+    const correspondance = avecEntetes ? correspondanceEntetes(entetes) : devinerColonnes(donnees);
+    importEnCours = { source: source, avecEntetes: avecEntetes, entetes: entetes, donnees: donnees, correspondance: correspondance };
+    ei.statut.hidden = true;
+    afficherVerification();
+    ei.verif.hidden = false;
+    ei.verif.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    ei.verif.focus({ preventScroll: true });
+  }
+
+  function puce(texte, classe) {
+    const li = creer('li', classe || null, texte);
+    ei.resume.appendChild(li);
+  }
+
+  // Valeur affichée dans l'aperçu (dates Excel lisibles)
+  function celluleAffichee(valeur, champ) {
+    if (champ === 'date') {
+      const d = lireDate(valeur);
+      if (d) return dateLisible(d);
+    }
+    return String(valeur == null ? '' : valeur);
+  }
+
+  function afficherVerification() {
+    const imp = importEnCours;
+    const existants = { clients: lireClients(), procurations: lireProcurations(), hawafez: lireHawafez(), capacite: lireCapacite() };
+    imp.analyse = analyserImport(imp.donnees, imp.correspondance, existants);
+    const a = imp.analyse;
+    const decalage = imp.avecEntetes ? 2 : 1;   // numéro de ligne dans le fichier
+
+    ei.source.textContent = imp.source + ' · ' + enChiffresArabes(imp.donnees.length) + ' سطر' +
+      (imp.avecEntetes ? '' : ' (من غير عناوين للعواميد: راجع العواميد كويس)');
+    ei.resume.textContent = '';
+    puce(enChiffresArabes(a.nbClients) + ' موكل جديد');
+    puce(enChiffresArabes(a.nbProcurations) + ' توكيل جديد');
+    if (a.nbDoublons) puce(enChiffresArabes(a.nbDoublons) + ' مكرر', 'is-neutre');
+    if (a.nbErreurs) puce(enChiffresArabes(a.nbErreurs) + ' سطر فيه أخطاء', 'is-erreur');
+
+    // Tableau d'aperçu : une liste déroulante par colonne + 10 premières lignes
+    ei.tableau.textContent = '';
+    const thead = document.createElement('thead');
+    const tr = document.createElement('tr');
+    tr.appendChild(creer('th', null, 'سطر'));
+    imp.entetes.forEach(function (entete, col) {
+      const th = document.createElement('th');
+      const select = creer('select', 'form-control');
+      select.setAttribute('aria-label', 'العمود ' + enChiffresArabes(col + 1) + (imp.avecEntetes ? ' «' + entete + '»' : ''));
+      select.appendChild(new Option('تجاهل العمود', ''));
+      CHAMPS_IMPORT.forEach(function (c) { select.appendChild(new Option(c.libelle, c.cle)); });
+      select.value = imp.correspondance[col] || '';
+      select.addEventListener('change', function () {
+        const champ = select.value || null;
+        // Un champ ne peut venir que d'une colonne
+        if (champ) imp.correspondance = imp.correspondance.map(function (x) { return x === champ ? null : x; });
+        imp.correspondance[col] = champ;
+        afficherVerification();
+        const meme = ei.tableau.querySelectorAll('select')[col];
+        if (meme) meme.focus();
+      });
+      th.appendChild(select);
+      if (imp.avecEntetes) th.appendChild(creer('span', 'verif-entete', entete || '(فاضي)'));
+      tr.appendChild(th);
+    });
+    tr.appendChild(creer('th', null, 'ملاحظة'));
+    thead.appendChild(tr);
+    ei.tableau.appendChild(thead);
+
+    const tbody = document.createElement('tbody');
+    a.lignes.slice(0, 10).forEach(function (r) {
+      const ligne = creer('tr', r.erreurs.length ? 'is-erreur' : null);
+      ligne.appendChild(creer('td', 'verif-num', enChiffresArabes(r.index + decalage)));
+      imp.entetes.forEach(function (_, col) {
+        const champ = imp.correspondance[col];
+        ligne.appendChild(creer('td', champ ? null : 'colonne-ignoree', celluleAffichee(r.cellules[col], champ)));
+      });
+      let raison = '';
+      if (r.erreurs.length) raison = r.erreurs.join('، ');
+      else if (r.doublonProcuration) raison = 'التوكيل موجود قبل كده';
+      else if (r.doublonClient) raison = 'الموكل موجود قبل كده';
+      else if (r.fusion) raison = 'موكل تاني لنفس التوكيل';
+      else if (!r.vide) raison = r.procuration ? 'موكل + توكيل' : 'موكل بس';
+      ligne.appendChild(creer('td', 'verif-raison', raison));
+      tbody.appendChild(ligne);
+    });
+    ei.tableau.appendChild(tbody);
+
+    // Toutes les lignes en erreur (elles ne seront pas importées)
+    const enErreur = a.lignes.filter(function (r) { return r.erreurs.length; });
+    ei.erreurs.textContent = '';
+    ei.erreurs.hidden = !enErreur.length;
+    if (enErreur.length) {
+      ei.erreurs.appendChild(creer('h4', 'verif-titre', 'أسطر فيها أخطاء (مش هتتضاف)'));
+      const ul = creer('ul', 'verif-liste');
+      enErreur.slice(0, 30).forEach(function (r) {
+        ul.appendChild(creer('li', null, 'سطر ' + enChiffresArabes(r.index + decalage) + ': ' + r.erreurs.join('، ')));
+      });
+      if (enErreur.length > 30) ul.appendChild(creer('li', null, 'و' + enChiffresArabes(enErreur.length - 30) + ' أسطر تانية.'));
+      ei.erreurs.appendChild(ul);
+    }
+
+    // Doublons, avec le choix « تجاهل » / « ضيف برضه »
+    const doublons = a.lignes.filter(function (r) { return !r.erreurs.length && (r.doublonProcuration || (r.doublonClient && !r.fusion)); });
+    ei.doublons.hidden = !a.nbDoublons;
+    ei.doublonsTitre.textContent = enChiffresArabes(a.nbDoublons) + ' مكرر: موجودين قبل كده عندك';
+    ei.doublonsListe.textContent = '';
+    doublons.slice(0, 10).forEach(function (r) {
+      const texte = r.doublonProcuration
+        ? titreProcuration(r.procuration) + (r.procuration.bureau ? ' · ' + libelleBureau(r.procuration.bureau) : '')
+        : 'الموكل ' + libelleClient(r.client);
+      ei.doublonsListe.appendChild(creer('li', null, 'سطر ' + enChiffresArabes(r.index + decalage) + ': ' + texte));
+    });
+    if (doublons.length > 10) ei.doublonsListe.appendChild(creer('li', null, 'و' + enChiffresArabes(doublons.length - 10) + ' تانيين.'));
+
+    const rien = !a.nbClients && !a.nbProcurations && !a.nbDoublons;
+    ei.valider.disabled = rien;
+  }
+
+  function fermerVerification() {
+    importEnCours = null;
+    ei.verif.hidden = true;
+  }
+
+  ei.annuler.addEventListener('click', function () {
+    fermerVerification();
+    ei.btnImporter.focus();
+  });
+
+  ei.valider.addEventListener('click', function () {
+    if (!importEnCours) return;
+    const choix = (ei.doublons.querySelector('input:checked') || {}).value || 'ignorer';
+    const existants = { clients: lireClients(), procurations: lireProcurations(), hawafez: lireHawafez(), capacite: lireCapacite() };
+    const r = appliquerImport(importEnCours.analyse, choix, existants);
+    if (!sauverClients(r.clients) || !sauverProcurations(r.procurations)) {
+      statutImport('ما قدرناش نحفظ على الجهاز ده (ممكن التصفح الخاص أو المساحة خلصت).', true);
+      return;
+    }
+    // Nouveaux types et bureaux du fichier : ajoutés à leurs listes (orthographe existante si doublon)
+    const anciens = {};
+    existants.procurations.forEach(function (p) { anciens[p.id] = true; });
+    r.procurations.forEach(function (p) {
+      if (anciens[p.id]) return;
+      if (p.type) p.type = memoriserType(p.type);
+      if (p.bureau) p.bureau = memoriserBureau(p.bureau);
+    });
+    sauverProcurations(r.procurations);
+    const erreurs = importEnCours.analyse.nbErreurs;
+    if (importEnCours.source === 'القايمة الملصوقة') document.getElementById('texte-colle').value = '';
+    fermerVerification();
+    rafraichir();   // les classeurs inconnus sont créés ici (assurerHawafez)
+    statutImport('اتضاف ' + enChiffresArabes(r.ajoutClients) + ' موكل و' + enChiffresArabes(r.ajoutProcurations) + ' توكيل ✓' +
+      (erreurs ? ' (' + enChiffresArabes(erreurs) + ' سطر فيه أخطاء ما اتضافش)' : ''));
+    ei.statut.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+
+  // Lecture du fichier choisi
+  function lireFichier(fichier) {
+    const nom = fichier.name || 'الملف';
+    const extension = (nom.split('.').pop() || '').toLowerCase();
+    if (extension === 'csv' || extension === 'txt') {
+      return fichier.arrayBuffer().then(function (buffer) {
+        let texte = new TextDecoder('utf-8').decode(buffer);
+        // Excel enregistre souvent l'arabe en windows-1256
+        if (texte.indexOf('�') !== -1) {
+          try { texte = new TextDecoder('windows-1256').decode(buffer); } catch (e) { /* on garde l'UTF-8 */ }
+        }
+        texte = texte.replace(/^﻿/, '');
+        const premiere = texte.split(/\r?\n/)[0] || '';
+        const sep = premiere.indexOf(';') !== -1 && premiere.indexOf(',') === -1 ? ';' : (premiere.indexOf('\t') !== -1 ? '\t' : ',');
+        preparerVerification(decouperDelimite(texte, sep), nom);
+      });
+    }
+    if (extension !== 'xlsx' && extension !== 'xls') {
+      statutImport('الملف لازم يكون Excel (xlsx أو xls) أو CSV.', true);
+      return Promise.resolve();
+    }
+    statutImport('بنقرا الملف…');
+    return Promise.all([chargerSheetJS(), fichier.arrayBuffer()]).then(function (r) {
+      const XLSX = r[0];
+      const classeur = XLSX.read(r[1], { type: 'array' });
+      const feuille = classeur.Sheets[classeur.SheetNames[0]];
+      // raw : nombres et numéros de série des dates gardés tels quels (lus par lireDate)
+      const lignes = XLSX.utils.sheet_to_json(feuille, { header: 1, raw: true, defval: '' });
+      preparerVerification(lignes, nom);
+    });
+  }
+
+  ei.btnImporter.addEventListener('click', function () {
+    ei.fichier.value = '';
+    ei.fichier.click();
+  });
+
+  ei.fichier.addEventListener('change', function () {
+    const fichier = ei.fichier.files && ei.fichier.files[0];
+    if (!fichier) return;
+    lireFichier(fichier).catch(function (e) {
+      statutImport(e && e.message === 'réseau'
+        ? 'محتاجين نت أول مرة عشان نقرا ملفات Excel. جرّب تاني، أو احفظ الملف CSV.'
+        : 'ما قدرناش نقرا الملف ده. اتأكد إنه Excel أو CSV.', true);
+    });
+  });
+
+  // Modèle .xlsx vide avec les bons en-têtes + 2 lignes d'exemple FICTIVES
+  ei.btnModele.addEventListener('click', function () {
+    statutImport('بنجهّز النموذج…');
+    chargerSheetJS().then(function (XLSX) {
+      const lignes = [
+        CHAMPS_IMPORT.map(function (c) { return c.libelle; }),
+        ['فلان الفلاني', 'شارع ١٠، سموحة، الإسكندرية', '01000000000', '', '1001', 'أ', '2026', '12/01/2026', 'عام قضايا', 'سيدي جابر', '1', '1', 'مثال، امسح السطر ده'],
+        ['علان العلاني', 'شارع ٢٥، ميامي، الإسكندرية', '', '', '457', 'ب', '2025', '03/06/2025', 'خاص', 'المنشية', '1', '2', 'مثال، امسح السطر ده']
+      ];
+      const feuille = XLSX.utils.aoa_to_sheet(lignes);
+      feuille['!cols'] = CHAMPS_IMPORT.map(function (c) { return { wch: c.cle === 'adresse' || c.cle === 'notes' ? 28 : 16 }; });
+      const classeur = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(classeur, feuille, 'التوكيلات');
+      classeur.Workbook = { Views: [{ RTL: true }] };   // feuille de droite à gauche
+      XLSX.writeFile(classeur, 'galsa-namouzag.xlsx');
+      statutImport('اتنزّل النموذج ✓ املاه واستورده.');
+    }).catch(function () {
+      statutImport('محتاجين نت عشان نجهّز النموذج. جرّب تاني.', true);
+    });
+  });
+
+
+  /* ---------------------------------------------------------
+     12. Coller une liste (copiée depuis Excel, CSV, ou texte)
+     ---------------------------------------------------------
+     Séparateur détecté : tabulation (Excel) > « ، » > « , » > « ; »
+     > « - » entouré d'espaces > « - ». Ensuite : même vérification
+     que l'import de fichier (en-têtes reconnus ou colonnes devinées).
+     --------------------------------------------------------- */
+
+  const SEPARATEURS = ['\t', '،', ',', ';', ' - ', '-'];
+
+  // Séparateur présent sur le plus de lignes (fonction pure, testée) ; null = une seule colonne
+  function detecterSeparateur(texte) {
+    // Le texte entre guillemets (« "شارع ١، سموحة" ») ne compte pas
+    const lignes = texte.split(/\r?\n/).filter(function (l) { return l.trim(); })
+      .map(function (l) { return l.replace(/"[^"]*"/g, ''); });
+    if (!lignes.length) return null;
+    let meilleur = null;
+    let score = 0;
+    SEPARATEURS.forEach(function (sep) {
+      const n = lignes.filter(function (l) { return l.indexOf(sep) !== -1; }).length;
+      if (n > score) { meilleur = sep; score = n; }
+    });
+    // Au moins la moitié des lignes doivent l'utiliser
+    return score >= Math.ceil(lignes.length / 2) ? meilleur : null;
+  }
+
+  // Texte collé → lignes de cellules (fonction pure, testée)
+  function decouperCollage(texte) {
+    const propre = String(texte || '').replace(/^﻿/, '').replace(/ /g, ' ');
+    const sep = detecterSeparateur(propre);
+    if (!sep) return propre.split(/\r?\n/).map(function (l) { return [l.trim()]; });
+    return decouperDelimite(propre, sep);
+  }
+
+  const ek = {
+    bouton: document.getElementById('btn-coller'),
+    zone: document.getElementById('zone-coller'),
+    texte: document.getElementById('texte-colle'),
+    erreur: document.getElementById('erreur-colle'),
+    analyser: document.getElementById('btn-analyser-colle'),
+    annuler: document.getElementById('btn-annuler-colle')
+  };
+
+  function basculerCollage(ouvrir) {
+    ek.zone.hidden = !ouvrir;
+    ek.bouton.setAttribute('aria-expanded', String(ouvrir));
+    ek.erreur.hidden = true;
+    if (ouvrir) { fermerVerification(); ek.texte.focus(); }
+  }
+
+  ek.bouton.addEventListener('click', function () { basculerCollage(ek.zone.hidden); });
+  ek.annuler.addEventListener('click', function () { basculerCollage(false); ek.bouton.focus(); });
+  ek.analyser.addEventListener('click', function () {
+    const lignes = lignesNonVides(decouperCollage(ek.texte.value));
+    if (!lignes.length) {
+      ek.erreur.textContent = 'الصق القايمة الأول.';
+      ek.erreur.hidden = false;
+      ek.texte.focus();
+      return;
+    }
+    ek.erreur.hidden = true;
+    ek.zone.hidden = true;
+    ek.bouton.setAttribute('aria-expanded', 'false');
+    preparerVerification(lignes, 'القايمة الملصوقة');
+  });
+
+  /* ---------------------------------------------------------
      10. Tests (fonctions pures, sans toucher au localStorage)
      ---------------------------------------------------------
      Lancer : console → galsaTesterMowakelin(), ou mowakelin.html?tests
@@ -1304,8 +2732,9 @@
     verifier('Classeur 100/100 = plein', etatHafza(100, 100).niveau, 'plein');
     verifier('Classeur 101/100 : barre bloquée à 100 %', etatHafza(101, 100).pourcent, 100);
     verifier('Comptage par classeur (annulées comprises)', compterParHafza(P, null), { 7: 2, 8: 1 });
-    verifier('Capacité 1 : classeurs 7 et 8 pleins → suggestion 9', prochaineHafzaLibre('7', P, 1, null), '9');
-    verifier('Classeur suivant libre après 7 (capacité 2) → 8', prochaineHafzaLibre('7', P, 2, null), '8');
+    const H = [{ id: 'h7', numero: '7', capacite: null, nom: '' }, { id: 'h8', numero: '8', capacite: null, nom: '' }];
+    verifier('Capacité 1 : classeurs 7 et 8 pleins → nouveau classeur 9', prochaineHafzaLibre('7', P, H, 1, null), { numero: '9', existe: false });
+    verifier('Classeur suivant libre après 7 (capacité 2) → 8', prochaineHafzaLibre('7', P, H, 2, null), { numero: '8', existe: true });
     verifier('Procuration en modification exclue du comptage', compterParHafza(P, 'p1')['7'], 1);
 
     // Procuration à plusieurs clients
@@ -1322,9 +2751,139 @@
     verifier('Filtre ساري', filtrer(P, 'sari').map(function (p) { return p.id; }), ['p1', 'p3']);
     verifier('Filtre ملغي', filtrer(P, 'malghi').map(function (p) { return p.id; }), ['p2']);
 
+    // Capacité propre à chaque classeur
+    verifier('Capacité propre du classeur', capaciteDe({ numero: '7', capacite: 3 }, 100), 3);
+    verifier('Classeur sans capacité propre = capacité globale', capaciteDe({ numero: '7', capacite: null }, 100), 100);
+    const H2 = [{ id: 'a', numero: '7', capacite: 2, nom: '' }, { id: 'b', numero: '8', capacite: 1, nom: '' }, { id: 'c', numero: '9', capacite: null, nom: '' }];
+    verifier('7 (2/2) et 8 (1/1) pleins → suggestion 9 (vide, capacité globale)', prochaineHafzaLibre('7', P, H2, 100, null), { numero: '9', existe: true });
+    verifier('Même classeurs, 8 en capacité 5 → suggestion 8', prochaineHafzaLibre('7', P, [H2[0], { id: 'b', numero: '8', capacite: 5 }], 100, null), { numero: '8', existe: true });
+    verifier('État selon la capacité propre (2 sur 2 = plein)', etatHafza(compterParHafza(P, null)['7'], capaciteDe(H2[0], 100)).niveau, 'plein');
+
+    // Migration des classeurs
+    const migration = migrerHawafez([{ id: 'x', numero: '7', capacite: 50, nom: 'قديمة' }], P);
+    verifier('Migration : numéro 8 utilisé → classeur créé', migration.hawafez.map(function (h) { return h.numero; }), ['7', '8']);
+    verifier('Migration : classeur existant gardé tel quel', migration.hawafez[0].capacite, 50);
+    verifier('Migration : relancée, rien de plus', migrerHawafez(migration.hawafez, P).ajoutes, 0);
+
+    // Homonymes
+    const C2 = C.concat([{ id: 'c4', nom: 'فلان الفلانى', adresse: 'العطارين', carte: '29001010123456', mobile: '' }]);
+    verifier('Homonymes trouvés malgré ى / ي', clientsDuMemeNom('فلان الفلاني', C2, 'c1').map(function (c) { return c.id; }), ['c4']);
+    verifier('Libellé : nom + carte', libelleClient(C2[3]), 'فلان الفلانى · بطاقة ٢٩٠٠١٠١٠١٢٣٤٥٦');
+    verifier('Libellé : nom + téléphone', libelleClient({ nom: 'علان', mobile: '01000000001' }), 'علان · ٠١٠٠٠٠٠٠٠٠١');
+
+    // Reconnaissance des colonnes (arabe, variantes, anglais)
+    const entetes = { 'اسم الموكل': 'nom', 'الاسم': 'nom', 'الموكل': 'nom', 'Name': 'nom', 'العنوان': 'adresse', 'Address': 'adresse',
+      'تليفون': 'mobile', 'الهاتف': 'mobile', 'Phone': 'mobile', 'رقم البطاقة': 'carte', 'الرقم القومي': 'carte',
+      'رقم التوكيل': 'numero', 'التوكيل': 'numero', 'الحرف': 'lettre', 'سنة': 'annee', 'السنه': 'annee', 'تاريخ التوكيل': 'date',
+      'التاريخ': 'date', 'نوع التوكيل': 'type', 'النوع': 'type', 'مكتب التوثيق': 'bureau', 'المكتب': 'bureau', 'الشهر العقاري': 'bureau',
+      'الحافظة': 'hafza', 'رقم الحافظة': 'hafza', 'الملف': 'hafza', 'ملاحظات': 'notes', 'رقم الموبايل (اختياري)': 'mobile', 'لون': null };
+    Object.keys(entetes).forEach(function (e) { verifier('Colonne « ' + e + ' »', reconnaitreColonne(e), entetes[e]); });
+    verifier('Deux colonnes « الاسم » : la 2e ignorée', correspondanceEntetes(['الاسم', 'العنوان', 'الاسم']), ['nom', 'adresse', null]);
+    verifier('Ligne d\'en-têtes reconnue', ressembleEntetes(['الاسم', 'رقم التوكيل', 'x']), true);
+    verifier('Ligne de données ≠ en-têtes', ressembleEntetes(['فلان الفلاني', '1001', 'أ']), false);
+    verifier('Colonnes devinées sans en-têtes', devinerColonnes([['فلان الفلاني', 'سموحة', '1001', 'أ', '2026', '1'], ['علان العلاني', 'ميامي', '2002', 'ب', '2025', '2']]),
+      ['nom', 'adresse', 'numero', 'lettre', 'annee', 'hafza']);
+
+    // Chiffres arabes, dates, téléphones
+    const corr = ['nom', 'adresse', 'mobile', 'carte', 'numero', 'lettre', 'annee', 'date', 'type', 'bureau', 'hafza', 'notes'];
+    const vide = { clients: [], procurations: [] };
+    const a1 = analyserImport([['ترتان الترتاني', '', '', '', '١٢٣٤', 'حرف ب', '٢٠٢٦', '١٢/٠١/٢٠٢٦', 'خاص', 'المنشية', '٧', '']], corr, vide);
+    verifier('Import : chiffres arabes → numéro, année, classeur', [a1.lignes[0].procuration.numero, a1.lignes[0].procuration.annee, a1.lignes[0].procuration.hafza, a1.lignes[0].procuration.lettre], ['1234', '2026', '7', 'ب']);
+    verifier('Import : date jj/mm/aaaa en chiffres arabes', a1.lignes[0].procuration.date, '2026-01-12');
+    verifier('Date Excel (numéro de série)', lireDate(46023), '2026-01-01');
+    verifier('Date impossible refusée', lireDate('31/02/2026'), false);
+    verifier('Téléphone lu comme nombre : 0 rajouté', mobileImporte(1000000001), '01000000001');
+    const a2 = analyserImport([['', '', '', '', '77', 'ج', '2026', '', '', '', '3', ''], ['زيد', '', '', '123', '', '', '', '', '', '', '', '']], corr, vide);
+    verifier('Import : lignes en erreur avec la raison', a2.lignes.map(function (r) { return r.erreurs; }), [['اسم الموكل ناقص'], ['رقم البطاقة لازم ١٤ رقم']]);
+
+    // Doublons
+    const existants = { clients: C2, procurations: P };
+    const a3 = analyserImport([
+      ['فلان الفلاني', '', '', '29001010123456', '1234', 'أ', '2026', '', '', 'سيدي جابر', '7', ''],   // client c4 + p1 déjà là
+      ['فلان الفلاني', '', '', '29009999999999', '', '', '', '', '', '', '', ''],                       // homonyme, autre carte
+      ['علان العلاني', '', '', '', '', '', '', '', '', '', '', '']                                       // même nom, sans carte ni téléphone
+    ], corr, existants);
+    verifier('Doublon : procuration numéro + lettre + année + bureau', a3.lignes[0].doublonProcuration, true);
+    verifier('Doublon : client même nom + même carte', a3.lignes[0].doublonClient, 'c4');
+    verifier('Pas doublon : même nom, autre carte (homonyme)', a3.lignes[1].doublonClient, null);
+    verifier('Doublon : même nom, sans carte ni téléphone des deux côtés', a3.lignes[2].doublonClient, 'c2');
+    verifier('Choix « تجاهل » : rien ajouté sauf l\'homonyme', [appliquerImport(a3, 'ignorer', existants).ajoutClients, appliquerImport(a3, 'ignorer', existants).ajoutProcurations], [1, 0]);
+    verifier('Choix « ضيف برضه » : tout ajouté', [appliquerImport(a3, 'ajouter', existants).ajoutClients, appliquerImport(a3, 'ajouter', existants).ajoutProcurations], [3, 1]);
+    const a4 = analyserImport([['فلان', '', '', '', '9', 'د', '2026', '', '', '', '4', ''], ['علان', '', '', '', '9', 'د', '2026', '', '', '', '4', '']], corr, vide);
+    const r4 = appliquerImport(a4, 'ignorer', vide);
+    verifier('Même procuration sur 2 lignes → 1 procuration à 2 clients', [r4.ajoutProcurations, r4.procurations[0].clients.length], [1, 2]);
+
+    // Liste collée
+    verifier('Collage Excel (tabulations)', decouperCollage('الاسم\tرقم التوكيل\nفلان الفلاني\t١٢٣٤'), [['الاسم', 'رقم التوكيل'], ['فلان الفلاني', '١٢٣٤']]);
+    verifier('Collage « - » avec espaces : la date garde ses tirets', decouperCollage('فلان - 2026-01-05 - 7'), [['فلان', '2026-01-05', '7']]);
+    verifier('Collage « ، »', decouperCollage('ترتان الترتاني، محرم بك'), [['ترتان الترتاني', 'محرم بك']]);
+    verifier('Collage CSV avec guillemets', decouperCollage('"شارع ١، سموحة",فلان'), [['شارع ١، سموحة', 'فلان']]);
+    verifier('Collage d\'une seule colonne', decouperCollage('فلان\nعلان'), [['فلان'], ['علان']]);
+
     // Libellés et audiences
     verifier('Libellé lisible', phraseResultat(P[0]), 'توكيل رقم ١٢٣٤ حرف أ لسنة ٢٠٢٦، في الحافظة رقم ٧');
     verifier('Audience de l\'agenda reliée au client (ى / ي, espaces)', audiencesDuClient('فلان الفلاني', [{ client: ' فلان  الفلانى ' }, { client: 'علان' }]).length, 1);
+
+    // Listes de choix : type et bureau ajoutés sans doublon
+    const lt = ajouterSansDoublon(TYPES_DE_BASE, 'بيع  وشراء', cleComparaison);
+    verifier('Nouveau type ajouté à la liste', [lt.ajoute, lt.liste.length, lt.valeur], [true, 4, 'بيع وشراء']);
+    verifier('Type en double (espaces) : non ajouté, orthographe existante', ajouterSansDoublon(TYPES_DE_BASE, 'عام  قضايا', cleComparaison), { liste: TYPES_DE_BASE, valeur: 'عام قضايا', ajoute: false });
+    verifier('Type en double (أ/ا, ة/ه, ى/ي)', ajouterSansDoublon(['توكيل إدارة أملاك'], 'توكيل اداره املاك', cleComparaison).ajoute, false);
+    verifier('Nouveau bureau ajouté', ajouterSansDoublon(['سيدي جابر'], 'العطارين', cleBureau).liste, ['سيدي جابر', 'العطارين']);
+    verifier('Bureau en double : « مكتب توثيق سيدى جابر » = « سيدي جابر »', ajouterSansDoublon(['سيدي جابر'], 'مكتب توثيق  سيدى جابر', cleBureau).valeur, 'سيدي جابر');
+    verifier('Migration des bureaux des procurations existantes', migrerListe([], [], P, 'bureau', cleBureau), { liste: ['سيدي جابر', 'المنشية', 'محرم بك'], ajoutes: 3 });
+    verifier('Migration des bureaux : relancée, rien de plus', migrerListe(['سيدي جابر', 'المنشيه', 'محرم بك'], [], P, 'bureau', cleBureau).ajoutes, 0);
+    verifier('Migration des types : types de base non recopiés', migrerListe([], TYPES_DE_BASE, P, 'type', cleComparaison).ajoutes, 0);
+    verifier('Usage d\'un bureau (pas supprimable)', usageValeur('مكتب توثيق محرم بك', P, 'bureau', cleBureau), 1);
+    verifier('Bureau inutilisé (supprimable)', usageValeur('العطارين', P, 'bureau', cleBureau), 0);
+
+    // Numéro dans le classeur
+    const PS = [
+      { id: 's1', numero: '1', lettre: 'أ', annee: '2026', hafza: '7', serie: '1' },
+      { id: 's2', numero: '2', lettre: 'أ', annee: '2026', hafza: '7', serie: '2' },
+      { id: 's3', numero: '3', lettre: 'أ', annee: '2026', hafza: '7', serie: '4' },
+      { id: 's4', numero: '4', lettre: 'أ', annee: '2026', hafza: '8', serie: '1' }
+    ];
+    verifier('Numéro auto = premier libre du classeur (trou comblé)', prochainSerieLibre('7', PS, 100, null), '3');
+    verifier('Numéro auto dans un classeur vide', prochainSerieLibre('9', PS, 100, null), '1');
+    verifier('Classeur plein : pas de numéro libre', prochainSerieLibre('7', PS, 2, null), '');
+    verifier('Numéros libres du classeur', texteNumeros(numerosLibres('7', PS, 10, null)), '٣، من ٥ لـ ١٠');
+    verifier('Doublon de numéro refusé', erreurSerie('2', '7', PS, 100, null).indexOf('متاخد') !== -1, true);
+    verifier('Même numéro dans un autre classeur accepté', erreurSerie('2', '8', PS, 100, null), '');
+    verifier('La procuration modifiée garde son numéro', erreurSerie('2', '7', PS, 100, 's2'), '');
+    verifier('Dépassement de capacité refusé', erreurSerie('101', '7', PS, 100, null).indexOf('سعتها') !== -1, true);
+    verifier('Numéro = capacité accepté', erreurSerie('100', '7', PS, 100, null), '');
+    const ms = migrerSeries([
+      { id: 'm1', hafza: '7', serie: '' }, { id: 'm2', hafza: '7', serie: '2' }, { id: 'm3', hafza: '7' }, { id: 'm4', hafza: '8' }, { id: 'm5', hafza: '7' }
+    ], [{ id: 'h', numero: '7', capacite: 3, nom: '' }], 100);
+    verifier('Migration des numéros dans l\'ordre d\'ajout', ms.procurations.map(function (p) { return p.serie; }), ['1', '2', '3', '1', '4']);
+    verifier('Migration des numéros : relancée, rien de plus', migrerSeries(ms.procurations, [], 100).ajoutes, 0);
+    verifier('Recherche « ٧/٢٣ » = classeur 7, numéro 23', requetePlace('٧/٢٣'), { hafza: '7', serie: '23' });
+    verifier('Recherche « حافظة ٧ رقم ٢٣ »', requetePlace('حافظة ٧ رقم ٢٣'), { hafza: '7', serie: '23' });
+    verifier('Recherche « الحافظة رقم ٧، رقم ٢٣ »', requetePlace('الحافظة رقم ٧، رقم ٢٣'), { hafza: '7', serie: '23' });
+    verifier('« 1234/إ/2026 » n\'est pas une place', requetePlace('1234/إ/2026'), null);
+    verifier('Recherche « ٧/٤ » trouve la procuration', ids(rechercher('٧/٤', PS, [])), 's3');
+    verifier('Recherche « 1234/2026 » sans place : recherche normale', ids(rechercher('1234/2026', P, C)), 'p1');
+    verifier('Libellé « الحافظة رقم ٧، رقم ٤ »', libellePlace(PS[2]), 'الحافظة رقم ٧، رقم ٤');
+
+    // Import : colonne du numéro dans le classeur
+    ['الرقم جوه الحافظة', 'مسلسل', 'رقم المسلسل', 'المسلسل', 'م', 'Serial'].forEach(function (e) { verifier('Colonne « ' + e + ' »', reconnaitreColonne(e), 'serie'); });
+    verifier('« رقم الحافظة » reste le classeur', reconnaitreColonne('رقم الحافظة'), 'hafza');
+    const corrS = ['nom', 'numero', 'lettre', 'annee', 'hafza', 'serie'];
+    const exS = { clients: [], procurations: PS, hawafez: [{ id: 'h', numero: '7', capacite: 50, nom: '' }], capacite: 100 };
+    const a5 = analyserImport([
+      ['فلان', '10', 'ب', '2026', '٧', '٣'],     // libre → ok
+      ['علان', '11', 'ب', '2026', '7', '2'],     // pris par s2
+      ['ترتان', '12', 'ب', '2026', '7', '60'],   // > capacité 50
+      ['زيد', '13', 'ب', '2026', '7', '3'],      // pris par la 1re ligne du fichier
+      ['عمرو', '10', 'ب', '2026', '7', '3'],     // même procuration que la 1re ligne : client de plus
+      ['بكر', '14', 'ب', '2026', '9', '']        // sans numéro : donné par la migration
+    ], corrS, exS);
+    verifier('Import : numéro en chiffres arabes lu', a5.lignes[0].procuration.serie, '3');
+    verifier('Import : erreurs de numéro (pris, capacité, pris dans le fichier)', a5.lignes.map(function (r) { return r.erreurs.length; }), [0, 1, 1, 1, 0, 0]);
+    verifier('Import : compteurs', [a5.nbProcurations, a5.nbErreurs], [2, 3]);
+    const r5 = appliquerImport(a5, 'ignorer', exS);
+    verifier('Import : numéros après migration', migrerSeries(r5.procurations, exS.hawafez, 100).procurations.slice(4).map(function (p) { return p.hafza + '/' + p.serie + '/' + p.clients.length; }), ['7/3/2', '9/1/1']);
 
     let echecs = 0;
     cas.forEach(function (c) {
@@ -1346,12 +2905,15 @@
   }
 
   function rafraichir(idNouveau) {
+    assurerHawafez();
+    assurerListes();
     compter('compte-tawkilat', lireProcurations().length);
     compter('compte-mowakelin', lireClients().length);
     afficherProcurations(idNouveau);
     afficherClients();
     if (idFiche) remplirFiche();
     afficherHawafez();
+    afficherListes();
     afficherRecherche();
   }
 

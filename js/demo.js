@@ -1006,7 +1006,7 @@ const TESTS_VARIANTES_SMS = [
      domaine *.github.io. Le choix du thème (galsa-theme) est gardé.
      --------------------------------------------------------- */
 
-  const CLES_REGISTRE = ['galsa-clients', 'galsa-procurations', 'galsa-types-procuration', 'galsa-capacite-classeur'];
+  const CLES_REGISTRE = ['galsa-clients', 'galsa-procurations', 'galsa-types-procuration', 'galsa-capacite-classeur', 'galsa-hawafez', 'galsa-bureaux'];
 
   function effacerDonneesGalsa() {
     try {
