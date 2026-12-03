@@ -11,6 +11,8 @@
       dans la page (jamais de confirm()).
    6. Clients : fiche (الاسم، العنوان، الموبايل، رقم البطاقة) avec ses
       procurations et ses audiences de l'agenda de la démo (champ الموكل).
+   7. Classeurs (الحوافظ) : capacité réglable (100 par défaut), remplissage,
+      alertes à 90 % et 100 %, classeur suivant suggéré s'il est plein.
 
    Aucune donnée ne quitte le téléphone. Le dépôt est public :
    uniquement des données FICTIVES dans ce fichier.
@@ -29,7 +31,8 @@
   const CLES = {
     clients: 'galsa-clients',              // [{ id, nom, adresse, mobile, carte }]
     procurations: 'galsa-procurations',    // [{ id, numero, lettre, annee, date, type, bureau, clients: [id], hafza, notes, annule }]
-    types: 'galsa-types-procuration'       // types personnalisés ajoutés par l'avocat
+    types: 'galsa-types-procuration',      // types personnalisés ajoutés par l'avocat
+    capacite: 'galsa-capacite-classeur'    // nombre de procurations par classeur
   };
 
   function lire(cle, parDefaut) {
@@ -205,6 +208,10 @@
     ncErreur: document.getElementById('nc-erreur'),
     ncAjouter: document.getElementById('nc-ajouter'),
     erreur: document.getElementById('erreur-tawkil'),
+    hafza: document.getElementById('t-hafza'),
+    avert: document.getElementById('avert-hafza'),
+    avertTexte: document.getElementById('avert-hafza-texte'),
+    btnSuggeree: document.getElementById('btn-hafza-suggeree'),
     btnSauver: document.getElementById('btn-sauver-tawkil'),
     btnAnnuler: document.getElementById('btn-annuler-tawkil'),
     liste: document.getElementById('liste-tawkilat'),
@@ -326,6 +333,7 @@
     }
     remplirTypes(p ? p.type : null);
     remplirChoixClients(p ? p.clients || [] : []);
+    verifierHafza();
     el.carte.hidden = false;
     el.btnAjout.setAttribute('aria-expanded', 'true');
     el.carte.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -820,6 +828,175 @@
     ec.btnAjout.focus();
   });
 
+
+  /* ---------------------------------------------------------
+     7. Classeurs (الحوافظ)
+     ---------------------------------------------------------
+     Une procuration annulée reste rangée dans son classeur :
+     elle compte dans le remplissage.
+     --------------------------------------------------------- */
+
+  const CAPACITE_PAR_DEFAUT = 100;
+  const SEUIL_PRESQUE_PLEIN = 0.9;
+
+  function lireCapacite() {
+    const n = parseInt(lire(CLES.capacite, CAPACITE_PAR_DEFAUT), 10);
+    return n > 0 ? n : CAPACITE_PAR_DEFAUT;
+  }
+
+  // { "7": 87, "8": 3 } (idExclu : la procuration en cours de modification)
+  function compterParHafza(procurations, idExclu) {
+    const comptes = {};
+    procurations.forEach(function (p) {
+      if (p.id === idExclu || !p.hafza) return;
+      comptes[p.hafza] = (comptes[p.hafza] || 0) + 1;
+    });
+    return comptes;
+  }
+
+  // État d'un classeur : 'ok', 'presque' (≥ 90 %) ou 'plein' (≥ 100 %)
+  function etatHafza(nombre, capacite) {
+    const ratio = capacite > 0 ? nombre / capacite : 1;
+    return {
+      pourcent: Math.min(100, Math.round(ratio * 100)),
+      niveau: ratio >= 1 ? 'plein' : (ratio >= SEUIL_PRESQUE_PLEIN ? 'presque' : 'ok')
+    };
+  }
+
+  // Premier classeur après « numero » qui a encore de la place
+  function prochaineHafzaLibre(numero, procurations, capacite, idExclu) {
+    const comptes = compterParHafza(procurations, idExclu);
+    let n = parseInt(numero, 10) + 1;
+    while ((comptes[n] || 0) >= capacite) n++;
+    return String(n);
+  }
+
+  function texteEtat(niveau) {
+    if (niveau === 'plein') return 'الحافظة اتملت';
+    if (niveau === 'presque') return 'الحافظة قربت تتملى';
+    return '';
+  }
+
+  /* Avertissement dans le formulaire (sans bloquer l'enregistrement) */
+  function verifierHafza() {
+    const numero = nombreSaisi(el.hafza.value);
+    el.avert.hidden = true;
+    el.btnSuggeree.hidden = true;
+    if (!numero || numero === '0') return;
+    const capacite = lireCapacite();
+    const procurations = lireProcurations();
+    const deja = compterParHafza(procurations, idEdition)[numero] || 0;
+    const etat = etatHafza(deja, capacite);
+    if (etat.niveau === 'ok') return;
+    const compte = '(' + enChiffresArabes(deja) + ' / ' + enChiffresArabes(capacite) + ')';
+    el.avert.classList.toggle('is-plein', etat.niveau === 'plein');
+    if (etat.niveau === 'plein') {
+      const suivante = prochaineHafzaLibre(numero, procurations, capacite, idEdition);
+      el.avertTexte.textContent = libelleHafza(numero) + ' اتملت ' + compte + '. أقرب حافظة فيها مكان: رقم ' + enChiffresArabes(suivante) + '. تقدر تحفظ برضه.';
+      el.btnSuggeree.textContent = 'استخدم الحافظة رقم ' + enChiffresArabes(suivante);
+      el.btnSuggeree.dataset.numero = suivante;
+      el.btnSuggeree.hidden = false;
+    } else {
+      el.avertTexte.textContent = libelleHafza(numero) + ' قربت تتملى ' + compte + '.';
+    }
+    el.avert.hidden = false;
+  }
+
+  el.hafza.addEventListener('input', verifierHafza);
+  el.btnSuggeree.addEventListener('click', function () {
+    el.hafza.value = enChiffresArabes(el.btnSuggeree.dataset.numero);
+    verifierHafza();
+    el.hafza.focus();
+  });
+
+  /* Réglage de la capacité */
+  const eh = {
+    form: document.getElementById('form-capacite'),
+    champ: document.getElementById('capacite'),
+    erreur: document.getElementById('erreur-capacite'),
+    ok: document.getElementById('capacite-ok'),
+    liste: document.getElementById('liste-hawafez'),
+    vide: document.getElementById('vide-hawafez')
+  };
+  const ouverts = {};   // classeurs dépliés : { "7": true }
+
+  eh.champ.value = enChiffresArabes(lireCapacite());
+  eh.champ.addEventListener('input', function () { eh.ok.hidden = true; });
+
+  eh.form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    const brut = eh.champ.value.trim();
+    const n = parseInt(nombreSaisi(brut), 10);
+    eh.ok.hidden = true;
+    if (!/^[0-9٠-٩۰-۹]+$/.test(brut) || !(n > 0)) {
+      eh.erreur.textContent = 'اكتب السعة بالأرقام بس (مثال: ١٠٠).';
+      eh.erreur.hidden = false;
+      eh.champ.setAttribute('aria-invalid', 'true');
+      eh.champ.focus();
+      return;
+    }
+    eh.erreur.hidden = true;
+    eh.champ.removeAttribute('aria-invalid');
+    ecrire(CLES.capacite, n);
+    eh.champ.value = enChiffresArabes(n);
+    eh.ok.hidden = false;
+    rafraichir();
+  });
+
+  /* Liste des classeurs, triés par numéro */
+  function afficherHawafez() {
+    const procurations = lireProcurations();
+    const clients = lireClients();
+    const capacite = lireCapacite();
+    const comptes = compterParHafza(procurations, null);
+    const numeros = Object.keys(comptes).sort(function (a, b) { return a - b; });
+
+    eh.liste.textContent = '';
+    numeros.forEach(function (numero) {
+      const etat = etatHafza(comptes[numero], capacite);
+      const li = creer('li', 'hafza is-' + etat.niveau);
+      const bouton = creer('button', 'hafza-bouton');
+      bouton.type = 'button';
+      bouton.setAttribute('aria-expanded', String(!!ouverts[numero]));
+      bouton.setAttribute('aria-controls', 'hafza-' + numero);
+
+      const ligne = creer('span', 'hafza-ligne');
+      const titre = creer('span', 'hafza-titre', libelleHafza(numero));
+      titre.appendChild(creer('span', 'hafza-chevron', '‹')).setAttribute('aria-hidden', 'true');
+      ligne.appendChild(titre);
+      // « ٨٧ / ١٢٠ » : nombre de procurations / capacité
+      ligne.appendChild(creer('bdi', 'hafza-compte', enChiffresArabes(comptes[numero]) + ' / ' + enChiffresArabes(capacite)));
+      bouton.appendChild(ligne);
+
+      const barre = creer('span', 'barre');
+      barre.setAttribute('aria-hidden', 'true');
+      const remplissage = creer('span');
+      remplissage.style.width = etat.pourcent + '%';
+      barre.appendChild(remplissage);
+      bouton.appendChild(barre);
+      bouton.appendChild(creer('span', 'hafza-etat', texteEtat(etat.niveau) || 'مليانة ' + enChiffresArabes(etat.pourcent) + '٪'));
+      li.appendChild(bouton);
+
+      // Contenu : les procurations du classeur (au clic)
+      const contenu = creer('ul', 'liste hafza-contenu');
+      contenu.id = 'hafza-' + numero;
+      contenu.hidden = !ouverts[numero];
+      trierProcurations(procurations.filter(function (p) { return p.hafza === numero; })).forEach(function (p) {
+        contenu.appendChild(carteProcuration(p, clients, { actions: false }));
+      });
+      li.appendChild(contenu);
+
+      bouton.addEventListener('click', function () {
+        ouverts[numero] = !ouverts[numero];
+        bouton.setAttribute('aria-expanded', String(ouverts[numero]));
+        contenu.hidden = !ouverts[numero];
+      });
+      eh.liste.appendChild(li);
+    });
+    eh.vide.hidden = numeros.length > 0;
+    compter('compte-hawafez', numeros.length);
+  }
+
   /* ---------------------------------------------------------
      Rafraîchissement général (compteurs des onglets + listes)
      --------------------------------------------------------- */
@@ -834,6 +1011,7 @@
     afficherProcurations(idNouveau);
     afficherClients();
     if (idFiche) remplirFiche();
+    afficherHawafez();
   }
 
   rafraichir();

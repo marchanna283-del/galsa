@@ -195,6 +195,48 @@
     .jalsa-texte strong { color: var(--color-heading); }
     .jalsa.is-past .jalsa-date { color: var(--color-text-muted); background-color: var(--color-bg); }
 
+    /* ---------- Classeurs (الحوافظ) ---------- */
+    .reglage { margin-block-end: var(--space-5); }
+    .reglage-ligne { display: flex; gap: var(--space-3); }
+    .reglage-ligne .form-control { max-width: 140px; }
+    .reglage-ok { margin: var(--space-2) 0 0; font-size: var(--font-size-sm); font-weight: 600; color: var(--color-accent); }
+    .hafza { background-color: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius); box-shadow: var(--shadow-xs); }
+    .hafza-bouton {
+      display: block;
+      width: 100%;
+      padding: var(--space-4);
+      font-family: inherit;
+      text-align: start;
+      background: none;
+      border: none;
+      border-radius: var(--radius);
+      color: var(--color-text);
+      cursor: pointer;
+    }
+    .hafza-bouton:hover .hafza-titre { color: var(--color-accent); }
+    .hafza-bouton:focus-visible { outline: none; box-shadow: var(--ring); }
+    .hafza-ligne { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+    .hafza-titre { font-weight: 800; color: var(--color-heading); }
+    .hafza-compte { font-weight: 700; color: var(--color-heading); white-space: nowrap; }
+    .hafza-chevron { display: inline-block; margin-inline-start: var(--space-2); color: var(--color-text-muted); transition: transform var(--transition); }
+    .hafza-bouton[aria-expanded="true"] .hafza-chevron { transform: rotate(-90deg); }
+    .barre { display: block; height: 8px; margin-block: var(--space-2); border-radius: var(--radius-full); background-color: var(--color-border); overflow: hidden; }
+    .barre span { display: block; height: 100%; border-radius: inherit; background-color: var(--color-primary); }
+    .hafza.is-presque .barre span,
+    .hafza.is-plein .barre span { background-color: var(--color-danger); }
+    .hafza-etat { display: block; font-size: var(--font-size-sm); color: var(--color-text-muted); }
+    .hafza.is-presque .hafza-etat,
+    .hafza.is-plein .hafza-etat { color: var(--color-danger); font-weight: 700; }
+    .hafza-contenu { padding: 0 var(--space-4) var(--space-4); }
+    .hafza-contenu .tawkil { box-shadow: none; }
+
+    /* Avertissement « classeur plein » dans le formulaire */
+    .avert { margin-block-start: var(--space-2); padding: var(--space-3); border: 1px solid var(--color-border-input); border-radius: var(--radius-sm); background-color: var(--color-bg); font-size: var(--font-size-sm); }
+    .avert p { margin: 0; color: var(--color-heading); }
+    .avert.is-plein { border-color: var(--color-danger-line); background-color: var(--color-danger-soft); }
+    .avert.is-plein p { color: var(--color-danger); font-weight: 700; }
+    .avert .btn { margin-block-start: var(--space-2); }
+
     .vide { text-align: center; color: var(--color-text-muted); padding: var(--space-6); border: 1px dashed var(--color-border-input); border-radius: var(--radius); background-color: var(--color-surface); margin: 0; }
     @media (min-width: 640px) {
       .grille-2 { grid-template-columns: 1fr 1fr; }
@@ -324,7 +366,12 @@
 
           <div class="form-group">
             <label class="form-label" for="t-hafza">رقم الحافظة</label>
-            <input class="form-control" id="t-hafza" name="hafza" inputmode="numeric" autocomplete="off">
+            <input class="form-control" id="t-hafza" name="hafza" inputmode="numeric" autocomplete="off" aria-describedby="avert-hafza">
+            <!-- Classeur plein ou presque : avertissement + classeur suggéré (n'empêche pas l'enregistrement) -->
+            <div class="avert" id="avert-hafza" role="status" hidden>
+              <p id="avert-hafza-texte"></p>
+              <button type="button" class="btn btn-outline btn-sm" id="btn-hafza-suggeree" hidden></button>
+            </div>
           </div>
 
           <div class="form-group">
@@ -427,7 +474,21 @@
     <!-- Onglet 3 : classeurs (الحوافظ) -->
     <section class="panneau" role="tabpanel" id="panneau-hawafez" aria-labelledby="onglet-hawafez" tabindex="-1" hidden>
       <div class="panneau-entete"><h2>الحوافظ</h2></div>
-      <p class="vide">لسه مفيش حوافظ.</p>
+
+      <!-- Réglage : nombre de procurations que peut contenir un classeur -->
+      <form class="card reglage" id="form-capacite" novalidate>
+        <label class="form-label" for="capacite">سعة الحافظة</label>
+        <div class="reglage-ligne">
+          <input class="form-control" id="capacite" name="capacite" inputmode="numeric" autocomplete="off" aria-describedby="capacite-aide">
+          <button type="submit" class="btn btn-outline">احفظ</button>
+        </div>
+        <small class="form-hint" id="capacite-aide">عدد التوكيلات اللي تساعها الحافظة الواحدة (أرقام بس).</small>
+        <p class="form-error" id="erreur-capacite" role="alert" hidden></p>
+        <p class="reglage-ok" id="capacite-ok" role="status" hidden>اتحفظت السعة ✓</p>
+      </form>
+
+      <p class="vide" id="vide-hawafez">لسه مفيش حوافظ. رقم الحافظة بيتكتب في كل توكيل.</p>
+      <ul class="liste" id="liste-hawafez"></ul>
     </section>
 
   </main>
