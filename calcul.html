@@ -96,6 +96,18 @@
     .resultat-urgent { border-inline-start-color: var(--color-danger); }
     .resultat-note { font-size: var(--font-size-sm); color: var(--color-text-muted); }
     .resultat-note.is-warning { color: var(--color-heading); font-weight: 600; }
+    /* Alerte métier (pénal, dernier jour un samedi) : rouge réservé aux alertes */
+    .resultat-note.is-alerte { color: var(--color-danger); font-weight: 700; }
+    .resultat-feries { margin-block-start: var(--space-3) !important; }
+
+    /* Cases à cocher (notification, résident à l'étranger) */
+    .check { display: flex; align-items: center; gap: var(--space-3); min-height: 48px; font-weight: 600; color: var(--color-heading); cursor: pointer; }
+    .check input { inline-size: 22px; block-size: 22px; margin: 0; flex-shrink: 0; accent-color: var(--color-accent); cursor: pointer; }
+    .check input:disabled { cursor: default; }
+    .check input:focus-visible { outline: none; box-shadow: var(--ring); }
+    [hidden] { display: none !important; }
+    /* Bloc distance : décalé sous la case qui l'ouvre */
+    .bloc-distance { border-inline-start: 3px solid var(--color-accent-soft-2); padding-inline-start: var(--space-3); margin-block-end: var(--space-4); }
 
     .resultat-revue { border-inline-start-color: var(--color-border-input); }
     .badge-revue { font-size: var(--font-size-sm); min-height: 32px; padding: 0 var(--space-4); margin-block-end: var(--space-3); }
@@ -187,8 +199,29 @@
           <select class="form-control" id="c-recours" disabled></select>
         </div>
 
+        <!-- Règle d : délai de distance, seulement si le délai part d'une notification -->
+        <div class="form-group" id="groupe-notification">
+          <label class="check" for="c-notification">
+            <input type="checkbox" id="c-notification">
+            <span>الميعاد بيبدأ من الإعلان؟</span>
+          </label>
+          <small class="form-hint" id="aide-notification"></small>
+        </div>
+
+        <div class="bloc-distance" id="bloc-distance" hidden>
+          <div class="form-group">
+            <label class="form-label" for="c-km">المسافة (كم) <span class="text-muted">(اختياري)</span></label>
+            <input class="form-control" type="number" id="c-km" min="0" step="1" inputmode="numeric" placeholder="مثال: 120">
+            <small class="form-hint">يوم لكل ٥٠ كم، بحد أقصى ٤ أيام (م. 16 مرافعات).</small>
+          </div>
+          <label class="check" for="c-etranger">
+            <input type="checkbox" id="c-etranger">
+            <span>مقيم بالخارج <span class="text-muted">(٦٠ يوم، م. 17 مرافعات)</span></span>
+          </label>
+        </div>
+
         <div class="form-group">
-          <label class="form-label" for="c-date">تاريخ الحكم</label>
+          <label class="form-label" for="c-date" id="label-date">تاريخ الحكم</label>
           <input class="form-control" type="date" id="c-date">
           <small class="form-hint" id="aide-depart"></small>
         </div>

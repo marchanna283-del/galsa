@@ -2,12 +2,21 @@
    Galsa — Script du calculateur de délais (calcul.html)
 
    Les délais NE SONT PAS définis ici : ils viennent de js/regles.js
-   (REGLES, JOURS_FERIES), chargé avant ce fichier.
+   (REGLES, JOURS_FERIES_FIXES, JOURS_FERIES_VARIABLES), chargé avant ce fichier.
 
    - Si la règle choisie a delaiJours: null → « قيد المراجعة القانونية ».
-   - Sinon : date limite = date de départ + délai, puis report si la
-     fin tombe un vendredi ou un jour férié (fonction séparée, à valider).
+   - Sinon (règles de calcul, à valider par l'avocat) :
+     a) le jour du jugement / de la notification n'est pas compté
+        (م. 15 مرافعات، م. 560 إجراءات جنائية) ;
+     b) dernier jour un vendredi ou un jour férié → report au premier jour
+        ouvrable suivant ; un férié au milieu du délai ne l'allonge pas ;
+     c) samedi : report au dimanche, sauf en pénal (pas de report, mais
+        alerte « يُفضّل تقديم الطعن قبل السبت احتياطًا ») ;
+     d) délai de distance facultatif si le délai part d'une notification :
+        1 jour par 50 km (max 4), ou 60 jours si résident à l'étranger ;
+        jamais si le délai part du jugement (م. 16 و17 مرافعات).
    - Jours restants en rouge s'il en reste moins de 7.
+   - Tests : console → galsaTesterCalcul(), ou calcul.html?tests
    ========================================================= */
 
 (function () {
@@ -69,43 +78,110 @@
      2. Calcul du délai
      --------------------------------------------------------- */
 
-  // Date limite « brute » : point de départ + nombre de jours.
-  // logique à valider par papa : le jour du point de départ est-il compté ?
-  // Ici on NE le compte PAS (départ le 1er + 10 jours = le 11).
-  function dateLimiteBrute(depart, delaiJours) {
-    return ajouterJours(depart, delaiJours);
+  const VENDREDI = 5, SAMEDI = 6;   // getDay() : 0 = dimanche … 6 = samedi
+
+  // Matières où le samedi n'entraîne PAS de report (règle c)
+  const MATIERES_SANS_REPORT_SAMEDI = ['جنائي'];
+
+  // Délai de distance (règle d, م. 16 و17 مرافعات)
+  const KM_PAR_JOUR = 50;
+  const MAX_JOURS_DISTANCE = 4;
+  const JOURS_RESIDENT_ETRANGER = 60;
+
+  // Jour férié à cette date ? → { nom, approximatif } ou null
+  function jourFerie(d) {
+    const iso = versISO(d);
+    const fixes = (typeof JOURS_FERIES_FIXES !== 'undefined') ? JOURS_FERIES_FIXES : [];
+    const variables = (typeof JOURS_FERIES_VARIABLES !== 'undefined') ? JOURS_FERIES_VARIABLES : [];
+    const fixe = fixes.find(function (f) { return f.jour === iso.slice(5); });
+    if (fixe) return { nom: fixe.nom, approximatif: false };
+    const variable = variables.find(function (f) { return f.date === iso; });
+    if (variable) return { nom: variable.nom, approximatif: true };
+    return null;
   }
 
-  // Report de la fin de délai si elle tombe un vendredi ou un jour férié.
-  // logique à valider par papa :
-  //   - le vendredi (et seulement le vendredi ?) entraîne-t-il un report ?
-  //   - le report se fait-il au premier jour ouvrable suivant ?
-  //   - la règle s'applique-t-elle à toutes les matières et à tous les recours ?
-  //   - le samedi doit-il aussi être considéré ?
-  // Renvoie { date, reporte, raisons } (raisons = jours sautés, pour l'affichage).
-  function ajusterFinDeDelai(date) {
-    const VENDREDI = 5; // getDay() : 0 = dimanche … 5 = vendredi
-    const feries = (typeof JOURS_FERIES !== 'undefined') ? JOURS_FERIES : [];
+  // Nombre de jours de distance à ajouter (règle d).
+  // options : { notification: bool, km: nombre, etranger: bool }
+  function delaiDistance(regle, options) {
+    if (!options || regle.depart === 'jamais') return 0;       // délai à partir du jugement
+    const notification = regle.depart === 'toujours' || options.notification;
+    if (!notification) return 0;
+    if (options.etranger) return JOURS_RESIDENT_ETRANGER;
+    const km = Number(options.km) || 0;
+    return Math.min(MAX_JOURS_DISTANCE, Math.floor(Math.max(0, km) / KM_PAR_JOUR));
+  }
+
+  // Date limite « brute » : point de départ + délai + distance.
+  // Règle a : le jour du point de départ n'est PAS compté
+  // (jugement le 1er + 10 jours → dernier jour le 11).
+  function dateLimiteBrute(depart, delaiJours, joursDistance) {
+    return ajouterJours(depart, delaiJours + (joursDistance || 0));
+  }
+
+  // Report de la fin de délai (règles b et c). On ne regarde QUE le dernier
+  // jour : un férié au milieu du délai ne l'allonge pas.
+  // Renvoie { date, reporte, raisons, alerteSamedi, approximatif }
+  // (raisons = jours sautés, pour l'affichage).
+  function ajusterFinDeDelai(date, matiere) {
+    const reportSamedi = MATIERES_SANS_REPORT_SAMEDI.indexOf(matiere) === -1;
     let d = date;
     const raisons = [];
+    let approximatif = false;
     // Garde-fou : jamais plus de 30 jours de report
     for (let i = 0; i < 30; i++) {
-      const estVendredi = d.getDay() === VENDREDI;
-      const estFerie = feries.indexOf(versISO(d)) !== -1;
-      if (!estVendredi && !estFerie) break;
-      raisons.push({ date: d, motif: estFerie ? 'إجازة رسمية' : '' });
+      const ferie = jourFerie(d);
+      const vendredi = d.getDay() === VENDREDI;
+      const samedi = d.getDay() === SAMEDI && reportSamedi;
+      if (!ferie && !vendredi && !samedi) break;
+      if (ferie && ferie.approximatif) approximatif = true;
+      raisons.push({ date: d, ferie: ferie });
       d = ajouterJours(d, 1);
     }
-    return { date: d, reporte: raisons.length > 0, raisons: raisons };
+    return {
+      date: d,
+      reporte: raisons.length > 0,
+      raisons: raisons,
+      // Pénal : le samedi n'est pas reporté, mais on conseille de déposer avant
+      alerteSamedi: !reportSamedi && d.getDay() === SAMEDI,
+      approximatif: approximatif
+    };
+  }
+
+  // Calcul complet, sans interface (utilisé par la page et par les tests).
+  // p : { jeu, matiere, recours, date (aaaa-mm-jj), notification, km, etranger }
+  // Renvoie null si la règle n'existe pas, { revue: true, regle } si son délai
+  // n'est pas renseigné, sinon { regle, distance, brute, fin, ... }.
+  function calculerDelai(p) {
+    const regle = trouverRegle(REGLES[p.jeu], p.matiere, p.recours);
+    if (!regle) return null;
+    if (regle.delaiJours === null || regle.delaiJours === undefined) return { revue: true, regle: regle };
+    const distance = delaiDistance(regle, p);
+    const brute = dateLimiteBrute(versDate(p.date), regle.delaiJours, distance);
+    const ajuste = ajusterFinDeDelai(brute, regle.matiere);
+    return {
+      regle: regle,
+      distance: distance,
+      brute: brute,
+      fin: ajuste.date,
+      reporte: ajuste.reporte,
+      raisons: ajuste.raisons,
+      alerteSamedi: ajuste.alerteSamedi,
+      approximatif: ajuste.approximatif
+    };
   }
 
   /* ---------------------------------------------------------
      3. Accès aux règles
      --------------------------------------------------------- */
 
-  function jeuCourant() {
+  // Clé du jeu choisi ('actuel' ou 'nouveau') et jeu correspondant
+  function jeuEnCours() {
     const choix = document.querySelector('input[name="jeu"]:checked');
-    return REGLES[choix ? choix.value : 'actuel'];
+    return choix ? choix.value : 'actuel';
+  }
+
+  function jeuCourant() {
+    return REGLES[jeuEnCours()];
   }
 
   // Liste des matières du jeu, sans doublon, dans l'ordre du fichier
@@ -122,6 +198,7 @@
   }
 
   function trouverRegle(jeu, matiere, recours) {
+    if (!jeu) return null;
     return jeu.regles.find(function (r) { return r.matiere === matiere && r.recours === recours; }) || null;
   }
 
@@ -134,7 +211,14 @@
     matiere: document.getElementById('c-matiere'),
     recours: document.getElementById('c-recours'),
     date: document.getElementById('c-date'),
+    labelDate: document.getElementById('label-date'),
     aideDepart: document.getElementById('aide-depart'),
+    groupeNotification: document.getElementById('groupe-notification'),
+    notification: document.getElementById('c-notification'),
+    aideNotification: document.getElementById('aide-notification'),
+    blocDistance: document.getElementById('bloc-distance'),
+    km: document.getElementById('c-km'),
+    etranger: document.getElementById('c-etranger'),
     erreur: document.getElementById('erreur-calcul'),
     resultat: document.getElementById('resultat')
   };
@@ -176,6 +260,30 @@
     el.aideDepart.textContent = (r && r.pointDeDepart)
       ? 'الميعاد بيبدأ: ' + r.pointDeDepart
       : 'غالبًا تاريخ الحكم، أو تاريخ الإعلان حسب نوع الطعن.';
+    majNotification(r);
+  }
+
+  // Case « الميعاد بيبدأ من الإعلان؟ » et champs de distance (règle d) :
+  //  - 'jamais'   : délai à partir du jugement → rien n'est proposé ;
+  //  - 'toujours' : case cochée d'office et verrouillée ;
+  //  - sinon      : l'avocat coche s'il y a eu notification.
+  function majNotification(regle) {
+    const depart = regle ? regle.depart : 'jamais';
+    if (depart === 'toujours') {
+      el.notification.checked = true;
+      el.notification.disabled = true;
+      el.aideNotification.textContent = 'الميعاد ده بيبدأ دايمًا من الإعلان.';
+    } else {
+      if (el.notification.disabled) el.notification.checked = false;   // on sort d'une règle « toujours »
+      el.notification.disabled = false;
+      el.aideNotification.textContent = 'لو اتعلنت بالحكم، ممكن يتزاد ميعاد مسافة (م. 16 و17 مرافعات).';
+    }
+    if (depart === 'jamais') el.notification.checked = false;
+    el.groupeNotification.hidden = depart === 'jamais';
+    const parNotification = depart !== 'jamais' && el.notification.checked;
+    el.blocDistance.hidden = !parNotification;
+    el.km.disabled = el.etranger.checked;
+    el.labelDate.textContent = parNotification ? 'تاريخ الإعلان' : 'تاريخ الحكم';
   }
 
   // Petit utilitaire de création d'éléments (texte via textContent uniquement)
@@ -199,6 +307,7 @@
     ligne(dl, 'الميعاد', regle.delaiJours === null ? null : nbJours(regle.delaiJours));
     ligne(dl, 'يبدأ من', regle.pointDeDepart);
     ligne(dl, 'السند القانوني', regle.article);
+    if (regle.notes && regle.notes.length) ligne(dl, 'ملاحظات', regle.notes.join(' · '));
     return dl;
   }
 
@@ -234,10 +343,16 @@
     }
 
     // --- Règle renseignée : calcul ---
-    const depart = versDate(el.date.value);
-    const brute = dateLimiteBrute(depart, regle.delaiJours);
-    const ajuste = ajusterFinDeDelai(brute);
-    const restants = ecartJours(aujourdhui(), ajuste.date);
+    const r = calculerDelai({
+      jeu: jeuEnCours(),
+      matiere: el.matiere.value,
+      recours: el.recours.value,
+      date: el.date.value,
+      notification: el.notification.checked,
+      km: el.km.value,
+      etranger: el.etranger.checked
+    });
+    const restants = ecartJours(aujourdhui(), r.fin);
 
     let texteRestant;
     if (restants < 0) texteRestant = 'الميعاد فات من ' + nbJours(-restants);
@@ -249,18 +364,30 @@
     const noeuds = [
       creer('p', 'resultat-titre', el.recours.value + ' · ' + el.matiere.value),
       creer('p', 'resultat-label', 'آخر يوم للطعن'),
-      creer('p', 'resultat-date', formaterDate(ajuste.date)),
+      creer('p', 'resultat-date', formaterDate(r.fin)),
       creer('p', 'resultat-restant' + (urgent ? ' is-urgent' : ''), texteRestant)
     ];
 
-    if (ajuste.reporte) {
-      const motifs = ajuste.raisons.map(function (r) { return (r.motif ? r.motif + ' ' : '') + formaterDate(r.date); }).join('، ');
-      noeuds.push(creer('p', 'resultat-note', 'الميعاد اتمد لأن آخر يوم كان ' + motifs + '.'));
+    if (r.alerteSamedi) {
+      noeuds.push(creer('p', 'resultat-note is-alerte', 'يُفضّل تقديم الطعن قبل السبت احتياطًا'));
+    }
+    if (r.distance) {
+      noeuds.push(creer('p', 'resultat-note', 'اتزاد ميعاد مسافة ' + nbJours(r.distance) +
+        (el.etranger.checked ? ' (مقيم بالخارج، م. 17 مرافعات).' : ' (م. 16 مرافعات).')));
+    }
+    if (r.reporte) {
+      const motifs = r.raisons.map(function (x) {
+        return x.ferie
+          ? x.ferie.nom + ' ' + formaterDate(x.date) + (x.ferie.approximatif ? ' (تقريبي)' : '')
+          : formaterDate(x.date);
+      }).join('، ');
+      noeuds.push(creer('p', 'resultat-note', 'الميعاد اتمد لأول يوم عمل لأن آخر يوم كان ' + motifs + '.'));
     }
     if (regle.statut !== STATUT_VALIDE) {
       noeuds.push(creer('p', 'resultat-note is-warning', 'القاعدة دي لسه ما اتأكدتش نهائيًا من محامي.'));
     }
     noeuds.push(detailRegle(regle, jeu));
+    noeuds.push(creer('p', 'resultat-note resultat-feries', 'الإجازات المتغيرة تقريبية ويتم تأكيدها بقرار رسمي'));
 
     afficherResultat(noeuds, urgent ? 'resultat-urgent' : '');
   }
@@ -287,8 +414,12 @@
     if (!el.resultat.hidden) calculer();
   });
 
-  el.date.addEventListener('change', function () {
-    if (!el.resultat.hidden) calculer();
+  // Date, notification, distance : recalcul si un résultat est déjà affiché
+  [el.date, el.notification, el.km, el.etranger].forEach(function (champ) {
+    champ.addEventListener(champ === el.km ? 'input' : 'change', function () {
+      if (champ !== el.date) majAideDepart();
+      if (!el.resultat.hidden) calculer();
+    });
   });
 
   el.form.addEventListener('submit', function (e) {
@@ -297,6 +428,75 @@
     el.resultat.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   });
 
+  /* ---------------------------------------------------------
+     6. Tests des règles de calcul
+     ---------------------------------------------------------
+     Dates choisies pour tomber sur un vendredi, un samedi (civil et
+     pénal), un jour férié fixe ou variable, avec ou sans distance.
+     Lancer : console → galsaTesterCalcul(), ou ouvrir calcul.html?tests
+     --------------------------------------------------------- */
+
+  const TESTS_CALCUL = [
+    { nom: 'Civil, fin un vendredi → dimanche (vendredi + samedi sautés)',
+      p: { jeu: 'actuel', matiere: 'مدني', recours: 'استئناف', date: '2026-10-25' }, fin: '2026-12-06' },
+    { nom: 'Civil, fin un samedi → dimanche',
+      p: { jeu: 'actuel', matiere: 'مدني', recours: 'استئناف', date: '2026-10-26' }, fin: '2026-12-06' },
+    { nom: 'Pénal, fin un samedi → pas de report + alerte',
+      p: { jeu: 'actuel', matiere: 'جنائي', recours: 'استئناف', date: '2026-11-25' }, fin: '2026-12-05', alerteSamedi: true },
+    { nom: 'Pénal, fin un vendredi → samedi + alerte',
+      p: { jeu: 'actuel', matiere: 'جنائي', recours: 'معارضة', date: '2026-11-24' }, fin: '2026-12-05', alerteSamedi: true },
+    { nom: 'Pénal, fin un jeudi ordinaire → pas de report',
+      p: { jeu: 'actuel', matiere: 'جنائي', recours: 'معارضة', date: '2026-11-23' }, fin: '2026-12-03', alerteSamedi: false },
+    { nom: 'Férié fixe (7/1, jeudi) en pénal → samedi 9/1 + alerte',
+      p: { jeu: 'actuel', matiere: 'جنائي', recours: 'معارضة', date: '2026-12-28' }, fin: '2027-01-09', alerteSamedi: true },
+    { nom: 'Férié fixe (25/1, lundi) en civil → mardi 26/1',
+      p: { jeu: 'actuel', matiere: 'مدني', recours: 'استئناف', date: '2026-12-16' }, fin: '2027-01-26' },
+    { nom: 'Férié au milieu du délai (7/1) → aucun allongement',
+      p: { jeu: 'actuel', matiere: 'مدني', recours: 'استئناف', date: '2026-12-19' }, fin: '2027-01-28' },
+    { nom: 'Férié variable (Aïd el-Fitr 10-12/3/2027) en civil → dimanche 14/3, approximatif',
+      p: { jeu: 'actuel', matiere: 'مدني', recours: 'استئناف', date: '2027-01-29' }, fin: '2027-03-14', approximatif: true },
+    { nom: 'Distance 120 km, depuis la notification → +2 jours',
+      p: { jeu: 'actuel', matiere: 'مدني', recours: 'استئناف', date: '2026-11-01', notification: true, km: 120 }, fin: '2026-12-13', distance: 2 },
+    { nom: 'Distance 400 km → plafonnée à 4 jours',
+      p: { jeu: 'actuel', matiere: 'مدني', recours: 'استئناف', date: '2026-11-01', notification: true, km: 400 }, fin: '2026-12-15', distance: 4 },
+    { nom: 'Résident à l\'étranger → +60 jours',
+      p: { jeu: 'actuel', matiere: 'مدني', recours: 'استئناف', date: '2026-11-01', notification: true, etranger: true }, fin: '2027-02-09', distance: 60 },
+    { nom: 'Distance sans notification → ignorée',
+      p: { jeu: 'actuel', matiere: 'مدني', recours: 'استئناف', date: '2026-11-01', notification: false, km: 400 }, fin: '2026-12-13', distance: 0 },
+    { nom: 'Délai à partir du jugement contradictoire → jamais de distance',
+      p: { jeu: 'actuel', matiere: 'جنائي', recours: 'استئناف', date: '2026-11-23', notification: true, km: 400, etranger: true }, fin: '2026-12-03', distance: 0 },
+    { nom: 'Opposition pénale (toujours depuis la notification) + 100 km → +2 jours',
+      p: { jeu: 'actuel', matiere: 'جنائي', recours: 'معارضة', date: '2026-11-21', km: 100 }, fin: '2026-12-03', distance: 2 },
+    { nom: 'Référé 15 jours, fin un samedi → dimanche',
+      p: { jeu: 'actuel', matiere: 'مستعجل', recours: 'استئناف', date: '2026-11-20' }, fin: '2026-12-06' },
+    { nom: 'Administratif 60 jours, nouvelle loi = mêmes valeurs',
+      p: { jeu: 'nouveau', matiere: 'إداري', recours: 'طعن أمام الإدارية العليا', date: '2026-10-01' }, fin: '2026-11-30' }
+  ];
+
+  function testerCalcul() {
+    let echecs = 0;
+    TESTS_CALCUL.forEach(function (t) {
+      const r = calculerDelai(t.p);
+      const erreurs = [];
+      if (!r || r.revue) erreurs.push('aucun calcul');
+      else {
+        if (versISO(r.fin) !== t.fin) erreurs.push('fin : obtenu ' + versISO(r.fin) + ', attendu ' + t.fin);
+        if ('alerteSamedi' in t && r.alerteSamedi !== t.alerteSamedi) erreurs.push('alerte samedi : ' + r.alerteSamedi);
+        if ('distance' in t && r.distance !== t.distance) erreurs.push('distance : ' + r.distance);
+        if ('approximatif' in t && r.approximatif !== t.approximatif) erreurs.push('approximatif : ' + r.approximatif);
+        if (r.regle.statut !== STATUT_A_VALIDER) erreurs.push('statut : ' + r.regle.statut);
+      }
+      if (erreurs.length) { echecs++; console.error('✗ ' + t.nom + '\n  ' + erreurs.join('\n  ')); }
+      else console.log('✓ ' + t.nom);
+    });
+    console.log(echecs ? echecs + ' test(s) en échec sur ' + TESTS_CALCUL.length : 'Tous les tests passent (' + TESTS_CALCUL.length + ')');
+    return echecs === 0;
+  }
+
+  window.galsaCalculer = calculerDelai;
+  window.galsaTesterCalcul = testerCalcul;
+
   // Initialisation
   majMatieres();
+  if (/(?:^\?|&)tests(?:&|=|$)/.test(location.search)) testerCalcul();
 })();

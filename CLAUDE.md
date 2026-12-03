@@ -44,7 +44,7 @@ assets/         Images, icônes, logo
 ```
 Règle : **un fichier JS par page**, nommé comme la page (exceptions : `js/regles.js`, données du calculateur, et `js/theme.js`, commun à toutes les pages).
 
-**Règle absolue (calculateur)** : ne jamais inventer de délai légal. Une règle avec `delaiJours: null`
+**Règle absolue (calculateur)** : ne jamais inventer de délai légal. Les délais saisis viennent UNIQUEMENT du tableau fourni (voir `REGLES_A_REMPLIR.md`) ; une règle ne passe à `"VALIDE"` que lorsque l'avocat a coché « ✓ متأكد ». Une règle avec `delaiJours: null`
 affiche « قيد المراجعة القانونية ». Seul un avocat remplit les valeurs et passe `statut` à `"VALIDE"`.
 
 ## Charte graphique
@@ -98,7 +98,7 @@ Composants dans `css/style.css` : `.btn` (`.btn-primary` = `.btn-accent`, `.btn-
 - [x] Page d'accueil (`index.html`) — liste d'attente envoyée à Formspree (source principale, arrive par mail ; `_subject` « Galsa : nouvelle inscription liste d'attente », piège `_gotcha`), copie de secours dans localStorage (clé `galsa_waitlist`) seulement après un envoi réussi
 - [x] Démo agenda (`demo.html`) — extraction par regex (section 2 de `js/demo.js`), audiences dans localStorage, clé `galsa_audiences`
 - [x] Vrais SMS (`js/demo.js`) — les 3 exemples sont les 3 vrais formats anonymisés (A : إشهاد وفاة ووراثة, B : حبس نفقة, C : جنح / نيابة), dates recalculées chaque jour (jetons `{J+n}`, `{J+n:court}`) ; extraction de : numéro/année (aussi « 2026/1234 »), type d'affaire (`nature`), tribunal (« جدول .../ » ou « نيابة ... »), date, plaignant / adversaire / accusation (bloc « أطراف القضية » affiché seulement s'il y a des parties), `numeroDemande` (« رقم الطلب »), `codeDemande` (« كود الطلب »), plaignant → « الموكل ». Tests : `galsaTester()` dans la console ou `demo.html?tests` (exemples + `TESTS_VARIANTES_SMS` : chiffres arabes, ordre inverse, espaces irréguliers). **Jamais de vrais noms ni numéros dans le dépôt (public).**
-- [x] Calculateur de délais (`calcul.html`) — squelette prêt, toutes les règles à `null` en attente de papa ; report vendredi / fériés dans `ajusterFinDeDelai` (à valider)
+- [x] Calculateur de délais (`calcul.html`) — règles remplies depuis le tableau du porteur de projet (13 lignes : جنائي، مدني، أحوال شخصية، تجاري، إداري، مستعجل ; nouvelle loi = mêmes valeurs + notes), **toutes encore `A_VALIDER_PAR_AVOCAT`** ; champ `notes` et champ `depart` (`toujours` / `possible` / `jamais` : départ par notification) ; calcul : jour de départ non compté, report vendredi / férié du dernier jour, samedi reporté au dimanche sauf en pénal (alerte « يُفضّل تقديم الطعن قبل السبت احتياطًا »), délai de distance (case « الميعاد بيبدأ من الإعلان؟ », 1 j / 50 km max 4, 60 j à l'étranger, jamais si départ du jugement) ; fériés fixes + variables 2026-2027 approximatifs (`JOURS_FERIES_FIXES`, `JOURS_FERIES_VARIABLES`) ; tests : `galsaTesterCalcul()` ou `calcul.html?tests` (17 cas) ; `REGLES_A_REMPLIR.md` montre les valeurs avec une colonne « ✓ متأكد » à cocher par l'avocat
 - [x] Page de suggestions (`avis.html`, remplace l'ancien questionnaire WhatsApp) — nom et contact facultatifs, message obligatoire, envoi à Formspree avec champs cachés `_subject` et `_gotcha` (anti-robots) ; lien « اقترح علينا » dans le pied de page des autres pages
 - [x] Favicon (`assets/favicon.svg`, `favicon-32.png`, `apple-touch-icon.png`)
 - [x] Mode nuit (`js/theme.js` + variables `[data-theme="dark"]`), testé sur les 4 pages en 375 et 1280 px
