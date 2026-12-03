@@ -32,9 +32,14 @@ css/style.css   Design system commun (variables, typo, boutons, cartes, formulai
 js/index.js     Script de index.html
 js/demo.js      Script de demo.html
 js/calcul.js    Script de calcul.html
+js/regles.js    Règles de délais (chargé avant calcul.js) — AUCUN délai inventé, null = à valider
+REGLES_A_REMPLIR.md  Tableau en arabe que papa remplit ; à reporter ensuite dans js/regles.js
 assets/         Images, icônes, logo
 ```
-Règle : **un fichier JS par page**, nommé comme la page.
+Règle : **un fichier JS par page**, nommé comme la page (exception : `js/regles.js`, données du calculateur).
+
+**Règle absolue (calculateur)** : ne jamais inventer de délai légal. Une règle avec `delaiJours: null`
+affiche « قيد المراجعة القانونية ». Seul un avocat remplit les valeurs et passe `statut` à `"VALIDE"`.
 
 ## Charte graphique
 | Variable CSS        | Valeur    | Usage               |
@@ -51,4 +56,4 @@ Composants disponibles dans `css/style.css` : `.container`, `.btn` (`.btn-primar
 - [x] Structure du projet, CLAUDE.md, base de design (`css/style.css`)
 - [x] Page d'accueil (`index.html`) — liste d'attente stockée dans localStorage, clé `galsa_waitlist`
 - [x] Démo agenda (`demo.html`) — extraction par regex (section 2 de `js/demo.js`), audiences dans localStorage, clé `galsa_audiences`
-- [ ] Calculateur de délais (`calcul.html`)
+- [x] Calculateur de délais (`calcul.html`) — squelette prêt, toutes les règles à `null` en attente de papa ; report vendredi / fériés dans `ajusterFinDeDelai` (à valider)
