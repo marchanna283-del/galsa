@@ -1,0 +1,103 @@
+# Galsa (جلسة) — Contexte projet
+
+## Le produit
+Galsa est un futur SaaS pour les **avocats égyptiens** : ils transfèrent les SMS du tribunal
+ou leurs notes, et l'outil :
+- gère automatiquement leur **agenda d'audiences** ;
+- leur envoie des **rappels** ;
+- calcule les **délais de recours** (appel, cassation).
+
+## Phase actuelle : V0 de démonstration
+On construit UNIQUEMENT une V0 de démo, qui sera examinée par un avocat à Alexandrie
+(le père du porteur de projet) et montrée à des confrères. Priorité : clarté, crédibilité,
+fluidité sur téléphone. Pas de fonctionnalités "réelles" côté serveur.
+
+## Contraintes techniques (non négociables)
+- **HTML / CSS / JavaScript vanilla** uniquement : aucun framework, aucun build, aucune dépendance npm.
+- **Site statique**, hébergeable gratuitement sur **GitHub Pages** (chemins relatifs uniquement).
+- Interface **100 % en arabe**, en **RTL** : `<html lang="ar" dir="rtl">` sur chaque page.
+- Police **Cairo** via Google Fonts.
+- **Mobile-first** : concevoir d'abord pour téléphone, puis élargir avec des media queries `min-width`.
+- **Pas de backend, pas de clé API.** Les données de démo sont stockées dans `localStorage`.
+  Exception : deux formulaires envoient leurs données au service externe Formspree
+  (https://formspree.io/f/xeagyywr), en `fetch` POST avec `Accept: application/json` :
+  la liste d'attente de `index.html` et les suggestions de `avis.html`.
+- **Code commenté en français.**
+- En CSS, privilégier les propriétés logiques (`margin-inline-start`, `padding-inline`, `inset-inline-end`…)
+  plutôt que left/right, pour rester correct en RTL.
+
+## Structure
+```
+index.html      Page d'accueil / présentation
+demo.html       Démo : saisie d'un SMS/note → agenda d'audiences
+calcul.html     Calculateur de délais de recours (appel, cassation)
+avis.html       Page « اقترح علينا » : formulaire de suggestion envoyé à Formspree
+css/style.css   Design system commun (variables, typo, boutons, cartes, formulaires)
+js/index.js     Script de index.html (validation + envoi fetch de la liste d'attente vers Formspree)
+js/demo.js      Script de demo.html
+js/calcul.js    Script de calcul.html
+js/avis.js      Script de avis.html (envoi fetch vers Formspree, messages dans la page)
+js/theme.js     Thème clair / mode nuit, commun aux 4 pages (chargé dans le <head> AVANT le CSS)
+js/regles.js    Règles de délais (chargé avant calcul.js) — AUCUN délai inventé, null = à valider
+REGLES_A_REMPLIR.md  Tableau en arabe que papa remplit ; à reporter ensuite dans js/regles.js
+assets/         Images, icônes, logo
+```
+Règle : **un fichier JS par page**, nommé comme la page (exceptions : `js/regles.js`, données du calculateur, et `js/theme.js`, commun à toutes les pages).
+
+**Règle absolue (calculateur)** : ne jamais inventer de délai légal. Une règle avec `delaiJours: null`
+affiche « قيد المراجعة القانونية ». Seul un avocat remplit les valeurs et passe `statut` à `"VALIDE"`.
+
+## Charte graphique
+**Design officiel : le design teal ci-dessous** (validé par le porteur de projet ; l'ancien design bleu marine / or est abandonné).
+
+Style SaaS épuré : neutres ardoise très clairs, **UN SEUL accent teal** (aucune deuxième couleur d'accent :
+plus de bleu marine ni d'or). Rouge réservé aux alertes métier (délai < 7 jours, erreurs).
+
+| Variable CSS             | Valeur    | Usage                                   |
+|--------------------------|-----------|-----------------------------------------|
+| `--color-bg`             | `#f8fafc` | Fond de page                            |
+| `--color-surface`        | `#ffffff` | Panneaux, cartes, sections              |
+| `--color-text`           | `#475569` | Texte courant                           |
+| `--color-text-muted`     | `#64748b` | Texte secondaire                        |
+| `--color-heading`        | `#0f172a` | Titres                                  |
+| `--color-border`         | `#e2e8f0` | Bordures                                |
+| `--color-border-input`   | `#cbd5e1` | Bordures des champs                     |
+| `--color-accent`         | `#0f766e` | Accent unique (logo, boutons, liens)    |
+| `--color-accent-hover`   | `#115e59` | Survol                                  |
+| `--color-accent-soft(-2)`| `#f0fdfa` / `#ccfbf1` | Fonds doux                  |
+| `--color-glow(-2)`       | `#5eead4` / `#2dd4bf` | Lueur et ligne dégradée (section phare de l'accueil UNIQUEMENT) |
+| `--color-danger`         | `#dc2626` | Alertes métier                          |
+
+**Mode nuit** : palette sous `[data-theme="dark"]` (dans `@media screen`, donc l'impression reste noir sur blanc),
+en redéfinissant les mêmes variables : fond `#0b1220`, cartes `#111827`, cartes en relief `#1f2937`
+(`--color-surface-raised`), titres `#f1f5f9`, texte `#cbd5e1`, secondaire `#94a3b8`, bordures `#1f2937` / `#334155`,
+accent `#2dd4bf` (liens, badges), boutons `--color-primary` `#14b8a6` texte `#042f2e` survol `#2dd4bf`, rouge `#f87171`.
+Toute nouvelle couleur doit passer par une variable (jamais de `#fff` ou de couleur en dur), et tout texte
+doit garder un contraste d'au moins 4.5:1 dans les deux thèmes.
+Choix du thème : `localStorage` clé `galsa-theme` (`light` / `dark`), sinon `prefers-color-scheme` ;
+bouton lune / soleil `#theme-toggle` dans `.header-actions` de l'en-tête ; `theme-color` `#0f766e` (clair) / `#0b1220` (nuit).
+
+Typographie : `"Cairo", "Inter", sans-serif` (Inter pour `.ltr`, chiffres et latin), graisses 400 à 800,
+titres en 800, rendu antialiased. **Pas d'interlettrage sur l'arabe** (casse la liaison des lettres).
+Coins `0.75rem`, champs et boutons de 48px, focus = bordure teal + halo `0 0 0 4px rgba(15,118,110,0.12)`.
+Pas de tiret cadratin (—) dans les textes visibles.
+
+Mise en page commune : en-tête collant `.site-header` (logo `.brand`, nav `.site-nav` cachée sur mobile,
+bouton « جرّب الديمو »), bande de contexte `.page-band` (`.eyebrow` + h1 + `.page-band-lead`),
+pied de page fin `.site-footer`. Conteneur `.container` (max 1152px, marges 24px), variantes
+`.container-narrow` (720px) et `.container-xs` (600px).
+
+Composants dans `css/style.css` : `.btn` (`.btn-primary` = `.btn-accent`, `.btn-outline`, `.btn-danger`,
+`.btn-sm`, `.btn-link`, `.btn-block`, `.btn-block-mobile`), `.card` (`.card-title`, `.card-accent`),
+`.form-group`, `.form-label`, `.form-control`, `.input-icon`, `.form-hint`, `.form-error`, `.badge`,
+`.eyebrow`, `.icon` (SVG inline façon Phosphor), `.icon-tile`, utilitaires `.ltr`, `.text-muted`,
+`.text-center`, `.text-accent`, `.page-note`, `.stack`.
+
+## État d'avancement
+- [x] Structure du projet, CLAUDE.md, base de design (`css/style.css`)
+- [x] Page d'accueil (`index.html`) — liste d'attente envoyée à Formspree (source principale, arrive par mail ; `_subject` « Galsa : nouvelle inscription liste d'attente », piège `_gotcha`), copie de secours dans localStorage (clé `galsa_waitlist`) seulement après un envoi réussi
+- [x] Démo agenda (`demo.html`) — extraction par regex (section 2 de `js/demo.js`), audiences dans localStorage, clé `galsa_audiences`
+- [x] Calculateur de délais (`calcul.html`) — squelette prêt, toutes les règles à `null` en attente de papa ; report vendredi / fériés dans `ajusterFinDeDelai` (à valider)
+- [x] Page de suggestions (`avis.html`, remplace l'ancien questionnaire WhatsApp) — nom et contact facultatifs, message obligatoire, envoi à Formspree avec champs cachés `_subject` et `_gotcha` (anti-robots) ; lien « اقترح علينا » dans le pied de page des autres pages
+- [x] Favicon (`assets/favicon.svg`, `favicon-32.png`, `apple-touch-icon.png`)
+- [x] Mode nuit (`js/theme.js` + variables `[data-theme="dark"]`), testé sur les 4 pages en 375 et 1280 px

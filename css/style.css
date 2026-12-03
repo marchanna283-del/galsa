@@ -1,0 +1,945 @@
+/* =========================================================
+   Galsa (جلسة) — Design system commun
+   Style SaaS épuré : neutres ardoise, UN SEUL accent teal.
+   Mobile-first, RTL : on utilise les propriétés logiques
+   (inline = horizontal, block = vertical) plutôt que left/right.
+   ========================================================= */
+
+/* ---------- 1. Variables ---------- */
+:root {
+  /* Neutres */
+  --color-bg: #f8fafc;             /* fond de page */
+  --color-surface: #ffffff;        /* panneaux, cartes, sections */
+  --color-text: #475569;           /* texte courant */
+  --color-text-muted: #64748b;     /* texte secondaire */
+  --color-heading: #0f172a;        /* titres */
+  --color-border: #e2e8f0;         /* bordures */
+  --color-border-input: #cbd5e1;   /* bordures des champs */
+
+  /* Accent unique : teal */
+  --color-accent: #0f766e;         /* logo, boutons, liens, badges */
+  --color-accent-hover: #115e59;   /* survol */
+  --color-accent-soft: #f0fdfa;    /* fond doux */
+  --color-accent-soft-2: #ccfbf1;  /* fond doux plus marqué */
+  --color-accent-line: #99f6e4;    /* bordure des badges eyebrow */
+  --color-glow: #5eead4;           /* lueur (section phare uniquement) */
+  --color-glow-2: #2dd4bf;         /* détails (ligne dégradée) */
+
+  /* Alertes métier uniquement (délai < 7 jours, erreurs) */
+  --color-danger: #dc2626;
+  --color-danger-soft: #fef2f2;
+  --color-danger-line: #fecaca;     /* bordure des encadrés d'erreur */
+  --color-danger-hover: #b91c1c;
+  --color-on-danger: #ffffff;       /* texte posé sur le rouge */
+
+  /* Rôles dérivés (mêmes valeurs en clair, redéfinis en mode nuit) */
+  --color-surface-raised: #ffffff;  /* cartes en relief */
+  --color-input-bg: #ffffff;        /* fond des champs */
+  --color-placeholder: #94a3b8;
+  --color-primary: #0f766e;         /* fond des boutons principaux, tuile du logo */
+  --color-primary-hover: #115e59;
+  --color-on-primary: #ffffff;      /* texte posé sur le teal plein */
+  --color-header-bg: rgba(248, 250, 252, 0.85);
+  --color-hover-bg: rgba(15, 23, 42, 0.04);
+  --color-phare-dots: rgba(15, 118, 110, 0.10);
+  --phare-glow-opacity: 0.25;
+  --color-wa-header: #0f766e;       /* barre de la maquette WhatsApp (démo) */
+
+  /* Typographie : Cairo pour l'arabe, Inter en secours (latin, chiffres) */
+  --font-family: "Cairo", "Inter", sans-serif;
+  --font-latin: "Inter", "Cairo", sans-serif;
+  --font-size-xs: 0.75rem;
+  --font-size-sm: 0.875rem;
+  --font-size-base: 1rem;
+  --font-size-lg: 1.125rem;
+  --font-size-xl: 1.5rem;
+  --font-size-2xl: 2rem;
+  --font-size-3xl: 2.5rem;
+  --line-height: 1.75;             /* l'arabe a besoin d'interligne généreux */
+
+  /* Espacements */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+
+  /* Formes et ombres (petites et douces) */
+  --radius: 0.75rem;
+  --radius-sm: 0.5rem;
+  --radius-full: 999px;
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.06);
+  --shadow-accent: 0 1px 2px rgba(15, 118, 110, 0.15), 0 4px 12px rgba(15, 118, 110, 0.25);
+  --ring: 0 0 0 4px rgba(15, 118, 110, 0.12);
+  --transition: 0.15s ease;
+
+  /* Mise en page */
+  --container: 1152px;
+  --gutter: 24px;
+  --header-height: 64px;
+}
+
+/* ---------- 2. Reset léger ---------- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  scroll-behavior: smooth;
+  /* Les ancres ne passent pas sous l'en-tête collant */
+  scroll-padding-top: calc(var(--header-height) + var(--space-4));
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-family);
+  font-size: var(--font-size-base);
+  font-weight: 400;
+  line-height: var(--line-height);
+  color: var(--color-text);
+  background-color: var(--color-bg);
+  direction: rtl;                  /* sécurité si l'attribut dir manque */
+  text-align: start;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* ---------- 3. Typographie ---------- */
+/* Pas d'interlettrage négatif sur l'arabe : il casse la liaison des lettres
+   (notamment sur Safari / iPhone). Le « serré » vient de l'interligne. */
+h1, h2, h3, h4 {
+  margin: 0 0 var(--space-3);
+  line-height: 1.35;
+  color: var(--color-heading);
+  font-weight: 800;
+  text-wrap: balance;
+}
+
+h1 { font-size: 1.875rem; }
+h2 { font-size: var(--font-size-xl); }
+h3 { font-size: var(--font-size-lg); font-weight: 700; }
+
+p {
+  margin: 0 0 var(--space-4);
+}
+
+a {
+  color: var(--color-accent);
+  text-decoration: none;
+  transition: color var(--transition);
+}
+a:hover {
+  color: var(--color-accent-hover);
+}
+
+strong { color: var(--color-heading); font-weight: 700; }
+
+/* Dates, numéros, texte latin : isolés en LTR, police Inter */
+.ltr {
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-family: var(--font-latin);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* ---------- 4. Mise en page ---------- */
+.container {
+  width: 100%;
+  max-width: var(--container);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+/* Conteneurs étroits pour les pages-outils (démo, calcul, suggestions) */
+.container-narrow { max-width: calc(720px + 2 * var(--gutter)); }
+.container-xs { max-width: calc(600px + 2 * var(--gutter)); }
+
+.stack > * + * {
+  margin-block-start: var(--space-4);
+}
+
+/* ---------- 5. Icônes (SVG inline, trait régulier façon Phosphor) ---------- */
+.icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.icon-sm { width: 1rem; height: 1rem; }
+
+/* ---------- 6. Boutons ---------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 48px;
+  padding: var(--space-2) var(--space-6);
+  font-family: inherit;
+  font-size: var(--font-size-base);
+  font-weight: 600;
+  line-height: 1.2;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color var(--transition), color var(--transition),
+              border-color var(--transition), box-shadow var(--transition);
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Bouton principal : teal plein (.btn-accent = alias historique) */
+.btn-primary,
+.btn-accent {
+  background-color: var(--color-primary);
+  color: var(--color-on-primary);
+  box-shadow: var(--shadow-accent);
+}
+.btn-primary:hover:not(:disabled),
+.btn-accent:hover:not(:disabled) {
+  background-color: var(--color-primary-hover);
+  color: var(--color-on-primary);
+}
+
+/* Bouton secondaire : blanc, bordure neutre */
+.btn-outline {
+  background-color: var(--color-surface);
+  border-color: var(--color-border-input);
+  color: var(--color-heading);
+  box-shadow: var(--shadow-xs);
+}
+.btn-outline:hover:not(:disabled) {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+/* Bouton d'action destructrice (effacement des données) */
+.btn-danger {
+  background-color: var(--color-danger);
+  color: var(--color-on-danger);
+}
+.btn-danger:hover:not(:disabled) { background-color: var(--color-danger-hover); }
+
+/* Bouton compact (en-tête) */
+.btn-sm {
+  min-height: 40px;
+  padding: var(--space-1) var(--space-4);
+  font-size: var(--font-size-sm);
+}
+
+/* Lien présenté comme un bouton discret */
+.btn-link {
+  background: none;
+  border: none;
+  font-family: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--color-accent);
+  cursor: pointer;
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+}
+.btn-link:hover { color: var(--color-accent-hover); text-decoration: underline; text-underline-offset: 4px; }
+
+/* Pleine largeur (fréquent sur mobile) */
+.btn-block,
+.btn-block-mobile {
+  width: 100%;
+}
+
+/* ---------- 7. Cartes ---------- */
+.card {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-xs);
+  padding: var(--space-5);
+}
+
+/* Variante mise en avant : fin liseré teal sur le bord de début */
+.card-accent {
+  border-inline-start: 3px solid var(--color-accent);
+}
+
+.card-title {
+  font-size: var(--font-size-lg);
+  margin-block-end: var(--space-2);
+}
+
+/* ---------- 8. Formulaires ---------- */
+.form-group {
+  margin-block-end: var(--space-5);
+}
+
+.form-label {
+  display: block;
+  margin-block-end: var(--space-2);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--color-heading);
+}
+
+.form-control {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  padding: var(--space-2) var(--space-4);
+  font-family: inherit;
+  font-size: var(--font-size-base); /* 16px minimum : évite le zoom auto sur iOS */
+  color: var(--color-heading);
+  background-color: var(--color-input-bg);
+  border: 1px solid var(--color-border-input);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-xs);
+  text-align: start;
+  transition: border-color var(--transition), box-shadow var(--transition);
+}
+
+.form-control::placeholder { color: var(--color-placeholder); }
+
+.form-control:focus {
+  outline: none;
+  border-color: var(--color-accent);
+  box-shadow: var(--ring);
+}
+
+.form-control[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+
+textarea.form-control {
+  min-height: 128px;
+  padding-block: var(--space-3);
+  resize: vertical;
+}
+
+/* Liste déroulante : chevron SVG placé en fin de ligne (à gauche en RTL) */
+select.form-control {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-size: 18px 18px;
+  background-position: left 14px center; /* site 100 % RTL : la fin de ligne est à gauche */
+  padding-inline-end: var(--space-10);
+}
+
+select.form-control:disabled,
+.form-control:disabled {
+  background-color: var(--color-bg);
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+
+/* Champ avec icône intégrée (côté début de ligne, donc à droite en RTL) */
+.input-icon {
+  position: relative;
+}
+.input-icon > .icon {
+  position: absolute;
+  inset-inline-start: var(--space-4);
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  color: #94a3b8;
+  pointer-events: none;
+}
+.input-icon > .form-control {
+  padding-inline-start: calc(var(--space-4) + 1.25rem + var(--space-3));
+}
+/* Champ LTR (téléphone, e-mail) : son « début » est à gauche, on réserve donc
+   la place de l'icône (à droite) via la fin de ligne du champ */
+.input-icon > .form-control.ltr {
+  padding-inline-start: var(--space-4);
+  padding-inline-end: calc(var(--space-4) + 1.25rem + var(--space-3));
+}
+.input-icon:focus-within > .icon { color: var(--color-accent); }
+
+.form-hint {
+  display: block;
+  margin-block-start: var(--space-2);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+/* Message d'erreur de formulaire */
+.form-error {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--color-danger);
+  background-color: var(--color-danger-soft);
+  border: 1px solid var(--color-danger-line);
+  border-radius: var(--radius);
+}
+
+/* ---------- 9. Badges ---------- */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-3);
+  min-height: 24px;
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  line-height: 1.6;
+  border-radius: var(--radius-full);
+  background-color: var(--color-accent-soft);
+  color: var(--color-accent);
+  border: 1px solid var(--color-accent-line);
+  white-space: nowrap;
+}
+
+/* Badge « eyebrow » au-dessus des titres */
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  /* Interlettrage large réservé au texte latin (l'arabe ne doit pas être espacé) */
+  color: var(--color-accent);
+  background-color: var(--color-accent-soft);
+  border: 1px solid var(--color-accent-line);
+  border-radius: var(--radius-full);
+  margin-block-end: var(--space-4);
+}
+.eyebrow .ltr { letter-spacing: 0.08em; text-transform: uppercase; }
+
+/* ---------- 10. Utilitaires ---------- */
+.text-muted  { color: var(--color-text-muted); }
+.text-center { text-align: center; }
+.text-accent { color: var(--color-accent); }
+
+/* Note d'avertissement neutre, en bas des pages-outils */
+.page-note {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  text-align: center;
+  margin-block: var(--space-8);
+}
+
+/* =========================================================
+   11. En-tête collant (toutes les pages)
+   ========================================================= */
+.site-header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 50;
+  background-color: var(--color-header-bg);
+  -webkit-backdrop-filter: saturate(180%) blur(12px);
+  backdrop-filter: saturate(180%) blur(12px);
+  border-block-end: 1px solid var(--color-border);
+}
+
+.site-header-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  height: var(--header-height);
+}
+
+/* Logo : tuile teal + nom */
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-heading);
+  font-weight: 800;
+  font-size: var(--font-size-lg);
+  white-space: nowrap;
+}
+.brand:hover { color: var(--color-heading); }
+.brand-tile {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-primary);
+  color: var(--color-on-primary);
+  box-shadow: var(--shadow-accent);
+}
+.brand-tile .icon { width: 18px; height: 18px; stroke-width: 2; }
+.brand-latin {
+  font-family: var(--font-latin);
+  font-weight: 700;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+/* Navigation centrale : cachée sur mobile */
+.site-nav {
+  display: none;
+}
+.site-nav a {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--color-text);
+}
+.site-nav a:hover { color: var(--color-heading); background-color: var(--color-hover-bg); }
+.site-nav a[aria-current="page"] { color: var(--color-accent); background-color: var(--color-accent-soft); }
+
+/* =========================================================
+   12. Bande de contexte (haut de chaque page)
+   ========================================================= */
+.page-band {
+  background-color: var(--color-surface);
+  border-block-end: 1px solid var(--color-border);
+  padding-block: var(--space-12) var(--space-10);
+  text-align: center;
+}
+.page-band h1 {
+  margin-inline: auto;
+  max-width: 42rem;
+}
+.page-band-lead {
+  max-width: 36rem;
+  margin-inline: auto;
+  margin-block-end: 0;
+  font-size: var(--font-size-lg);
+  color: var(--color-text-muted);
+}
+.page-band-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 24rem;
+  margin: var(--space-8) auto 0;
+}
+.page-band-note {
+  margin: var(--space-4) 0 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+/* =========================================================
+   13. Pied de page fin (toutes les pages)
+   ========================================================= */
+.site-footer {
+  background-color: var(--color-surface);
+  border-block-start: 1px solid var(--color-border);
+  padding-block: var(--space-8);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+.site-footer-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  text-align: center;
+}
+.site-footer .brand { font-size: var(--font-size-base); }
+.site-footer .brand-tile { width: 24px; height: 24px; border-radius: 6px; box-shadow: none; }
+.site-footer .brand-tile .icon { width: 14px; height: 14px; }
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-1) var(--space-5);
+}
+.footer-links a { color: var(--color-text); font-weight: 600; }
+.footer-links a:hover { color: var(--color-accent); }
+.footer-meta { margin: 0; }
+.footer-disclaimer { display: block; margin-block-end: var(--space-1); }
+
+/* =========================================================
+   14. Sections génériques
+   ========================================================= */
+.section {
+  padding-block: var(--space-16);
+}
+.section-alt {
+  background-color: var(--color-surface);
+  border-block: 1px solid var(--color-border);
+}
+.section-head {
+  text-align: center;
+  max-width: 36rem;
+  margin: 0 auto var(--space-10);
+}
+.section-title { margin-block-end: var(--space-2); }
+.section-lead { color: var(--color-text-muted); margin: 0; }
+
+/* =========================================================
+   15. Page d'accueil (index.html)
+   ========================================================= */
+
+/* ---------- Étapes ---------- */
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-4);
+}
+.step {
+  position: relative;
+  padding: var(--space-6);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-xs);
+}
+.step h3 { margin-block-end: var(--space-1); }
+.step p { margin: 0; color: var(--color-text-muted); }
+.step-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-block-end: var(--space-4);
+}
+.icon-tile {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius);
+  background-color: var(--color-accent-soft);
+  border: 1px solid var(--color-accent-soft-2);
+  color: var(--color-accent);
+}
+.icon-tile .icon { width: 22px; height: 22px; }
+.step-number {
+  font-family: var(--font-latin);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  color: var(--color-text-muted);
+}
+
+/* ---------- Fonctionnalités ---------- */
+.features-grid {
+  display: grid;
+  gap: var(--space-4);
+}
+.feature .icon-tile { margin-block-end: var(--space-4); }
+.feature .card-title { font-size: var(--font-size-base); font-weight: 800; }
+.feature p { margin: 0; color: var(--color-text-muted); font-size: var(--font-size-sm); }
+
+/* ---------- Tarifs ---------- */
+.pricing-grid {
+  display: grid;
+  gap: var(--space-4);
+  align-items: stretch;
+}
+.price-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-6);
+}
+.price-card-featured {
+  border: 1px solid var(--color-accent);
+  box-shadow: var(--shadow-md), 0 0 0 4px rgba(15, 118, 110, 0.06);
+}
+.price-badge {
+  position: absolute;
+  inset-block-start: -12px;
+  inset-inline-start: var(--space-6);
+  background-color: var(--color-primary);
+  color: var(--color-on-primary);
+  border-color: var(--color-primary);
+}
+.price-name { margin-block-end: var(--space-1); font-size: var(--font-size-base); color: var(--color-text-muted); font-weight: 700; }
+.price-amount {
+  font-family: var(--font-latin);
+  font-size: var(--font-size-3xl);
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--color-heading);
+  margin-block-end: var(--space-5);
+}
+.price-amount span {
+  font-family: var(--font-family);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+.price-list {
+  list-style: none;
+  margin: 0 0 var(--space-6);
+  padding: var(--space-5) 0 0;
+  border-block-start: 1px solid var(--color-border);
+  flex-grow: 1;
+}
+.price-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-block: var(--space-1);
+  font-size: var(--font-size-sm);
+}
+.price-list .icon { width: 1rem; height: 1rem; color: var(--color-accent); stroke-width: 2.25; }
+.pricing-note {
+  margin: var(--space-6) 0 0;
+  font-size: var(--font-size-sm);
+}
+
+/* ---------- Section phare : liste d'attente (SEULE section avec ambiance) ---------- */
+.phare {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background-color: var(--color-bg);
+  /* Grille de points radiale, tuile de 22px */
+  background-image: radial-gradient(circle, var(--color-phare-dots) 1px, transparent 1px);
+  background-size: 22px 22px;
+  border-block-start: 1px solid var(--color-border);
+}
+/* Fine ligne dégradée teal le long du bord supérieur */
+.phare::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--color-glow-2), transparent);
+}
+/* Une seule tache de lueur floue dans le coin haut */
+.phare::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset-block-start: -160px;
+  inset-inline-start: -120px;
+  width: 420px;
+  height: 420px;
+  border-radius: 50%;
+  background-color: var(--color-glow);
+  opacity: var(--phare-glow-opacity);
+  filter: blur(90px);
+  pointer-events: none;
+}
+.phare-grid {
+  display: grid;
+  gap: var(--space-8);
+  align-items: center;
+}
+.phare-texte h2 { font-size: var(--font-size-2xl); }
+.phare-texte p { color: var(--color-text-muted); font-size: var(--font-size-lg); margin: 0; }
+.waitlist-card { padding: var(--space-6); box-shadow: var(--shadow-md); background-color: var(--color-surface-raised); }
+
+/* Ligne de confiance (cadenas) */
+.trust {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+.trust .icon { width: 1rem; height: 1rem; color: var(--color-accent); }
+
+/* Preuve sociale : cercles d'initiales qui se chevauchent (aucun chiffre inventé) */
+.social-proof {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  margin-block-start: var(--space-4);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--color-text);
+}
+.avatars { display: flex; }
+.avatars span {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 2px solid var(--color-surface);
+  background-color: var(--color-accent-soft-2);
+  color: var(--color-accent);
+  font-size: var(--font-size-xs);
+  font-weight: 800;
+}
+.avatars span + span { margin-inline-start: -10px; }
+.avatars span:nth-child(2) { background-color: var(--color-accent-soft); }
+.avatars span:nth-child(3) { background-color: var(--color-primary); color: var(--color-on-primary); }
+
+/* Message de remerciement après inscription */
+.waitlist-thanks { text-align: center; }
+.waitlist-thanks:focus { outline: none; }
+.thanks-icon {
+  width: 56px;
+  height: 56px;
+  margin: 0 auto var(--space-4);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background-color: var(--color-accent-soft);
+  border: 1px solid var(--color-accent-soft-2);
+  color: var(--color-accent);
+}
+.thanks-icon .icon { width: 28px; height: 28px; stroke-width: 2.25; }
+
+/* =========================================================
+   15 bis. Bouton de bascule du thème (en-tête de toutes les pages)
+   ========================================================= */
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.theme-toggle {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--color-border-input);
+  border-radius: var(--radius);
+  background-color: var(--color-surface);
+  color: var(--color-heading);
+  cursor: pointer;
+}
+.theme-toggle:hover { border-color: var(--color-accent); color: var(--color-accent); }
+/* Lune en mode clair (pour passer en nuit), soleil en mode nuit */
+.theme-toggle .icon-soleil { display: none; }
+[data-theme="dark"] .theme-toggle .icon-lune { display: none; }
+[data-theme="dark"] .theme-toggle .icon-soleil { display: block; }
+
+/* =========================================================
+   15 ter. Mode nuit
+   Uniquement à l'écran (@media screen) : à l'impression, ces
+   variables ne s'appliquent pas et le rôle reste noir sur blanc.
+   ========================================================= */
+@media screen {
+  [data-theme="dark"] {
+    color-scheme: dark;              /* barres de défilement, contrôles natifs */
+
+    /* Neutres */
+    --color-bg: #0b1220;
+    --color-surface: #111827;
+    --color-surface-raised: #1f2937;
+    --color-text: #cbd5e1;
+    --color-text-muted: #94a3b8;
+    --color-heading: #f1f5f9;
+    --color-border: #1f2937;
+    --color-border-input: #334155;
+
+    /* Accent teal éclairci pour rester lisible sur fond sombre */
+    --color-accent: #2dd4bf;           /* liens, badges */
+    --color-accent-hover: #5eead4;
+    --color-accent-soft: rgba(45, 212, 191, 0.12);
+    --color-accent-soft-2: rgba(45, 212, 191, 0.20);
+    --color-accent-line: rgba(45, 212, 191, 0.30);
+    --color-primary: #14b8a6;          /* boutons principaux */
+    --color-primary-hover: #2dd4bf;
+    --color-on-primary: #042f2e;
+
+    /* Section phare : même effet, plus discret */
+    --color-glow: #14b8a6;
+    --color-glow-2: #2dd4bf;
+    --color-phare-dots: rgba(45, 212, 191, 0.07);
+    --phare-glow-opacity: 0.12;
+
+    /* Alertes */
+    --color-danger: #f87171;
+    --color-danger-soft: rgba(248, 113, 113, 0.10);
+    --color-danger-line: rgba(248, 113, 113, 0.35);
+    --color-danger-hover: #fca5a5;
+    --color-on-danger: #450a0a;
+
+    /* Champs, en-tête, survols */
+    --color-input-bg: #0b1220;
+    --color-placeholder: #64748b;
+    --color-header-bg: rgba(11, 18, 32, 0.85);
+    --color-hover-bg: rgba(255, 255, 255, 0.05);
+    --color-wa-header: #115e59;        /* texte blanc lisible (contraste > 7:1) */
+
+    /* Ombres : plus sombres, sinon invisibles */
+    --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.30);
+    --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35), 0 1px 2px rgba(0, 0, 0, 0.30);
+    --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.40);
+    --shadow-accent: 0 1px 2px rgba(0, 0, 0, 0.30), 0 4px 12px rgba(20, 184, 166, 0.15);
+    --ring: 0 0 0 4px rgba(45, 212, 191, 0.20);
+  }
+
+  /* Chevron des listes déroulantes : gris plus clair sur fond sombre */
+  [data-theme="dark"] select.form-control {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  }
+}
+
+/* Transition douce des couleurs au changement de thème.
+   :where() = spécificité nulle : les transitions propres aux composants restent prioritaires. */
+@media screen and (prefers-reduced-motion: no-preference) {
+  :where(body, body *) {
+    transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+  }
+}
+
+/* =========================================================
+   16. Écrans plus larges
+   ========================================================= */
+@media (min-width: 640px) {
+  .page-band-actions { flex-direction: row; justify-content: center; max-width: none; }
+  .page-band-actions .btn-block-mobile { width: auto; }
+  .btn-block-mobile { width: auto; }
+}
+
+@media (min-width: 768px) {
+  h1 { font-size: var(--font-size-3xl); }
+  h2 { font-size: var(--font-size-2xl); }
+  .page-band { padding-block: var(--space-16) var(--space-12); }
+  .card { padding: var(--space-6); }
+  .steps,
+  .pricing-grid { grid-template-columns: repeat(3, 1fr); }
+  .features-grid { grid-template-columns: repeat(2, 1fr); }
+  .site-footer-inner { flex-direction: row; justify-content: space-between; text-align: start; }
+}
+
+@media (min-width: 900px) {
+  .site-nav { display: flex; gap: var(--space-1); }
+  .phare-grid { grid-template-columns: 1fr 1fr; gap: var(--space-16); }
+  .phare .trust,
+  .phare .social-proof { justify-content: flex-start; }
+}
+
+@media (min-width: 1024px) {
+  .features-grid { grid-template-columns: repeat(4, 1fr); }
+  .page-band h1 { font-size: 3rem; }
+}

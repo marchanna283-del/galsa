@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>جلسة Galsa | أجندة الجلسات ومواعيد الطعن للمحامين</title>
+  <meta name="description" content="جلسة بتحوّل رسائل المحكمة لأجندة منظمة وتنبيهات تلقائية على واتساب، وبتحسبلك مواعيد الطعن.">
+  <!-- Icône du site (chemins relatifs : fonctionne dans le sous-dossier /galsa/ de GitHub Pages) -->
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <meta name="theme-color" content="#0f766e">
+  <!-- Thème clair / nuit : appliqué avant le CSS pour éviter un flash blanc -->
+  <script src="js/theme.js"></script>
+  <!-- Polices : Cairo (arabe) + Inter (latin, chiffres) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <!-- ===== En-tête collant ===== -->
+  <header class="site-header">
+    <div class="container site-header-inner">
+      <a href="index.html" class="brand" aria-label="جلسة Galsa، الصفحة الرئيسية">
+        <span class="brand-tile" aria-hidden="true">
+          <!-- Icône : balance de la justice -->
+          <svg class="icon" viewBox="0 0 24 24"><path d="M12 4v16M8 20h8M5 7h14"/><path d="M5 7l-3 7a3 3 0 0 0 6 0z"/><path d="M19 7l-3 7a3 3 0 0 0 6 0z"/></svg>
+        </span>
+        <span>جلسة <span class="brand-latin">Galsa</span></span>
+      </a>
+      <nav class="site-nav" aria-label="القائمة الرئيسية">
+        <a href="index.html" aria-current="page">الرئيسية</a>
+        <a href="demo.html">الديمو</a>
+        <a href="calcul.html">حاسبة الطعن</a>
+        <a href="avis.html">اقترح علينا</a>
+      </nav>
+      <div class="header-actions">
+        <!-- Bascule clair / nuit (libellé mis à jour par js/theme.js) -->
+        <button type="button" class="theme-toggle" id="theme-toggle" aria-label="الوضع الليلي">
+          <svg class="icon icon-lune" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/></svg>
+          <svg class="icon icon-soleil" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></svg>
+        </button>
+        <a href="demo.html" class="btn btn-primary btn-sm">جرّب الديمو</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+
+    <!-- ===== Bande de contexte : la peur de rater une audience ===== -->
+    <section class="page-band">
+      <div class="container">
+        <span class="eyebrow">
+          <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>
+          للمحامين في مصر
+        </span>
+        <h1>ما تخليش جلسة أو ميعاد طعن <span class="text-accent">يفوتك تاني</span></h1>
+        <p class="page-band-lead">حوّل رسائل المحكمة لأجندة منظمة وتنبيهات تلقائية على واتساب</p>
+        <div class="page-band-actions">
+          <a href="demo.html" class="btn btn-primary btn-block-mobile">جرّب الديمو</a>
+          <a href="calcul.html" class="btn btn-outline btn-block-mobile">احسب ميعاد الطعن</a>
+        </div>
+        <p class="page-band-note">مجاني للتجربة · من غير تسطيب · بيشتغل من الموبايل</p>
+      </div>
+    </section>
+
+    <!-- ===== Comment ça marche : 3 étapes ===== -->
+    <section class="section" id="how">
+      <div class="container">
+        <div class="section-head">
+          <h2 class="section-title">إزاي بيشتغل؟</h2>
+          <p class="section-lead">تلات خطوات بس، وأجندتك تبقى منظمة.</p>
+        </div>
+
+        <ol class="steps">
+          <li class="step">
+            <div class="step-top">
+              <!-- Icône : bulle de message -->
+              <span class="icon-tile" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 10.5h7M8.5 13.5h4.5"/></svg></span>
+              <span class="step-number">١</span>
+            </div>
+            <h3>ابعت رسالة المحكمة</h3>
+            <p>ابعت رسالة المحكمة أو اكتب ملاحظتك زي ما هي.</p>
+          </li>
+          <li class="step">
+            <div class="step-top">
+              <!-- Icône : calendrier -->
+              <span class="icon-tile" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h3M8 17h6"/></svg></span>
+              <span class="step-number">٢</span>
+            </div>
+            <h3>جلسة ترتبها</h3>
+            <p>بنطلّع رقم القضية والمحكمة وتاريخ الجلسة ونحطهم في أجندتك.</p>
+          </li>
+          <li class="step">
+            <div class="step-top">
+              <!-- Icône : cloche -->
+              <span class="icon-tile" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg></span>
+              <span class="step-number">٣</span>
+            </div>
+            <h3>يوصلك تنبيه</h3>
+            <p>تنبيه على واتساب قبل الجلسة وقبل ما ميعاد الطعن يقرب يخلص.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- ===== Fonctionnalités : 4 cartes ===== -->
+    <section class="section section-alt" id="features">
+      <div class="container">
+        <div class="section-head">
+          <h2 class="section-title">كل اللي محتاجه في مكان واحد</h2>
+          <p class="section-lead">من غير أجندة ورق ولا جروبات واتساب متلخبطة.</p>
+        </div>
+
+        <div class="features-grid">
+          <article class="card feature">
+            <span class="icon-tile" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></span>
+            <h3 class="card-title">أجندة الجلسات</h3>
+            <p>كل جلساتك مترتبة باليوم والمحكمة ورقم القضية، وتلاقي أي قضية في ثانية.</p>
+          </article>
+          <article class="card feature">
+            <span class="icon-tile" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg></span>
+            <h3 class="card-title">تنبيه قبل الجلسة</h3>
+            <p>رسالة واتساب قبل الجلسة بيوم، وتاني الصبح، عشان تبقى مطمّن.</p>
+          </article>
+          <article class="card feature">
+            <span class="icon-tile" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01M8.5 15h.01M12 15h.01M15.5 15h.01M8.5 18h.01M12 18h3.5"/></svg></span>
+            <h3 class="card-title">حاسبة مواعيد الطعن</h3>
+            <p>اكتب تاريخ الحكم ونوعه، ونحسبلك آخر يوم للاستئناف أو النقض.</p>
+          </article>
+          <article class="card feature">
+            <span class="icon-tile" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg></span>
+            <h3 class="card-title">رول الجلسات اليومي</h3>
+            <p>كل يوم الصبح يوصلك رول جلسات النهارده جاهز، ليك وللمكتب كله.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== Tarifs ===== -->
+    <section class="section" id="pricing">
+      <div class="container">
+        <div class="section-head">
+          <h2 class="section-title">الأسعار</h2>
+          <p class="section-lead">ابدأ مجانًا، وكبّر لما مكتبك يكبر.</p>
+        </div>
+
+        <div class="pricing-grid">
+          <article class="card price-card">
+            <h3 class="price-name">مجاني</h3>
+            <p class="price-amount">٠ <span>ج.م</span></p>
+            <ul class="price-list">
+              <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>لحد ١٠ قضايا</li>
+              <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>أجندة الجلسات</li>
+              <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>حاسبة مواعيد الطعن</li>
+            </ul>
+            <a href="#waitlist" class="btn btn-outline btn-block">ابدأ مجانًا</a>
+          </article>
+
+          <article class="card price-card price-card-featured">
+            <span class="badge price-badge">الأنسب للمحامي</span>
+            <h3 class="price-name">برو</h3>
+            <p class="price-amount">١٩٩ <span>ج.م / شهر</span></p>
+            <ul class="price-list">
+              <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>قضايا من غير حد</li>
+              <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>تنبيهات واتساب تلقائية</li>
+              <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>رول الجلسات اليومي</li>
+            </ul>
+            <a href="#waitlist" class="btn btn-primary btn-block">سجّل اهتمامك</a>
+          </article>
+
+          <article class="card price-card">
+            <h3 class="price-name">مكتب</h3>
+            <p class="price-amount">٥٩٩ <span>ج.م / شهر</span></p>
+            <ul class="price-list">
+              <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>كل مميزات برو</li>
+              <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>أكتر من محامي على نفس الأجندة</li>
+              <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>توزيع الجلسات على الفريق</li>
+            </ul>
+            <a href="#waitlist" class="btn btn-outline btn-block">سجّل اهتمامك</a>
+          </article>
+        </div>
+
+        <p class="pricing-note text-center text-muted">* الأسعار تجريبية وممكن تتغير.</p>
+      </div>
+    </section>
+
+    <!-- ===== Section phare : liste d'attente (stockée dans localStorage) =====
+         Seule section du site avec ambiance (grille de points, lueur, ligne dégradée) -->
+    <section class="section phare" id="waitlist">
+      <div class="container phare-grid">
+        <div class="phare-texte">
+          <h2>سجّل في قائمة الانتظار</h2>
+          <p>هنكلمك أول ما جلسة تبقى جاهزة، وأول المسجلين ليهم مميزات خاصة.</p>
+        </div>
+
+        <div>
+          <div class="card waitlist-card">
+            <!-- Envoi à Formspree (fetch dans js/index.js) ; action/method = secours sans JavaScript -->
+            <form id="waitlist-form" action="https://formspree.io/f/xeagyywr" method="POST" novalidate>
+              <!-- Champs cachés lus par Formspree : objet du mail + piège anti-robots -->
+              <input type="hidden" name="_subject" value="Galsa : nouvelle inscription liste d'attente">
+              <div style="position: absolute; inset-inline-start: -9999px; width: 1px; height: 1px; overflow: hidden;" aria-hidden="true">
+                <label for="wl-gotcha">اترك هذا الحقل فارغًا</label>
+                <input type="text" id="wl-gotcha" name="_gotcha" tabindex="-1" autocomplete="off">
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="wl-name">الاسم</label>
+                <div class="input-icon">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20.5c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5"/></svg>
+                  <input class="form-control" type="text" id="wl-name" name="name" autocomplete="name" placeholder="محمد أحمد" required>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="wl-phone">رقم الموبايل (واتساب)</label>
+                <div class="input-icon">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>
+                  <input class="form-control ltr" type="tel" id="wl-phone" name="phone" inputmode="numeric" autocomplete="tel" placeholder="01xxxxxxxxx" required>
+                </div>
+                <small class="form-hint">١١ رقم يبدأ بـ 01</small>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="wl-city">المدينة</label>
+                <select class="form-control" id="wl-city" name="city" required>
+                  <option value="">اختار المدينة</option>
+                  <option>القاهرة</option>
+                  <option>الجيزة</option>
+                  <option>الإسكندرية</option>
+                  <option>المنصورة</option>
+                  <option>طنطا</option>
+                  <option>الزقازيق</option>
+                  <option>أسيوط</option>
+                  <option>مدينة تانية</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="wl-size">عدد المحامين في المكتب</label>
+                <select class="form-control" id="wl-size" name="lawyers" required>
+                  <option value="">اختار</option>
+                  <option value="1">أنا لوحدي</option>
+                  <option value="2-5">من ٢ لـ ٥</option>
+                  <option value="6-10">من ٦ لـ ١٠</option>
+                  <option value="10+">أكتر من ١٠</option>
+                </select>
+              </div>
+
+              <p class="form-error" id="wl-error" role="alert" hidden></p>
+
+              <button type="submit" class="btn btn-primary btn-block" id="wl-submit">سجّلني</button>
+            </form>
+
+            <!-- Message de remerciement, affiché après l'envoi -->
+            <div class="waitlist-thanks" id="wl-thanks" hidden>
+              <div class="thanks-icon" aria-hidden="true">
+                <svg class="icon" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+              </div>
+              <h3>شكرًا يا <span id="wl-thanks-name"></span>!</h3>
+              <p>اتسجلت في قائمة الانتظار. هنكلمك على واتساب أول ما جلسة تبقى جاهزة.</p>
+              <a href="demo.html" class="btn btn-primary btn-block">جرّب الديمو دلوقتي</a>
+            </div>
+          </div>
+
+          <!-- Ligne de confiance -->
+          <p class="trust">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>
+            بياناتك محمية ومش هتتشارك مع حد
+          </p>
+
+          <!-- Preuve sociale : aucun chiffre inventé, initiales génériques -->
+          <div class="social-proof">
+            <span class="avatars" aria-hidden="true"><span>م</span><span>أ</span><span>س</span></span>
+            <span>كن من أوائل المحامين اللي يجربوا جلسة</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ===== Pied de page fin ===== -->
+  <footer class="site-footer">
+    <div class="container site-footer-inner">
+      <a href="index.html" class="brand" aria-label="جلسة Galsa، الصفحة الرئيسية">
+        <span class="brand-tile" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M12 4v16M8 20h8M5 7h14"/><path d="M5 7l-3 7a3 3 0 0 0 6 0z"/><path d="M19 7l-3 7a3 3 0 0 0 6 0z"/></svg></span>
+        <span>جلسة <span class="brand-latin">Galsa</span></span>
+      </a>
+      <nav class="footer-links" aria-label="روابط">
+        <a href="demo.html">الديمو</a>
+        <a href="calcul.html">حاسبة الطعن</a>
+        <a href="avis.html">اقترح علينا</a>
+      </nav>
+      <p class="footer-meta">
+        <span class="footer-disclaimer">جلسة أداة تنظيمية ولا تغني عن مراجعة المحامي.</span>
+        © ٢٠٢٦ جلسة
+      </p>
+    </div>
+  </footer>
+
+  <script src="js/index.js"></script>
+</body>
+</html>

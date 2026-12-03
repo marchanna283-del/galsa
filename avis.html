@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>اقترح علينا | جلسة</title>
+  <!-- Icône du site (chemins relatifs : fonctionne dans le sous-dossier /galsa/ de GitHub Pages) -->
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <meta name="theme-color" content="#0f766e">
+  <!-- Thème clair / nuit : appliqué avant le CSS pour éviter un flash blanc -->
+  <script src="js/theme.js"></script>
+  <!-- Polices : Cairo (arabe) + Inter (latin, chiffres) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+
+  <!-- Styles propres à cette page (le design commun est dans css/style.css) -->
+  <style>
+    main { padding-block: var(--space-8) var(--space-16); }
+    .facultatif { font-weight: 400; color: var(--color-text-muted); }
+    textarea#message { min-height: 180px; }
+
+    /* Champ piège anti-robots : invisible pour les humains */
+    .piege { position: absolute; inset-inline-start: -9999px; width: 1px; height: 1px; overflow: hidden; }
+
+    .merci { text-align: center; padding-block: var(--space-10); }
+    .merci:focus { outline: none; }
+    .merci h2 { margin: 0; font-size: var(--font-size-xl); }
+    .merci-icone {
+      width: 56px;
+      height: 56px;
+      margin: 0 auto var(--space-4);
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background-color: var(--color-accent-soft);
+      border: 1px solid var(--color-accent-soft-2);
+      color: var(--color-accent);
+    }
+    .merci-icone .icon { width: 28px; height: 28px; stroke-width: 2.25; }
+  </style>
+</head>
+<body>
+
+  <!-- En-tête collant (styles communs dans style.css) -->
+  <header class="site-header">
+    <div class="container site-header-inner">
+      <a href="index.html" class="brand" aria-label="جلسة Galsa، الصفحة الرئيسية">
+        <span class="brand-tile" aria-hidden="true">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M12 4v16M8 20h8M5 7h14"/><path d="M5 7l-3 7a3 3 0 0 0 6 0z"/><path d="M19 7l-3 7a3 3 0 0 0 6 0z"/></svg>
+        </span>
+        <span>جلسة <span class="brand-latin">Galsa</span></span>
+      </a>
+      <nav class="site-nav" aria-label="القائمة الرئيسية">
+        <a href="index.html">الرئيسية</a>
+        <a href="demo.html">الديمو</a>
+        <a href="calcul.html">حاسبة الطعن</a>
+        <a href="avis.html" aria-current="page">اقترح علينا</a>
+      </nav>
+      <div class="header-actions">
+        <!-- Bascule clair / nuit (libellé mis à jour par js/theme.js) -->
+        <button type="button" class="theme-toggle" id="theme-toggle" aria-label="الوضع الليلي">
+          <svg class="icon icon-lune" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/></svg>
+          <svg class="icon icon-soleil" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></svg>
+        </button>
+        <a href="demo.html" class="btn btn-primary btn-sm">جرّب الديمو</a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Bande de contexte -->
+  <section class="page-band">
+    <div class="container">
+      <span class="eyebrow">
+        <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/></svg>
+        اقترح علينا
+      </span>
+      <h1>عندك فكرة أو اقتراح؟</h1>
+      <p class="page-band-lead">لو عندك أفكار أو حاجة عايز تقترحها علينا، ما تترددش تكتبلنا.</p>
+    </div>
+  </section>
+
+  <main class="container container-xs">
+
+    <section class="card" id="carte-form">
+      <!-- action/method servent de secours si JavaScript est désactivé ;
+           sinon js/avis.js envoie en fetch pour rester sur la page -->
+      <form id="form-avis" action="https://formspree.io/f/xeagyywr" method="POST" novalidate>
+        <!-- Champs cachés lus par Formspree -->
+        <input type="hidden" name="_subject" value="Galsa — nouveau message">
+        <div class="piege" aria-hidden="true">
+          <label for="gotcha">اترك هذا الحقل فارغًا</label>
+          <input type="text" id="gotcha" name="_gotcha" tabindex="-1" autocomplete="off">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="nom">الاسم <span class="facultatif">(اختياري)</span></label>
+          <div class="input-icon">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20.5c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5"/></svg>
+            <input class="form-control" id="nom" name="الاسم" autocomplete="name">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="contact">رقم الموبايل أو الإيميل <span class="facultatif">(اختياري)</span></label>
+          <div class="input-icon">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M3.5 7l8.5 6 8.5-6"/></svg>
+            <input class="form-control ltr" id="contact" name="رقم الموبايل أو الإيميل" autocomplete="tel">
+          </div>
+          <small class="form-hint">عشان نقدر نرد عليك لو حبيت.</small>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="message">اكتب اقتراحك هنا</label>
+          <textarea class="form-control" id="message" name="الاقتراح" required></textarea>
+        </div>
+
+        <p class="form-error" id="erreur-avis" role="alert" hidden></p>
+
+        <button type="submit" class="btn btn-primary btn-block" id="btn-envoyer">ابعت</button>
+      </form>
+    </section>
+
+    <!-- Confirmation, affichée après un envoi réussi -->
+    <section class="card merci" id="merci" tabindex="-1" role="status" hidden>
+      <div class="merci-icone" aria-hidden="true">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+      </div>
+      <h2>شكرًا! وصلنا اقتراحك ✓</h2>
+    </section>
+
+  </main>
+
+  <!-- Pied de page fin (styles communs dans style.css) -->
+  <footer class="site-footer">
+    <div class="container site-footer-inner">
+      <a href="index.html" class="brand" aria-label="جلسة Galsa، الصفحة الرئيسية">
+        <span class="brand-tile" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M12 4v16M8 20h8M5 7h14"/><path d="M5 7l-3 7a3 3 0 0 0 6 0z"/><path d="M19 7l-3 7a3 3 0 0 0 6 0z"/></svg></span>
+        <span>جلسة <span class="brand-latin">Galsa</span></span>
+      </a>
+      <nav class="footer-links" aria-label="روابط">
+        <a href="index.html">الرئيسية</a>
+        <a href="demo.html">الديمو</a>
+        <a href="calcul.html">حاسبة الطعن</a>
+      </nav>
+      <p class="footer-meta">
+        <span class="footer-disclaimer">جلسة أداة تنظيمية ولا تغني عن مراجعة المحامي.</span>
+        © ٢٠٢٦ جلسة
+      </p>
+    </div>
+  </footer>
+
+  <script src="js/avis.js"></script>
+</body>
+</html>
