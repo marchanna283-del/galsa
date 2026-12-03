@@ -19,6 +19,8 @@ fluidité sur téléphone. Pas de fonctionnalités "réelles" côté serveur.
 - Police **Cairo** via Google Fonts.
 - **Mobile-first** : concevoir d'abord pour téléphone, puis élargir avec des media queries `min-width`.
 - **Pas de backend, pas de clé API.** Les données de démo sont stockées dans `localStorage`.
+  Seule exception : le formulaire de `avis.html` envoie les suggestions au service externe Formspree
+  (https://formspree.io/f/xeagyywr), en `fetch` POST avec `Accept: application/json`.
 - **Code commenté en français.**
 - En CSS, privilégier les propriétés logiques (`margin-inline-start`, `padding-inline`, `inset-inline-end`…)
   plutôt que left/right, pour rester correct en RTL.
@@ -28,12 +30,12 @@ fluidité sur téléphone. Pas de fonctionnalités "réelles" côté serveur.
 index.html      Page d'accueil / présentation
 demo.html       Démo : saisie d'un SMS/note → agenda d'audiences
 calcul.html     Calculateur de délais de recours (appel, cassation)
-avis.html       Questionnaire « رأيك يهمنا » → réponses envoyées via un lien WhatsApp pré-rempli
+avis.html       Page « اقترح علينا » : formulaire de suggestion envoyé à Formspree
 css/style.css   Design system commun (variables, typo, boutons, cartes, formulaires)
 js/index.js     Script de index.html
 js/demo.js      Script de demo.html
 js/calcul.js    Script de calcul.html
-js/avis.js      Script de avis.html (constante NUMERO_WHATSAPP à remplir)
+js/avis.js      Script de avis.html (envoi fetch vers Formspree, messages dans la page)
 js/regles.js    Règles de délais (chargé avant calcul.js) — AUCUN délai inventé, null = à valider
 REGLES_A_REMPLIR.md  Tableau en arabe que papa remplit ; à reporter ensuite dans js/regles.js
 assets/         Images, icônes, logo
@@ -59,4 +61,4 @@ Composants disponibles dans `css/style.css` : `.container`, `.btn` (`.btn-primar
 - [x] Page d'accueil (`index.html`) — liste d'attente stockée dans localStorage, clé `galsa_waitlist`
 - [x] Démo agenda (`demo.html`) — extraction par regex (section 2 de `js/demo.js`), audiences dans localStorage, clé `galsa_audiences`
 - [x] Calculateur de délais (`calcul.html`) — squelette prêt, toutes les règles à `null` en attente de papa ; report vendredi / fériés dans `ajusterFinDeDelai` (à valider)
-- [x] Questionnaire (`avis.html`) — lien « رأيك يهمنا » dans tous les pieds de page ; aucun stockage, `NUMERO_WHATSAPP` vide = l'avocat choisit le destinataire
+- [x] Page de suggestions (`avis.html`, remplace l'ancien questionnaire WhatsApp) — nom et contact facultatifs, message obligatoire, envoi à Formspree avec champs cachés `_subject` et `_gotcha` (anti-robots) ; lien « اقترح علينا » dans le pied de page des autres pages
