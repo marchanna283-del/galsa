@@ -49,6 +49,6 @@ Composants disponibles dans `css/style.css` : `.container`, `.btn` (`.btn-primar
 
 ## État d'avancement
 - [x] Structure du projet, CLAUDE.md, base de design (`css/style.css`)
-- [ ] Page d'accueil (`index.html`)
+- [x] Page d'accueil (`index.html`) — liste d'attente stockée dans localStorage, clé `galsa_waitlist`
 - [ ] Démo agenda (`demo.html`)
 - [ ] Calculateur de délais (`calcul.html`)
