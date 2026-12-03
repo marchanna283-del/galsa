@@ -15,7 +15,7 @@
    le nouveau cache est créé et les anciens sont supprimés à l'activation.
    ========================================================= */
 
-const VERSION = 'galsa-v1';
+const VERSION = 'galsa-v2';
 const CACHE_SITE = VERSION + '-site';        // fichiers du site, pré-chargés
 const CACHE_POLICES = VERSION + '-polices';  // Google Fonts, gardées à la volée
 
@@ -26,6 +26,7 @@ const FICHIERS = [
   'demo.html',
   'calcul.html',
   'avis.html',
+  'mowakelin.html',
   'privacy.html',
   'manifest.webmanifest',
   'css/style.css',
@@ -36,6 +37,7 @@ const FICHIERS = [
   'js/calcul.js',
   'js/regles.js',
   'js/avis.js',
+  'js/mowakelin.js',
   'assets/favicon.svg',
   'assets/favicon-32.png',
   'assets/apple-touch-icon.png',

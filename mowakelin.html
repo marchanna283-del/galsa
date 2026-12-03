@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>الموكلين والتوكيلات | جلسة</title>
+  <meta name="description" content="سجل التوكيلات والموكلين: رقم التوكيل والحرف والسنة ومكتب التوثيق ورقم الحافظة، كله في مكان واحد على موبايلك.">
+  <!-- Aperçu du lien partagé (WhatsApp, Facebook, X) : URL absolues obligatoires -->
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ar_EG">
+  <meta property="og:site_name" content="جلسة Galsa">
+  <meta property="og:title" content="الموكلين والتوكيلات | جلسة">
+  <meta property="og:description" content="سجل التوكيلات والموكلين: رقم التوكيل والحرف والسنة ومكتب التوثيق ورقم الحافظة، كله في مكان واحد على موبايلك.">
+  <meta property="og:url" content="https://marchanna283-del.github.io/galsa/mowakelin.html">
+  <meta property="og:image" content="https://marchanna283-del.github.io/galsa/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="جلسة Galsa: حوّل رسائل المحكمة لأجندة منظمة وتنبيهات تلقائية على واتساب">
+  <meta name="twitter:card" content="summary_large_image">
+  <!-- Icône du site (chemins relatifs : fonctionne dans le sous-dossier /galsa/ de GitHub Pages) -->
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <!-- Application installable (PWA) : manifest + réglages iPhone -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="جلسة">
+  <meta name="theme-color" content="#0f766e">
+  <!-- Thème clair / nuit : appliqué avant le CSS pour éviter un flash blanc -->
+  <script src="js/theme.js"></script>
+  <!-- Service worker et bouton « نزّل التطبيق » (communs à toutes les pages) -->
+  <script src="js/pwa.js" defer></script>
+  <!-- Polices : Cairo (arabe) + Inter (latin, chiffres) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+
+  <!-- Styles propres au registre des procurations (le design commun est dans css/style.css) -->
+  <style>
+    .registre { padding-block: var(--space-8) var(--space-12); }
+
+    /* ---------- Recherche ---------- */
+    .recherche { margin-block-end: var(--space-5); }
+    .recherche input[type="search"]::-webkit-search-cancel-button { cursor: pointer; }
+    .resultats { margin-block-start: var(--space-3); }
+    .resultats-resume { margin: 0 0 var(--space-2); font-size: var(--font-size-sm); font-weight: 600; color: var(--color-text-muted); }
+    .resultat {
+      display: block;
+      width: 100%;
+      padding: var(--space-3) var(--space-4);
+      font-family: inherit;
+      font-size: var(--font-size-sm);
+      text-align: start;
+      background-color: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius);
+      color: var(--color-text);
+      cursor: pointer;
+    }
+    .resultat:hover { border-color: var(--color-accent); }
+    .resultat:focus-visible { outline: none; border-color: var(--color-accent); box-shadow: var(--ring); }
+    .resultat strong { display: block; color: var(--color-heading); font-size: var(--font-size-base); }
+    .resultat .badge { margin-inline-start: var(--space-2); vertical-align: middle; }
+    .resultat.is-annule strong { color: var(--color-text-muted); }
+
+    /* ---------- Onglets (contrôle segmenté) ---------- */
+    .onglets {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: var(--space-1);
+      padding: var(--space-1);
+      background-color: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-xs);
+      margin-block-end: var(--space-5);
+    }
+    .onglet {
+      font-family: inherit;
+      font-size: var(--font-size-sm);
+      font-weight: 700;
+      min-height: 44px;
+      border: none;
+      border-radius: var(--radius-sm);
+      background: none;
+      color: var(--color-text);
+      cursor: pointer;
+    }
+    .onglet:hover { background-color: var(--color-hover-bg); color: var(--color-heading); }
+    .onglet[aria-selected="true"] { background-color: var(--color-accent-soft); color: var(--color-accent); }
+    .onglet:focus-visible { outline: none; box-shadow: var(--ring); }
+    .onglet-compte { font-weight: 600; color: var(--color-text-muted); margin-inline-start: var(--space-1); }
+    .panneau:focus { outline: none; }
+    .panneau-entete { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-block-end: var(--space-4); }
+    .panneau-entete h2 { margin: 0; font-size: var(--font-size-lg); }
+    .carte-form { margin-block-end: var(--space-5); scroll-margin-top: 80px; }
+    .grille-ref { display: grid; grid-template-columns: 1.6fr 1fr 1.2fr; gap: var(--space-3); }
+    .champ-suite { margin-block-start: var(--space-2); }
+    .groupe-clients { border: none; padding: 0; margin-inline: 0; min-width: 0; }
+    .groupe-clients legend { padding: 0; }
+    .choix-clients { display: grid; gap: var(--space-1); max-height: 240px; overflow-y: auto; }
+    .choix-clients:empty { display: none; }
+    .case {
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+      min-height: 44px;
+      padding-inline: var(--space-3);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-sm);
+      background-color: var(--color-input-bg);
+      color: var(--color-heading);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .case:has(input:checked) { border-color: var(--color-accent); background-color: var(--color-accent-soft); }
+    .case input { width: 1.1rem; height: 1.1rem; accent-color: var(--color-accent); flex-shrink: 0; }
+    .case small { font-weight: 400; color: var(--color-text-muted); }
+    #btn-nouveau-client { margin-block-start: var(--space-2); }
+    .nouveau-client { margin-block-start: var(--space-3); padding: var(--space-4); border: 1px dashed var(--color-border-input); border-radius: var(--radius); }
+    .form-boutons { display: flex; gap: var(--space-3); }
+    .form-boutons .btn-primary { flex: 1; }
+
+    /* ---------- Filtre ---------- */
+    .filtres { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-end: var(--space-4); }
+    .filtre {
+      font-family: inherit;
+      font-size: var(--font-size-sm);
+      font-weight: 600;
+      min-height: 40px;
+      padding-inline: var(--space-4);
+      border: 1px solid var(--color-border-input);
+      border-radius: var(--radius-full);
+      background-color: var(--color-surface);
+      color: var(--color-heading);
+      cursor: pointer;
+    }
+    .filtre:hover { border-color: var(--color-accent); color: var(--color-accent); }
+    .filtre[aria-pressed="true"] { background-color: var(--color-accent-soft); border-color: var(--color-accent); color: var(--color-accent); }
+    .filtre span { color: var(--color-text-muted); }
+
+    /* ---------- Cartes de procuration ---------- */
+    .liste { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+    .tawkil {
+      background-color: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius);
+      padding: var(--space-4);
+      box-shadow: var(--shadow-xs);
+      scroll-margin-top: 80px;
+    }
+    .tawkil.is-new { animation: flash 2s ease; }
+    @keyframes flash { 0%, 40% { border-color: var(--color-accent); box-shadow: var(--ring); } }
+    .tawkil-entete { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); }
+    .tawkil-titre { margin: 0; font-size: var(--font-size-base); font-weight: 800; }
+    .tawkil p { margin: var(--space-1) 0 0; font-size: var(--font-size-sm); }
+    .tawkil-meta { color: var(--color-text); }
+    .tawkil-clients { color: var(--color-heading); font-weight: 600; display: flex; gap: var(--space-2); align-items: baseline; }
+    .tawkil-clients .icon { width: 1rem; height: 1rem; flex-shrink: 0; color: var(--color-accent); align-self: center; }
+    .tawkil-notes { color: var(--color-text-muted); white-space: pre-line; }
+    .tawkil-actions { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin-block-start: var(--space-3); padding-block-start: var(--space-3); border-block-start: 1px solid var(--color-border); }
+    .tawkil-actions .btn-link { font-size: var(--font-size-sm); }
+    .btn-link-danger { color: var(--color-danger); }
+    .btn-link-danger:hover { color: var(--color-danger-hover); }
+    /* Procuration annulée : grisée (couleurs, pas d'opacité, pour garder le contraste) */
+    .tawkil.is-annule { background-color: var(--color-bg); border-style: dashed; border-color: var(--color-border-input); box-shadow: none; }
+    .tawkil.is-annule .tawkil-titre { color: var(--color-text-muted); }
+    .tawkil.is-annule .tawkil-meta,
+    .tawkil.is-annule .tawkil-clients { color: var(--color-text-muted); }
+    .tawkil.is-annule .tawkil-clients .icon { color: var(--color-text-muted); }
+    .badge-annule { background-color: var(--color-surface); border-color: var(--color-border-input); color: var(--color-text-muted); }
+
+    /* Confirmation dans la page (pas de confirm() du navigateur) */
+    .confirm { margin-block-start: var(--space-3); padding: var(--space-4); border: 1px solid var(--color-danger-line); border-radius: var(--radius); background-color: var(--color-danger-soft); }
+    .confirm p { margin: 0 0 var(--space-3); color: var(--color-heading); }
+    .confirm-boutons { display: flex; gap: var(--space-3); }
+    .confirm-boutons .btn { flex: 1; }
+
+    /* ---------- Clients ---------- */
+    .grille-2 { display: grid; gap: 0 var(--space-3); }
+    .client-item {
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+      width: 100%;
+      min-height: 64px;
+      padding: var(--space-3) var(--space-4);
+      font-family: inherit;
+      text-align: start;
+      background-color: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-xs);
+      color: var(--color-text);
+      cursor: pointer;
+    }
+    .client-item:hover { border-color: var(--color-accent); }
+    .client-item:focus-visible { outline: none; border-color: var(--color-accent); box-shadow: var(--ring); }
+    .client-initiale { flex-shrink: 0; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background-color: var(--color-accent-soft); color: var(--color-accent); font-weight: 800; }
+    .client-texte { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.5; }
+    .client-texte strong { color: var(--color-heading); }
+    .client-texte small { color: var(--color-text-muted); font-size: var(--font-size-sm); overflow-wrap: anywhere; }
+    .client-chevron { color: var(--color-text-muted); flex-shrink: 0; }
+
+    .fiche:focus { outline: none; }
+    .fiche-retour { margin-block-end: var(--space-3); }
+    .fiche-nom { margin: 0 0 var(--space-3); font-size: var(--font-size-xl); }
+    .fiche-infos { display: grid; grid-template-columns: auto 1fr; gap: var(--space-1) var(--space-4); margin: 0; font-size: var(--font-size-sm); }
+    .fiche-infos dt { color: var(--color-text-muted); }
+    .fiche-infos dd { margin: 0; color: var(--color-heading); font-weight: 600; overflow-wrap: anywhere; }
+    .fiche-section { font-size: var(--font-size-base); margin: var(--space-6) 0 var(--space-3); }
+
+    /* Audience de l'agenda sur la fiche client */
+    .jalsa { display: flex; gap: var(--space-3); align-items: center; background-color: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius); padding: var(--space-3) var(--space-4); font-size: var(--font-size-sm); }
+    .jalsa-date { flex-shrink: 0; min-width: 72px; text-align: center; font-weight: 800; color: var(--color-accent); background-color: var(--color-accent-soft); border-radius: var(--radius-sm); padding: var(--space-1) var(--space-2); }
+    .jalsa-texte { flex: 1; min-width: 0; margin: 0; }
+    .jalsa-texte strong { color: var(--color-heading); }
+    .jalsa.is-past .jalsa-date { color: var(--color-text-muted); background-color: var(--color-bg); }
+
+    /* ---------- Classeurs (الحوافظ) ---------- */
+    .reglage { margin-block-end: var(--space-5); }
+    .reglage-ligne { display: flex; gap: var(--space-3); }
+    .reglage-ligne .form-control { max-width: 140px; }
+    .reglage-ok { margin: var(--space-2) 0 0; font-size: var(--font-size-sm); font-weight: 600; color: var(--color-accent); }
+    .hafza { background-color: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius); box-shadow: var(--shadow-xs); }
+    .hafza-bouton {
+      display: block;
+      width: 100%;
+      padding: var(--space-4);
+      font-family: inherit;
+      text-align: start;
+      background: none;
+      border: none;
+      border-radius: var(--radius);
+      color: var(--color-text);
+      cursor: pointer;
+    }
+    .hafza-bouton:hover .hafza-titre { color: var(--color-accent); }
+    .hafza-bouton:focus-visible { outline: none; box-shadow: var(--ring); }
+    .hafza-ligne { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+    .hafza-titre { font-weight: 800; color: var(--color-heading); }
+    .hafza-compte { font-weight: 700; color: var(--color-heading); white-space: nowrap; }
+    .hafza-chevron { display: inline-block; margin-inline-start: var(--space-2); color: var(--color-text-muted); transition: transform var(--transition); }
+    .hafza-bouton[aria-expanded="true"] .hafza-chevron { transform: rotate(-90deg); }
+    .barre { display: block; height: 8px; margin-block: var(--space-2); border-radius: var(--radius-full); background-color: var(--color-border); overflow: hidden; }
+    .barre span { display: block; height: 100%; border-radius: inherit; background-color: var(--color-primary); }
+    .hafza.is-presque .barre span,
+    .hafza.is-plein .barre span { background-color: var(--color-danger); }
+    .hafza-etat { display: block; font-size: var(--font-size-sm); color: var(--color-text-muted); }
+    .hafza.is-presque .hafza-etat,
+    .hafza.is-plein .hafza-etat { color: var(--color-danger); font-weight: 700; }
+    .hafza-contenu { padding: 0 var(--space-4) var(--space-4); }
+    .hafza-contenu .tawkil { box-shadow: none; }
+
+    /* Avertissement « classeur plein » dans le formulaire */
+    .avert { margin-block-start: var(--space-2); padding: var(--space-3); border: 1px solid var(--color-border-input); border-radius: var(--radius-sm); background-color: var(--color-bg); font-size: var(--font-size-sm); }
+    .avert p { margin: 0; color: var(--color-heading); }
+    .avert.is-plein { border-color: var(--color-danger-line); background-color: var(--color-danger-soft); }
+    .avert.is-plein p { color: var(--color-danger); font-weight: 700; }
+    .avert .btn { margin-block-start: var(--space-2); }
+
+    /* ---------- Outils de démo ---------- */
+    .outils { margin-block-start: var(--space-12); padding-block-start: var(--space-6); border-block-start: 1px solid var(--color-border); }
+    .outils-titre { font-size: var(--font-size-lg); }
+    .outils-boutons { display: flex; flex-direction: column; gap: var(--space-2); }
+    .outils-boutons .btn { gap: var(--space-2); }
+    .statut-outils { margin: 0 0 var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius); border: 1px solid var(--color-accent-soft-2); background-color: var(--color-accent-soft); color: var(--color-accent); font-size: var(--font-size-sm); font-weight: 600; }
+    #btn-reset { margin-block-start: var(--space-2); }
+
+    .vide { text-align: center; color: var(--color-text-muted); padding: var(--space-6); border: 1px dashed var(--color-border-input); border-radius: var(--radius); background-color: var(--color-surface); margin: 0; }
+    @media (min-width: 640px) {
+      .grille-2 { grid-template-columns: 1fr 1fr; }
+      .outils-boutons { flex-direction: row; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- En-tête collant (styles communs dans style.css) -->
+  <header class="site-header">
+    <div class="container site-header-inner">
+      <a href="index.html" class="brand" aria-label="جلسة Galsa، الصفحة الرئيسية">
+        <span class="brand-tile" aria-hidden="true">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M12 4v16M8 20h8M5 7h14"/><path d="M5 7l-3 7a3 3 0 0 0 6 0z"/><path d="M19 7l-3 7a3 3 0 0 0 6 0z"/></svg>
+        </span>
+        <span>جلسة <span class="brand-latin">Galsa</span></span>
+      </a>
+      <nav class="site-nav" aria-label="القائمة الرئيسية">
+        <a href="index.html">الرئيسية</a>
+        <a href="demo.html">الديمو</a>
+        <a href="calcul.html">حاسبة الطعن</a>
+        <a href="mowakelin.html" aria-current="page">الموكلين</a>
+        <a href="avis.html">اقترح علينا</a>
+      </nav>
+      <div class="header-actions">
+        <!-- Installer l'application : affiché par js/pwa.js seulement si c'est possible -->
+        <button type="button" class="install-btn" data-install title="نزّل التطبيق" hidden>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11M7.5 10.5L12 15l4.5-4.5"/><path d="M4.5 15.5v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3"/></svg>
+          <span class="install-label">نزّل التطبيق</span>
+        </button>
+        <!-- Bascule clair / nuit (libellé mis à jour par js/theme.js) -->
+        <button type="button" class="theme-toggle" id="theme-toggle" aria-label="الوضع الليلي">
+          <svg class="icon icon-lune" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/></svg>
+          <svg class="icon icon-soleil" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></svg>
+        </button>
+        <a href="demo.html" class="btn btn-primary btn-sm">جرّب الديمو</a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Bande de contexte -->
+  <section class="page-band">
+    <div class="container">
+      <span class="eyebrow">
+        <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4 4v13H7z"/><path d="M14 3.5v4h4M10 12h5M10 15.5h5"/></svg>
+        سجل التوكيلات
+      </span>
+      <h1>الموكلين والتوكيلات</h1>
+      <p class="page-band-lead">كل توكيل برقمه وحرفه وسنته ومكتب التوثيق، ومتشال في أنهي حافظة. تلاقيه في ثانية.</p>
+      <p class="page-band-note">ديمو تجريبي: البيانات بتتحفظ على جهازك بس، ومفيش حاجة بتتبعت لأي حد.</p>
+    </div>
+  </section>
+
+  <main class="container container-narrow registre">
+
+    <!-- Recherche unique : clients, numéro, lettre, année, classeur, bureau -->
+    <div class="recherche" role="search">
+      <label class="form-label" for="recherche">دوّر في السجل</label>
+      <div class="input-icon">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+        <input class="form-control" type="search" id="recherche" autocomplete="off" enterkeyhint="search" placeholder="اسم الموكل، رقم التوكيل، الحرف، السنة، الحافظة أو المكتب" aria-describedby="resultats-resume">
+      </div>
+      <div class="resultats" id="resultats" hidden>
+        <p class="resultats-resume" id="resultats-resume" role="status"></p>
+        <ul class="liste" id="liste-resultats"></ul>
+      </div>
+    </div>
+
+    <!-- Onglets : géré par js/mowakelin.js (flèches du clavier, aria-selected) -->
+    <div class="onglets" role="tablist" aria-label="أقسام السجل">
+      <button type="button" class="onglet" role="tab" id="onglet-tawkilat" aria-controls="panneau-tawkilat" aria-selected="true">التوكيلات<span class="onglet-compte" id="compte-tawkilat"></span></button>
+      <button type="button" class="onglet" role="tab" id="onglet-mowakelin" aria-controls="panneau-mowakelin" aria-selected="false" tabindex="-1">الموكلين<span class="onglet-compte" id="compte-mowakelin"></span></button>
+      <button type="button" class="onglet" role="tab" id="onglet-hawafez" aria-controls="panneau-hawafez" aria-selected="false" tabindex="-1">الحوافظ<span class="onglet-compte" id="compte-hawafez"></span></button>
+    </div>
+
+    <!-- Onglet 1 : procurations -->
+    <section class="panneau" role="tabpanel" id="panneau-tawkilat" aria-labelledby="onglet-tawkilat" tabindex="-1">
+      <div class="panneau-entete">
+        <h2>التوكيلات</h2>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-ajout-tawkil" aria-expanded="false" aria-controls="carte-tawkil">+ إضافة توكيل</button>
+      </div>
+
+      <!-- Formulaire d'ajout / de modification (rempli par mowakelin.js en mode édition) -->
+      <div class="card card-accent carte-form" id="carte-tawkil" hidden>
+        <h3 class="card-title" id="titre-form-tawkil">إضافة توكيل</h3>
+        <form id="form-tawkil" novalidate>
+          <div class="grille-ref">
+            <div class="form-group">
+              <label class="form-label" for="t-numero">رقم التوكيل</label>
+              <input class="form-control" id="t-numero" name="numero" inputmode="numeric" autocomplete="off">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="t-lettre">الحرف</label>
+              <!-- Liste des lettres + saisie libre (une seule lettre arabe) -->
+              <input class="form-control" id="t-lettre" name="lettre" list="lettres" maxlength="2" autocomplete="off">
+              <datalist id="lettres"></datalist>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="t-annee">السنة</label>
+              <input class="form-control" id="t-annee" name="annee" inputmode="numeric" maxlength="4" autocomplete="off">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="t-date">تاريخ التوكيل</label>
+            <input class="form-control" type="date" id="t-date" name="date">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="t-type">نوع التوكيل</label>
+            <select class="form-control" id="t-type" name="type"></select>
+            <!-- Type personnalisé : affiché si « نوع تاني » est choisi, mémorisé à l'enregistrement -->
+            <input class="form-control champ-suite" id="t-type-autre" name="typeAutre" autocomplete="off" placeholder="اكتب نوع التوكيل" aria-label="نوع التوكيل (نوع تاني)" hidden>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="t-bureau">مكتب التوثيق</label>
+            <input class="form-control" id="t-bureau" name="bureau" autocomplete="off" placeholder="مثال: مكتب توثيق سيدي جابر">
+          </div>
+
+          <fieldset class="form-group groupe-clients" id="groupe-clients">
+            <legend class="form-label">الموكلين <span class="text-muted">(واحد أو أكتر)</span></legend>
+            <div class="choix-clients" id="choix-clients"><!-- Cases à cocher générées par mowakelin.js --></div>
+            <p class="form-hint" id="choix-clients-vide">لسه مفيش موكلين. ضيف موكل جديد من هنا.</p>
+            <button type="button" class="btn-link" id="btn-nouveau-client" aria-expanded="false" aria-controls="nouveau-client">+ موكل جديد</button>
+            <!-- Création rapide d'un client sans quitter le formulaire -->
+            <div class="nouveau-client" id="nouveau-client" hidden>
+              <div class="form-group">
+                <label class="form-label" for="nc-nom">اسم الموكل</label>
+                <input class="form-control" id="nc-nom" autocomplete="off">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="nc-adresse">العنوان</label>
+                <input class="form-control" id="nc-adresse" autocomplete="off">
+              </div>
+              <p class="form-error" id="nc-erreur" role="alert" hidden></p>
+              <button type="button" class="btn btn-outline btn-sm" id="nc-ajouter">أضف الموكل</button>
+            </div>
+          </fieldset>
+
+          <div class="form-group">
+            <label class="form-label" for="t-hafza">رقم الحافظة</label>
+            <input class="form-control" id="t-hafza" name="hafza" inputmode="numeric" autocomplete="off" aria-describedby="avert-hafza">
+            <!-- Classeur plein ou presque : avertissement + classeur suggéré (n'empêche pas l'enregistrement) -->
+            <div class="avert" id="avert-hafza" role="status" hidden>
+              <p id="avert-hafza-texte"></p>
+              <button type="button" class="btn btn-outline btn-sm" id="btn-hafza-suggeree" hidden></button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="t-notes">ملاحظات <span class="text-muted">(اختياري)</span></label>
+            <textarea class="form-control" id="t-notes" name="notes" rows="2"></textarea>
+          </div>
+
+          <p class="form-error" id="erreur-tawkil" role="alert" hidden></p>
+
+          <div class="form-boutons">
+            <button type="submit" class="btn btn-primary" id="btn-sauver-tawkil">احفظ التوكيل</button>
+            <button type="button" class="btn btn-outline" id="btn-annuler-tawkil">إلغاء</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Filtre par statut (boutons à bascule, aria-pressed) -->
+      <div class="filtres" role="group" aria-label="اعرض">
+        <button type="button" class="filtre" data-filtre="tous" aria-pressed="true">الكل <span data-compte="tous"></span></button>
+        <button type="button" class="filtre" data-filtre="sari" aria-pressed="false">ساري <span data-compte="sari"></span></button>
+        <button type="button" class="filtre" data-filtre="malghi" aria-pressed="false">ملغي <span data-compte="malghi"></span></button>
+      </div>
+
+      <p class="vide" id="vide-tawkilat">لسه مفيش توكيلات. اضغط «إضافة توكيل».</p>
+      <ul class="liste" id="liste-tawkilat"></ul>
+    </section>
+
+    <!-- Onglet 2 : clients -->
+    <section class="panneau" role="tabpanel" id="panneau-mowakelin" aria-labelledby="onglet-mowakelin" tabindex="-1" hidden>
+      <div class="panneau-entete">
+        <h2>الموكلين</h2>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-ajout-client" aria-expanded="false" aria-controls="carte-client">+ إضافة موكل</button>
+      </div>
+
+      <!-- Formulaire client (ajout et modification) -->
+      <div class="card card-accent carte-form" id="carte-client" hidden>
+        <h3 class="card-title" id="titre-form-client">إضافة موكل</h3>
+        <form id="form-client" novalidate>
+          <div class="form-group">
+            <label class="form-label" for="c-nom">الاسم</label>
+            <input class="form-control" id="c-nom" name="nom" autocomplete="off">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="c-adresse">العنوان</label>
+            <input class="form-control" id="c-adresse" name="adresse" autocomplete="off">
+          </div>
+          <div class="grille-2">
+            <div class="form-group">
+              <label class="form-label" for="c-mobile">الموبايل <span class="text-muted">(اختياري)</span></label>
+              <input class="form-control ltr" id="c-mobile" name="mobile" type="tel" inputmode="tel" dir="ltr" autocomplete="off">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="c-carte">رقم البطاقة <span class="text-muted">(اختياري)</span></label>
+              <input class="form-control ltr" id="c-carte" name="carte" inputmode="numeric" dir="ltr" autocomplete="off">
+            </div>
+          </div>
+          <p class="form-error" id="erreur-client" role="alert" hidden></p>
+          <div class="form-boutons">
+            <button type="submit" class="btn btn-primary" id="btn-sauver-client">احفظ الموكل</button>
+            <button type="button" class="btn btn-outline" id="btn-annuler-client">إلغاء</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Liste des clients -->
+      <div id="vue-clients">
+        <p class="vide" id="vide-mowakelin">لسه مفيش موكلين. اضغط «إضافة موكل».</p>
+        <ul class="liste" id="liste-mowakelin"></ul>
+      </div>
+
+      <!-- Fiche d'un client : ses procurations + ses audiences de l'agenda de la démo -->
+      <div class="fiche" id="fiche-client" tabindex="-1" hidden>
+        <button type="button" class="btn-link fiche-retour" id="btn-retour-clients">→ كل الموكلين</button>
+        <div class="card fiche-carte">
+          <h3 class="fiche-nom" id="fiche-nom"></h3>
+          <dl class="fiche-infos" id="fiche-infos"></dl>
+          <div class="tawkil-actions">
+            <button type="button" class="btn-link" id="fiche-modifier">تعديل</button>
+            <button type="button" class="btn-link btn-link-danger" id="fiche-supprimer" aria-expanded="false" aria-controls="fiche-confirm">حذف</button>
+          </div>
+          <div class="confirm" id="fiche-confirm" hidden>
+            <p><strong>متأكد؟ </strong><span id="fiche-confirm-texte"></span></p>
+            <div class="confirm-boutons">
+              <button type="button" class="btn btn-danger" id="fiche-oui">أيوه، امسح</button>
+              <button type="button" class="btn btn-outline" id="fiche-non">لأ، رجوع</button>
+            </div>
+          </div>
+        </div>
+
+        <h3 class="fiche-section">التوكيلات <span class="text-muted" id="fiche-nb-tawkilat"></span></h3>
+        <p class="vide" id="fiche-vide-tawkilat">مفيش توكيلات للموكل ده.</p>
+        <ul class="liste" id="fiche-tawkilat"></ul>
+
+        <h3 class="fiche-section">الجلسات في الأجندة <span class="text-muted" id="fiche-nb-jalasat"></span></h3>
+        <p class="vide" id="fiche-vide-jalasat">مفيش جلسات في <a href="demo.html#agenda">أجندة الديمو</a> باسم الموكل ده (خانة «الموكل»).</p>
+        <ul class="liste" id="fiche-jalasat"></ul>
+      </div>
+    </section>
+
+    <!-- Onglet 3 : classeurs (الحوافظ) -->
+    <section class="panneau" role="tabpanel" id="panneau-hawafez" aria-labelledby="onglet-hawafez" tabindex="-1" hidden>
+      <div class="panneau-entete"><h2>الحوافظ</h2></div>
+
+      <!-- Réglage : nombre de procurations que peut contenir un classeur -->
+      <form class="card reglage" id="form-capacite" novalidate>
+        <label class="form-label" for="capacite">سعة الحافظة</label>
+        <div class="reglage-ligne">
+          <input class="form-control" id="capacite" name="capacite" inputmode="numeric" autocomplete="off" aria-describedby="capacite-aide">
+          <button type="submit" class="btn btn-outline">احفظ</button>
+        </div>
+        <small class="form-hint" id="capacite-aide">عدد التوكيلات اللي تساعها الحافظة الواحدة (أرقام بس).</small>
+        <p class="form-error" id="erreur-capacite" role="alert" hidden></p>
+        <p class="reglage-ok" id="capacite-ok" role="status" hidden>اتحفظت السعة ✓</p>
+      </form>
+
+      <p class="vide" id="vide-hawafez">لسه مفيش حوافظ. رقم الحافظة بيتكتب في كل توكيل.</p>
+      <ul class="liste" id="liste-hawafez"></ul>
+    </section>
+
+    <!-- Démo : exemples fictifs, export JSON, effacement (confirmation dans la page) -->
+    <section class="outils" aria-labelledby="titre-outils">
+      <h2 class="outils-titre" id="titre-outils">بيانات الديمو</h2>
+      <div class="outils-boutons">
+        <button type="button" class="btn btn-outline btn-block-mobile" id="btn-exemples">حمّل أمثلة</button>
+        <button type="button" class="btn btn-outline btn-block-mobile" id="btn-exporter">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11M7.5 10.5L12 15l4.5-4.5"/><path d="M4.5 15.5v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3"/></svg>
+          صدّر بياناتك
+        </button>
+      </div>
+      <p class="form-hint">الأمثلة أسماء وأرقام وهمية. «صدّر بياناتك» بينزّل ملف فيه الأجندة والموكلين والتوكيلات.</p>
+      <p class="statut-outils" id="statut-outils" role="status" hidden></p>
+
+      <button type="button" class="btn-link btn-link-danger" id="btn-reset" aria-expanded="false" aria-controls="confirm-reset">امسح بيانات الديمو</button>
+      <div class="confirm" id="confirm-reset" hidden>
+        <p><strong>متأكد؟</strong> ده هيمسح كل الجلسات والموكلين والتوكيلات وبيانات الديمو المحفوظة على الجهاز ده، ومش هينفع ترجّعها.</p>
+        <div class="confirm-boutons">
+          <button type="button" class="btn btn-danger" id="btn-reset-oui">أيوه، امسح</button>
+          <button type="button" class="btn btn-outline" id="btn-reset-non">لأ، رجوع</button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Pied de page fin (styles communs dans style.css) -->
+  <footer class="site-footer">
+    <div class="container site-footer-inner">
+      <a href="index.html" class="brand" aria-label="جلسة Galsa، الصفحة الرئيسية">
+        <span class="brand-tile" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M12 4v16M8 20h8M5 7h14"/><path d="M5 7l-3 7a3 3 0 0 0 6 0z"/><path d="M19 7l-3 7a3 3 0 0 0 6 0z"/></svg></span>
+        <span>جلسة <span class="brand-latin">Galsa</span></span>
+      </a>
+      <nav class="footer-links" aria-label="روابط">
+        <a href="index.html">الرئيسية</a>
+        <a href="demo.html">الديمو</a>
+        <a href="calcul.html">حاسبة الطعن</a>
+        <a href="avis.html">اقترح علينا</a>
+      </nav>
+      <p class="footer-meta">
+        <span class="footer-disclaimer">جلسة أداة تنظيمية ولا تغني عن مراجعة المحامي.</span>
+        © ٢٠٢٦ جلسة · <a class="lien-discret" href="privacy.html">الخصوصية</a>
+      </p>
+    </div>
+  </footer>
+
+  <script src="js/mowakelin.js"></script>
+</body>
+</html>

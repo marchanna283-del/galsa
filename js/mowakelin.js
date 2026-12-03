@@ -1,0 +1,1362 @@
+/* =========================================================
+   Galsa — Registre des procurations (mowakelin.html)
+
+   1. Données : clients et procurations dans localStorage (clés « galsa- »).
+   2. Outils : chiffres arabes / occidentaux, libellés lisibles.
+   3. Onglets « التوكيلات » / « الموكلين » / « الحوافظ ».
+   4. Formulaire « إضافة توكيل » (ajout et modification), création
+      rapide d'un client, types de procuration personnalisés mémorisés.
+   5. Liste des procurations : filtre الكل / ساري / ملغي, boutons
+      تعديل, « علّم كملغي » / « رجّعه ساري », suppression confirmée
+      dans la page (jamais de confirm()).
+   6. Clients : fiche (الاسم، العنوان، الموبايل، رقم البطاقة) avec ses
+      procurations et ses audiences de l'agenda de la démo (champ الموكل).
+   7. Classeurs (الحوافظ) : capacité réglable (100 par défaut), remplissage,
+      alertes à 90 % et 100 %, classeur suivant suggéré s'il est plein.
+   8. Recherche unique (nom, numéro, lettre, année, classeur, bureau),
+      chiffres arabes ou occidentaux, sans tenir compte de أ/إ/ا, ة/ه, ى/ي.
+   9. Démo : « حمّل أمثلة » (données FICTIVES), « صدّر بياناتك » (JSON),
+      « امسح بيانات الديمو » (même effacement que demo.html).
+  10. Tests : console → galsaTesterMowakelin(), ou mowakelin.html?tests
+
+   Aucune donnée ne quitte le téléphone. Le dépôt est public :
+   uniquement des données FICTIVES dans ce fichier.
+   ========================================================= */
+
+(function () {
+  'use strict';
+
+  /* ---------------------------------------------------------
+     1. Stockage localStorage (protégé : navigation privée, etc.)
+     ---------------------------------------------------------
+     Si une clé est ajoutée ici, l'ajouter aussi à CLES_REGISTRE
+     dans js/demo.js (bouton « امسح بيانات الديمو »).
+     --------------------------------------------------------- */
+
+  const CLES = {
+    clients: 'galsa-clients',              // [{ id, nom, adresse, mobile, carte }]
+    procurations: 'galsa-procurations',    // [{ id, numero, lettre, annee, date, type, bureau, clients: [id], hafza, notes, annule }]
+    types: 'galsa-types-procuration',      // types personnalisés ajoutés par l'avocat
+    capacite: 'galsa-capacite-classeur'    // nombre de procurations par classeur
+  };
+
+  function lire(cle, parDefaut) {
+    try {
+      const valeur = JSON.parse(localStorage.getItem(cle));
+      return valeur === null ? parDefaut : valeur;
+    } catch (e) {
+      return parDefaut;
+    }
+  }
+
+  function ecrire(cle, valeur) {
+    try {
+      localStorage.setItem(cle, JSON.stringify(valeur));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function lireListe(cle) {
+    const liste = lire(cle, []);
+    return Array.isArray(liste) ? liste : [];
+  }
+
+  const lireClients = function () { return lireListe(CLES.clients); };
+  const lireProcurations = function () { return lireListe(CLES.procurations); };
+  const sauverClients = function (l) { return ecrire(CLES.clients, l); };
+  const sauverProcurations = function (l) { return ecrire(CLES.procurations, l); };
+
+  function nouvelId(prefixe) {
+    return prefixe + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  }
+
+  /* ---------------------------------------------------------
+     2. Outils : chiffres et libellés
+     --------------------------------------------------------- */
+
+  // Chiffres arabes-indiens (٠-٩) et persans (۰-۹) → chiffres occidentaux
+  function chiffresOccidentaux(texte) {
+    return String(texte == null ? '' : texte)
+      .replace(/[٠-٩]/g, function (c) { return String(c.charCodeAt(0) - 0x0660); })
+      .replace(/[۰-۹]/g, function (c) { return String(c.charCodeAt(0) - 0x06F0); });
+  }
+
+  // Texte comparable : chiffres occidentaux, sans tachkil ni tatweel,
+  // أ/إ/آ/ٱ → ا, ة → ه, ى → ي, espaces simples, minuscules (latin)
+  function normaliserTexte(texte) {
+    return chiffresOccidentaux(texte)
+      .replace(/[\u064B-\u065F\u0670]/g, '')     // tachkil
+      .replace(/\u0640/g, '')                      // tatweel
+      .replace(/[أإآٱ]/g, 'ا')
+      .replace(/ة/g, 'ه')
+      .replace(/ى/g, 'ي')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+  }
+
+  // Chiffres occidentaux → chiffres arabes (affichage)
+  function enChiffresArabes(valeur) {
+    return String(valeur).replace(/\d/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'[d]; });
+  }
+
+  // Chiffres seuls, zéros initiaux gardés (téléphone, carte d'identité)
+  function chiffresSeuls(valeur) {
+    return chiffresOccidentaux(valeur).replace(/\D/g, '');
+  }
+
+  // Champ « chiffres uniquement » : on retire tout le reste (espaces, lettres…)
+  function nombreSaisi(valeur) {
+    return chiffresOccidentaux(valeur).replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+  }
+
+  // « 2026-12-03 » → « ٣/١٢/٢٠٢٦ »
+  function dateLisible(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    if (!m) return '';
+    return enChiffresArabes(parseInt(m[3], 10) + '/' + parseInt(m[2], 10) + '/' + m[1]);
+  }
+
+  // « توكيل رقم ١٢٣٤ حرف أ لسنة ٢٠٢٦ »
+  function titreProcuration(p) {
+    return 'توكيل رقم ' + enChiffresArabes(p.numero) + ' حرف ' + p.lettre + ' لسنة ' + enChiffresArabes(p.annee);
+  }
+
+  // « سيدي جابر » → « مكتب توثيق سيدي جابر » ; un nom déjà complet reste tel quel
+  function libelleBureau(bureau) {
+    const b = String(bureau || '').trim();
+    if (!b) return '';
+    return /^مكتب/.test(b) ? b : 'مكتب توثيق ' + b;
+  }
+
+  function libelleHafza(numero) {
+    return 'الحافظة رقم ' + enChiffresArabes(numero);
+  }
+
+  // Noms des clients d'une procuration, dans l'ordre choisi
+  function nomsClients(p, clients) {
+    return (p.clients || [])
+      .map(function (id) { const c = clients.find(function (x) { return x.id === id; }); return c ? c.nom : null; })
+      .filter(Boolean);
+  }
+
+  // Ligne « عام قضايا · مكتب توثيق ... · الحافظة رقم ٧ · بتاريخ ... »
+  // (point médian plutôt que tiret cadratin, règle de la charte)
+  function ligneMeta(p) {
+    return [p.type, libelleBureau(p.bureau), libelleHafza(p.hafza), p.date ? 'بتاريخ ' + dateLisible(p.date) : '']
+      .filter(Boolean).join(' · ');
+  }
+
+  // Création d'un élément avec classe et texte (jamais d'innerHTML avec des données saisies)
+  function creer(tag, classe, texte) {
+    const e = document.createElement(tag);
+    if (classe) e.className = classe;
+    if (texte != null) e.textContent = texte;
+    return e;
+  }
+
+  const ICONE_PERSONNES = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.2a6.5 6.5 0 0 1 3 5.8"/></svg>';
+
+  /* ---------------------------------------------------------
+     3. Onglets (motif ARIA « tabs » : flèches, Début, Fin)
+     --------------------------------------------------------- */
+
+  const onglets = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
+
+  function activerOnglet(onglet, donnerFocus) {
+    onglets.forEach(function (o) {
+      const actif = o === onglet;
+      o.setAttribute('aria-selected', String(actif));
+      o.tabIndex = actif ? 0 : -1;
+      document.getElementById(o.getAttribute('aria-controls')).hidden = !actif;
+    });
+    if (donnerFocus) onglet.focus();
+  }
+
+  onglets.forEach(function (onglet, i) {
+    onglet.addEventListener('click', function () { activerOnglet(onglet, false); });
+    onglet.addEventListener('keydown', function (e) {
+      // En RTL, la flèche gauche mène à l'onglet suivant
+      let cible = null;
+      if (e.key === 'ArrowLeft') cible = onglets[(i + 1) % onglets.length];
+      else if (e.key === 'ArrowRight') cible = onglets[(i - 1 + onglets.length) % onglets.length];
+      else if (e.key === 'Home') cible = onglets[0];
+      else if (e.key === 'End') cible = onglets[onglets.length - 1];
+      if (cible) { e.preventDefault(); activerOnglet(cible, true); }
+    });
+  });
+
+  /* ---------------------------------------------------------
+     4. Formulaire « إضافة توكيل »
+     --------------------------------------------------------- */
+
+  const TYPES_DE_BASE = ['عام قضايا', 'خاص', 'عام'];
+  const AUTRE_TYPE = '__autre';
+  const LETTRES = 'أ ب ت ث ج ح خ د ذ ر ز س ش ص ض ط ظ ع غ ف ق ك ل م ن ه و ي'.split(' ');
+
+  const el = {
+    btnAjout: document.getElementById('btn-ajout-tawkil'),
+    carte: document.getElementById('carte-tawkil'),
+    titreForm: document.getElementById('titre-form-tawkil'),
+    form: document.getElementById('form-tawkil'),
+    lettres: document.getElementById('lettres'),
+    type: document.getElementById('t-type'),
+    typeAutre: document.getElementById('t-type-autre'),
+    choixClients: document.getElementById('choix-clients'),
+    choixClientsVide: document.getElementById('choix-clients-vide'),
+    btnNouveauClient: document.getElementById('btn-nouveau-client'),
+    nouveauClient: document.getElementById('nouveau-client'),
+    ncNom: document.getElementById('nc-nom'),
+    ncAdresse: document.getElementById('nc-adresse'),
+    ncErreur: document.getElementById('nc-erreur'),
+    ncAjouter: document.getElementById('nc-ajouter'),
+    erreur: document.getElementById('erreur-tawkil'),
+    hafza: document.getElementById('t-hafza'),
+    avert: document.getElementById('avert-hafza'),
+    avertTexte: document.getElementById('avert-hafza-texte'),
+    btnSuggeree: document.getElementById('btn-hafza-suggeree'),
+    btnSauver: document.getElementById('btn-sauver-tawkil'),
+    btnAnnuler: document.getElementById('btn-annuler-tawkil'),
+    liste: document.getElementById('liste-tawkilat'),
+    vide: document.getElementById('vide-tawkilat'),
+    filtres: Array.prototype.slice.call(document.querySelectorAll('[data-filtre]'))
+  };
+
+  let idEdition = null;    // id de la procuration en cours de modification (null = ajout)
+
+  LETTRES.forEach(function (l) {
+    const o = document.createElement('option');
+    o.value = l;
+    el.lettres.appendChild(o);
+  });
+
+  function tousLesTypes() {
+    const perso = lireListe(CLES.types);
+    return TYPES_DE_BASE.concat(perso.filter(function (t) { return TYPES_DE_BASE.indexOf(t) === -1; }));
+  }
+
+  function remplirTypes(valeur) {
+    el.type.textContent = '';
+    tousLesTypes().forEach(function (t) { el.type.appendChild(new Option(t, t)); });
+    el.type.appendChild(new Option('نوع تاني…', AUTRE_TYPE));
+    el.type.value = valeur && tousLesTypes().indexOf(valeur) !== -1 ? valeur : TYPES_DE_BASE[0];
+    el.typeAutre.hidden = el.type.value !== AUTRE_TYPE;
+  }
+
+  el.type.addEventListener('change', function () {
+    el.typeAutre.hidden = el.type.value !== AUTRE_TYPE;
+    if (!el.typeAutre.hidden) el.typeAutre.focus();
+  });
+
+  // Cases à cocher des clients (ceux déjà cochés restent cochés)
+  function remplirChoixClients(cochés) {
+    const clients = lireClients().slice().sort(function (a, b) { return a.nom.localeCompare(b.nom, 'ar'); });
+    el.choixClients.textContent = '';
+    clients.forEach(function (c) {
+      const label = creer('label', 'case');
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.name = 'clients';
+      box.value = c.id;
+      box.checked = cochés.indexOf(c.id) !== -1;
+      label.appendChild(box);
+      const texte = creer('span', null, c.nom);
+      if (c.adresse) { texte.appendChild(document.createTextNode(' ')); texte.appendChild(creer('small', null, c.adresse)); }
+      label.appendChild(texte);
+      el.choixClients.appendChild(label);
+    });
+    el.choixClientsVide.hidden = clients.length > 0;
+  }
+
+  function clientsCoches() {
+    return Array.prototype.slice.call(el.choixClients.querySelectorAll('input:checked')).map(function (b) { return b.value; });
+  }
+
+  // Création rapide d'un client depuis le formulaire
+  function basculerNouveauClient(ouvrir) {
+    el.nouveauClient.hidden = !ouvrir;
+    el.btnNouveauClient.setAttribute('aria-expanded', String(ouvrir));
+    el.ncErreur.hidden = true;
+    if (ouvrir) el.ncNom.focus();
+  }
+
+  el.btnNouveauClient.addEventListener('click', function () { basculerNouveauClient(el.nouveauClient.hidden); });
+
+  el.ncAjouter.addEventListener('click', function () {
+    const nom = el.ncNom.value.trim().replace(/\s+/g, ' ');
+    const adresse = el.ncAdresse.value.trim();
+    [el.ncNom, el.ncAdresse].forEach(function (c) { c.removeAttribute('aria-invalid'); });
+    if (!nom || !adresse) {
+      const champ = !nom ? el.ncNom : el.ncAdresse;
+      champ.setAttribute('aria-invalid', 'true');
+      el.ncErreur.textContent = !nom ? 'اكتب اسم الموكل.' : 'اكتب عنوان الموكل.';
+      el.ncErreur.hidden = false;
+      champ.focus();
+      return;
+    }
+    if (clientDuMemeNom(nom, null)) {
+      el.ncNom.setAttribute('aria-invalid', 'true');
+      el.ncErreur.textContent = 'فيه موكل متسجّل بنفس الاسم. علّم عليه من القايمة.';
+      el.ncErreur.hidden = false;
+      el.ncNom.focus();
+      return;
+    }
+    const client = { id: nouvelId('c'), nom: nom, adresse: adresse, mobile: '', carte: '' };
+    const clients = lireClients();
+    clients.push(client);
+    sauverClients(clients);
+    remplirChoixClients(clientsCoches().concat(client.id));
+    el.ncNom.value = '';
+    el.ncAdresse.value = '';
+    basculerNouveauClient(false);
+    el.btnNouveauClient.focus();
+    rafraichir();
+  });
+
+  function ouvrirFormulaire(p) {
+    idEdition = p ? p.id : null;
+    el.form.reset();
+    el.titreForm.textContent = p ? 'تعديل التوكيل' : 'إضافة توكيل';
+    el.btnSauver.textContent = p ? 'احفظ التعديل' : 'احفظ التوكيل';
+    el.erreur.hidden = true;
+    el.form.querySelectorAll('[aria-invalid]').forEach(function (c) { c.removeAttribute('aria-invalid'); });
+    basculerNouveauClient(false);
+
+    const f = el.form.elements;
+    if (p) {
+      f.numero.value = enChiffresArabes(p.numero);
+      f.lettre.value = p.lettre;
+      f.annee.value = enChiffresArabes(p.annee);
+      f.date.value = p.date || '';
+      f.bureau.value = p.bureau || '';
+      f.hafza.value = enChiffresArabes(p.hafza);
+      f.notes.value = p.notes || '';
+    } else {
+      f.annee.value = enChiffresArabes(new Date().getFullYear());
+    }
+    remplirTypes(p ? p.type : null);
+    remplirChoixClients(p ? p.clients || [] : []);
+    verifierHafza();
+    el.carte.hidden = false;
+    el.btnAjout.setAttribute('aria-expanded', 'true');
+    el.carte.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    f.numero.focus({ preventScroll: true });
+  }
+
+  function fermerFormulaire() {
+    idEdition = null;
+    el.carte.hidden = true;
+    el.btnAjout.setAttribute('aria-expanded', 'false');
+  }
+
+  el.btnAjout.addEventListener('click', function () {
+    if (el.carte.hidden || idEdition) ouvrirFormulaire(null);
+    else fermerFormulaire();
+  });
+  el.btnAnnuler.addEventListener('click', function () { fermerFormulaire(); el.btnAjout.focus(); });
+
+  // Lettre saisie : une seule lettre arabe (أ et إ et آ acceptées)
+  function lettreValide(l) {
+    return /^[ء-ي]$/.test(l);
+  }
+
+  // Lecture + validation. Retourne { procuration } ou { erreur, champ }
+  function lireFormulaire() {
+    const f = el.form.elements;
+    const anneeCourante = new Date().getFullYear();
+    const p = {
+      numero: nombreSaisi(f.numero.value),
+      lettre: f.lettre.value.trim(),
+      annee: nombreSaisi(f.annee.value),
+      date: f.date.value,
+      type: el.type.value === AUTRE_TYPE ? el.typeAutre.value.trim().replace(/\s+/g, ' ') : el.type.value,
+      bureau: f.bureau.value.trim().replace(/\s+/g, ' '),
+      clients: clientsCoches(),
+      hafza: nombreSaisi(f.hafza.value),
+      notes: f.notes.value.trim()
+    };
+    if (!p.numero) return { erreur: 'اكتب رقم التوكيل (أرقام بس).', champ: f.numero };
+    if (!lettreValide(p.lettre)) return { erreur: 'اختار حرف التوكيل (حرف عربي واحد).', champ: f.lettre };
+    const annee = parseInt(p.annee, 10);
+    if (!/^\d{4}$/.test(p.annee) || annee < 1950 || annee > anneeCourante + 1) return { erreur: 'اكتب سنة التوكيل بأربع أرقام (مثال: ٢٠٢٦).', champ: f.annee };
+    if (!p.date) return { erreur: 'اختار تاريخ التوكيل.', champ: f.date };
+    if (!p.type) return { erreur: 'اكتب نوع التوكيل.', champ: el.typeAutre };
+    if (!p.bureau) return { erreur: 'اكتب مكتب التوثيق.', champ: f.bureau };
+    if (!p.clients.length) return { erreur: 'اختار موكل واحد على الأقل، أو ضيف موكل جديد.', champ: el.choixClients.querySelector('input') || el.btnNouveauClient };
+    if (!p.hafza || p.hafza === '0') return { erreur: 'اكتب رقم الحافظة (أرقام بس).', champ: f.hafza };
+
+    // Même numéro + lettre + année + bureau = déjà enregistrée
+    const doublon = lireProcurations().some(function (x) {
+      return x.id !== idEdition && x.numero === p.numero && x.lettre === p.lettre && x.annee === p.annee && x.bureau === p.bureau;
+    });
+    if (doublon) return { erreur: 'التوكيل ده متسجّل قبل كده.', champ: f.numero };
+    return { procuration: p };
+  }
+
+  // Mémorise un type personnalisé pour les prochaines fois
+  function memoriserType(type) {
+    if (tousLesTypes().indexOf(type) !== -1) return;
+    const perso = lireListe(CLES.types);
+    perso.push(type);
+    ecrire(CLES.types, perso);
+  }
+
+  el.form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    el.form.querySelectorAll('[aria-invalid]').forEach(function (c) { c.removeAttribute('aria-invalid'); });
+    const r = lireFormulaire();
+    if (r.erreur) {
+      el.erreur.textContent = r.erreur;
+      el.erreur.hidden = false;
+      if (r.champ.classList.contains('form-control')) r.champ.setAttribute('aria-invalid', 'true');
+      r.champ.focus();
+      return;
+    }
+    el.erreur.hidden = true;
+    memoriserType(r.procuration.type);
+
+    const liste = lireProcurations();
+    let id;
+    if (idEdition) {
+      id = idEdition;
+      const i = liste.findIndex(function (x) { return x.id === idEdition; });
+      if (i !== -1) liste[i] = Object.assign({}, liste[i], r.procuration);
+    } else {
+      id = nouvelId('p');
+      liste.push(Object.assign({ id: id, annule: false }, r.procuration));
+    }
+    if (!sauverProcurations(liste)) {
+      el.erreur.textContent = 'ما قدرناش نحفظ على الجهاز ده (ممكن التصفح الخاص).';
+      el.erreur.hidden = false;
+      return;
+    }
+    fermerFormulaire();
+    // Le filtre doit laisser voir la procuration enregistrée
+    const enregistree = liste.find(function (x) { return x.id === id; });
+    if (filtre === 'malghi' && !enregistree.annule) filtre = 'tous';
+    rafraichir(id);
+  });
+
+  /* ---------------------------------------------------------
+     5. Liste des procurations
+     --------------------------------------------------------- */
+
+  let filtre = 'tous';   // 'tous' | 'sari' (en vigueur) | 'malghi' (annulées)
+
+  // Plus récentes d'abord : année, puis numéro
+  function trierProcurations(liste) {
+    return liste.slice().sort(function (a, b) {
+      return (b.annee - a.annee) || (b.numero - a.numero) || String(a.lettre).localeCompare(String(b.lettre), 'ar');
+    });
+  }
+
+  function filtrer(liste, f) {
+    if (f === 'sari') return liste.filter(function (p) { return !p.annule; });
+    if (f === 'malghi') return liste.filter(function (p) { return p.annule; });
+    return liste;
+  }
+
+  // Bascule ساري ↔ ملغي (fonction pure, testée)
+  function basculerAnnulation(p) {
+    return Object.assign({}, p, { annule: !p.annule });
+  }
+
+  function modifierProcuration(id, changement) {
+    const liste = lireProcurations().map(function (x) { return x.id === id ? changement(x) : x; });
+    sauverProcurations(liste);
+  }
+
+  // Carte d'une procuration. options.actions = false : carte en lecture seule (fiche client, classeur)
+  function carteProcuration(p, clients, options) {
+    options = options || {};
+    const li = creer('li', 'tawkil' + (p.annule ? ' is-annule' : '') + (options.nouveau ? ' is-new' : ''));
+    li.id = options.prefixeId ? options.prefixeId + p.id : '';
+
+    const entete = creer('div', 'tawkil-entete');
+    entete.appendChild(creer('h3', 'tawkil-titre', titreProcuration(p)));
+    entete.appendChild(p.annule ? creer('span', 'badge badge-annule', 'ملغي') : creer('span', 'badge', 'ساري'));
+    li.appendChild(entete);
+
+    li.appendChild(creer('p', 'tawkil-meta', ligneMeta(p)));
+
+    const noms = nomsClients(p, clients);
+    const ligneClients = creer('p', 'tawkil-clients');
+    ligneClients.innerHTML = ICONE_PERSONNES;
+    ligneClients.appendChild(creer('span', null, noms.length ? noms.join('، ') : 'من غير موكل'));
+    li.appendChild(ligneClients);
+
+    if (p.notes) li.appendChild(creer('p', 'tawkil-notes', p.notes));
+    if (options.actions === false) return li;
+
+    // Actions : تعديل · علّم كملغي / رجّعه ساري · حذف (avec confirmation dans la page)
+    const actions = creer('div', 'tawkil-actions');
+    const modifier = creer('button', 'btn-link', 'تعديل');
+    const annuler = creer('button', 'btn-link', p.annule ? 'رجّعه ساري' : 'علّم كملغي');
+    const suppr = creer('button', 'btn-link btn-link-danger', 'حذف');
+    [modifier, annuler, suppr].forEach(function (b) { b.type = 'button'; actions.appendChild(b); });
+    li.appendChild(actions);
+
+    const confirmation = creer('div', 'confirm');
+    confirmation.hidden = true;
+    confirmation.id = 'confirm-' + p.id;
+    suppr.setAttribute('aria-expanded', 'false');
+    suppr.setAttribute('aria-controls', confirmation.id);
+    const question = creer('p');
+    question.appendChild(creer('strong', null, 'متأكد؟ '));
+    question.appendChild(document.createTextNode('هيتمسح ' + titreProcuration(p) + ' نهائيًا. لو اتلغى، الأحسن تعلّمه كملغي.'));
+    confirmation.appendChild(question);
+    const boutons = creer('div', 'confirm-boutons');
+    const oui = creer('button', 'btn btn-danger', 'أيوه، امسح');
+    const non = creer('button', 'btn btn-outline', 'لأ، رجوع');
+    oui.type = 'button';
+    non.type = 'button';
+    boutons.appendChild(oui);
+    boutons.appendChild(non);
+    confirmation.appendChild(boutons);
+    li.appendChild(confirmation);
+
+    modifier.addEventListener('click', function () { ouvrirFormulaire(p); });
+    annuler.addEventListener('click', function () {
+      modifierProcuration(p.id, basculerAnnulation);
+      rafraichir();
+      const bouton = document.querySelector('#tawkil-' + p.id + ' .tawkil-actions .btn-link:nth-child(2)');
+      if (bouton) bouton.focus();
+    });
+    function basculer(ouvrir) {
+      confirmation.hidden = !ouvrir;
+      suppr.setAttribute('aria-expanded', String(ouvrir));
+      if (ouvrir) non.focus();
+    }
+    suppr.addEventListener('click', function () { basculer(confirmation.hidden); });
+    non.addEventListener('click', function () { basculer(false); suppr.focus(); });
+    oui.addEventListener('click', function () {
+      sauverProcurations(lireProcurations().filter(function (x) { return x.id !== p.id; }));
+      if (idEdition === p.id) fermerFormulaire();
+      rafraichir();
+      el.btnAjout.focus();
+    });
+    return li;
+  }
+
+  function afficherProcurations(idNouveau) {
+    const toutes = lireProcurations();
+    const clients = lireClients();
+    const visibles = trierProcurations(filtrer(toutes, filtre));
+
+    el.filtres.forEach(function (b) {
+      const f = b.getAttribute('data-filtre');
+      b.setAttribute('aria-pressed', String(f === filtre));
+      b.querySelector('[data-compte]').textContent = '(' + enChiffresArabes(filtrer(toutes, f).length) + ')';
+    });
+
+    el.liste.textContent = '';
+    visibles.forEach(function (p) {
+      el.liste.appendChild(carteProcuration(p, clients, { prefixeId: 'tawkil-', nouveau: p.id === idNouveau }));
+    });
+    el.vide.hidden = visibles.length > 0;
+    el.vide.textContent = toutes.length
+      ? (filtre === 'malghi' ? 'مفيش توكيلات ملغية.' : 'مفيش توكيلات سارية.')
+      : 'لسه مفيش توكيلات. اضغط «إضافة توكيل».';
+
+    if (idNouveau) {
+      const carte = document.getElementById('tawkil-' + idNouveau);
+      if (carte) carte.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }
+
+  el.filtres.forEach(function (b) {
+    b.addEventListener('click', function () {
+      filtre = b.getAttribute('data-filtre');
+      afficherProcurations();
+    });
+  });
+
+
+  /* ---------------------------------------------------------
+     6. Clients : liste, formulaire, fiche
+     --------------------------------------------------------- */
+
+  const CLE_AGENDA = 'galsa_audiences';   // agenda de la démo (js/demo.js)
+
+  const ec = {
+    btnAjout: document.getElementById('btn-ajout-client'),
+    carte: document.getElementById('carte-client'),
+    titreForm: document.getElementById('titre-form-client'),
+    form: document.getElementById('form-client'),
+    erreur: document.getElementById('erreur-client'),
+    btnSauver: document.getElementById('btn-sauver-client'),
+    btnAnnuler: document.getElementById('btn-annuler-client'),
+    vue: document.getElementById('vue-clients'),
+    liste: document.getElementById('liste-mowakelin'),
+    vide: document.getElementById('vide-mowakelin'),
+    fiche: document.getElementById('fiche-client'),
+    retour: document.getElementById('btn-retour-clients'),
+    nom: document.getElementById('fiche-nom'),
+    infos: document.getElementById('fiche-infos'),
+    modifier: document.getElementById('fiche-modifier'),
+    supprimer: document.getElementById('fiche-supprimer'),
+    confirm: document.getElementById('fiche-confirm'),
+    confirmTexte: document.getElementById('fiche-confirm-texte'),
+    oui: document.getElementById('fiche-oui'),
+    non: document.getElementById('fiche-non'),
+    nbTawkilat: document.getElementById('fiche-nb-tawkilat'),
+    videTawkilat: document.getElementById('fiche-vide-tawkilat'),
+    tawkilat: document.getElementById('fiche-tawkilat'),
+    nbJalasat: document.getElementById('fiche-nb-jalasat'),
+    videJalasat: document.getElementById('fiche-vide-jalasat'),
+    jalasat: document.getElementById('fiche-jalasat')
+  };
+
+  let idClientEdition = null;   // client en cours de modification
+  let idFiche = null;           // client dont la fiche est ouverte
+
+  function clientDuMemeNom(nom, idExclu) {
+    const n = normaliserTexte(nom);
+    return lireClients().find(function (c) { return c.id !== idExclu && normaliserTexte(c.nom) === n; }) || null;
+  }
+
+  // Procurations où figure le client
+  function procurationsDuClient(idClient, procurations) {
+    return procurations.filter(function (p) { return (p.clients || []).indexOf(idClient) !== -1; });
+  }
+
+  // Audiences de l'agenda dont le champ « الموكل » correspond au nom du client
+  // (comparaison normalisée : أ/إ/ا, ة/ه, ى/ي, chiffres, espaces)
+  function audiencesDuClient(nom, audiences) {
+    const n = normaliserTexte(nom);
+    if (!n) return [];
+    return audiences.filter(function (a) { return a && a.client && normaliserTexte(a.client) === n; });
+  }
+
+  function lireAudiences() {
+    return lireListe(CLE_AGENDA);
+  }
+
+  /* Formulaire client */
+  function ouvrirFormulaireClient(c) {
+    idClientEdition = c ? c.id : null;
+    ec.form.reset();
+    ec.titreForm.textContent = c ? 'تعديل بيانات الموكل' : 'إضافة موكل';
+    ec.btnSauver.textContent = c ? 'احفظ التعديل' : 'احفظ الموكل';
+    ec.erreur.hidden = true;
+    ec.form.querySelectorAll('[aria-invalid]').forEach(function (x) { x.removeAttribute('aria-invalid'); });
+    if (c) {
+      const f = ec.form.elements;
+      f.nom.value = c.nom;
+      f.adresse.value = c.adresse || '';
+      f.mobile.value = c.mobile || '';
+      f.carte.value = c.carte || '';
+    }
+    ec.carte.hidden = false;
+    ec.btnAjout.setAttribute('aria-expanded', 'true');
+    ec.carte.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    ec.form.elements.nom.focus({ preventScroll: true });
+  }
+
+  function fermerFormulaireClient() {
+    idClientEdition = null;
+    ec.carte.hidden = true;
+    ec.btnAjout.setAttribute('aria-expanded', 'false');
+  }
+
+  ec.btnAjout.addEventListener('click', function () {
+    if (ec.carte.hidden || idClientEdition) ouvrirFormulaireClient(null);
+    else fermerFormulaireClient();
+  });
+  ec.btnAnnuler.addEventListener('click', function () { fermerFormulaireClient(); ec.btnAjout.focus(); });
+
+  function lireFormulaireClient() {
+    const f = ec.form.elements;
+    const c = {
+      nom: f.nom.value.trim().replace(/\s+/g, ' '),
+      adresse: f.adresse.value.trim().replace(/\s+/g, ' '),
+      mobile: chiffresSeuls(f.mobile.value),
+      carte: chiffresSeuls(f.carte.value)
+    };
+    if (!c.nom) return { erreur: 'اكتب اسم الموكل.', champ: f.nom };
+    if (clientDuMemeNom(c.nom, idClientEdition)) return { erreur: 'فيه موكل متسجّل بنفس الاسم.', champ: f.nom };
+    if (!c.adresse) return { erreur: 'اكتب عنوان الموكل.', champ: f.adresse };
+    if (f.mobile.value.trim() && (c.mobile.length < 7 || c.mobile.length > 15)) return { erreur: 'رقم الموبايل مش مظبوط (أرقام بس).', champ: f.mobile };
+    if (f.carte.value.trim() && c.carte.length !== 14) return { erreur: 'الرقم القومي ١٤ رقم.', champ: f.carte };
+    return { client: c };
+  }
+
+  ec.form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    ec.form.querySelectorAll('[aria-invalid]').forEach(function (x) { x.removeAttribute('aria-invalid'); });
+    const r = lireFormulaireClient();
+    if (r.erreur) {
+      ec.erreur.textContent = r.erreur;
+      ec.erreur.hidden = false;
+      r.champ.setAttribute('aria-invalid', 'true');
+      r.champ.focus();
+      return;
+    }
+    const clients = lireClients();
+    let id;
+    if (idClientEdition) {
+      id = idClientEdition;
+      const i = clients.findIndex(function (x) { return x.id === id; });
+      if (i !== -1) clients[i] = Object.assign({}, clients[i], r.client);
+    } else {
+      id = nouvelId('c');
+      clients.push(Object.assign({ id: id }, r.client));
+    }
+    if (!sauverClients(clients)) {
+      ec.erreur.textContent = 'ما قدرناش نحفظ على الجهاز ده (ممكن التصفح الخاص).';
+      ec.erreur.hidden = false;
+      return;
+    }
+    fermerFormulaireClient();
+    rafraichir();
+    ouvrirFiche(id);
+  });
+
+  /* Liste des clients */
+  function afficherClients() {
+    const clients = lireClients().slice().sort(function (a, b) { return a.nom.localeCompare(b.nom, 'ar'); });
+    const procurations = lireProcurations();
+    ec.liste.textContent = '';
+    clients.forEach(function (c) {
+      const li = document.createElement('li');
+      const b = creer('button', 'client-item');
+      b.type = 'button';
+      b.dataset.id = c.id;
+      b.appendChild(creer('span', 'client-initiale', c.nom.charAt(0))).setAttribute('aria-hidden', 'true');
+      const texte = creer('span', 'client-texte');
+      texte.appendChild(creer('strong', null, c.nom));
+      const n = procurationsDuClient(c.id, procurations).length;
+      texte.appendChild(creer('small', null, [c.adresse, n ? enChiffresArabes(n) + (n === 1 ? ' توكيل' : ' توكيلات') : 'من غير توكيلات'].filter(Boolean).join(' · ')));
+      b.appendChild(texte);
+      b.appendChild(creer('span', 'client-chevron', '‹')).setAttribute('aria-hidden', 'true');
+      b.addEventListener('click', function () { ouvrirFiche(c.id); });
+      li.appendChild(b);
+      ec.liste.appendChild(li);
+    });
+    ec.vide.hidden = clients.length > 0;
+  }
+
+  /* Fiche client */
+  function ligneAudience(a) {
+    const li = creer('li', 'jalsa');
+    const aujourdhui = new Date();
+    const isoJour = aujourdhui.getFullYear() + '-' + String(aujourdhui.getMonth() + 1).padStart(2, '0') + '-' + String(aujourdhui.getDate()).padStart(2, '0');
+    if (a.date && a.date < isoJour) li.classList.add('is-past');
+    li.appendChild(creer('span', 'jalsa-date', a.date ? dateLisible(a.date) : 'من غير تاريخ'));
+    const p = creer('p', 'jalsa-texte');
+    const affaire = (a.nature ? a.nature + ' ' : '') + 'رقم ' + enChiffresArabes(a.numero || '؟') + (a.annee ? ' لسنة ' + enChiffresArabes(a.annee) : '');
+    p.appendChild(creer('strong', null, affaire));
+    const suite = [a.tribunal, a.circuit, a.decision].filter(Boolean).join(' · ');
+    if (suite) { p.appendChild(document.createElement('br')); p.appendChild(document.createTextNode(enChiffresArabes(suite))); }
+    li.appendChild(p);
+    return li;
+  }
+
+  function remplirFiche() {
+    const c = lireClients().find(function (x) { return x.id === idFiche; });
+    if (!c) { fermerFiche(); return; }
+    ec.nom.textContent = c.nom;
+    ec.infos.textContent = '';
+    [['العنوان', c.adresse], ['الموبايل', c.mobile], ['رقم البطاقة', c.carte]].forEach(function (ligne) {
+      if (!ligne[1]) return;
+      ec.infos.appendChild(creer('dt', null, ligne[0]));
+      const dd = creer('dd');
+      // Numéros : isolés en LTR mais alignés à droite comme le reste
+      dd.appendChild(ligne[0] === 'العنوان' ? document.createTextNode(ligne[1]) : creer('bdi', 'ltr', ligne[1]));
+      ec.infos.appendChild(dd);
+    });
+
+    const clients = lireClients();
+    const siens = trierProcurations(procurationsDuClient(c.id, lireProcurations()));
+    ec.tawkilat.textContent = '';
+    siens.forEach(function (p) { ec.tawkilat.appendChild(carteProcuration(p, clients, { actions: false })); });
+    ec.nbTawkilat.textContent = '(' + enChiffresArabes(siens.length) + ')';
+    ec.videTawkilat.hidden = siens.length > 0;
+
+    const audiences = audiencesDuClient(c.nom, lireAudiences()).sort(function (x, y) { return String(y.date).localeCompare(String(x.date)); });
+    ec.jalasat.textContent = '';
+    audiences.forEach(function (a) { ec.jalasat.appendChild(ligneAudience(a)); });
+    ec.nbJalasat.textContent = '(' + enChiffresArabes(audiences.length) + ')';
+    ec.videJalasat.hidden = audiences.length > 0;
+
+    ec.confirmTexte.textContent = 'هيتمسح ' + c.nom + ' من الموكلين' +
+      (siens.length ? '، واسمه هيتشال من ' + enChiffresArabes(siens.length) + (siens.length === 1 ? ' توكيل.' : ' توكيلات.') : '.');
+  }
+
+  function ouvrirFiche(id) {
+    idFiche = id;
+    basculerConfirmFiche(false);
+    activerOnglet(document.getElementById('onglet-mowakelin'), false);
+    remplirFiche();
+    ec.vue.hidden = true;
+    ec.fiche.hidden = false;
+    ec.fiche.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    ec.fiche.focus({ preventScroll: true });
+  }
+
+  function fermerFiche() {
+    idFiche = null;
+    ec.fiche.hidden = true;
+    ec.vue.hidden = false;
+  }
+
+  function basculerConfirmFiche(ouvrir) {
+    ec.confirm.hidden = !ouvrir;
+    ec.supprimer.setAttribute('aria-expanded', String(ouvrir));
+    if (ouvrir) ec.non.focus();
+  }
+
+  ec.retour.addEventListener('click', function () {
+    const id = idFiche;
+    fermerFiche();
+    const bouton = ec.liste.querySelector('[data-id="' + id + '"]');
+    if (bouton) bouton.focus();
+  });
+  ec.modifier.addEventListener('click', function () {
+    const c = lireClients().find(function (x) { return x.id === idFiche; });
+    if (c) ouvrirFormulaireClient(c);
+  });
+  ec.supprimer.addEventListener('click', function () { basculerConfirmFiche(ec.confirm.hidden); });
+  ec.non.addEventListener('click', function () { basculerConfirmFiche(false); ec.supprimer.focus(); });
+  ec.oui.addEventListener('click', function () {
+    const id = idFiche;
+    sauverClients(lireClients().filter(function (c) { return c.id !== id; }));
+    // Le client est retiré des procurations ; les procurations restent
+    sauverProcurations(lireProcurations().map(function (p) {
+      return Object.assign({}, p, { clients: (p.clients || []).filter(function (x) { return x !== id; }) });
+    }));
+    if (idClientEdition === id) fermerFormulaireClient();
+    fermerFiche();
+    rafraichir();
+    ec.btnAjout.focus();
+  });
+
+
+  /* ---------------------------------------------------------
+     7. Classeurs (الحوافظ)
+     ---------------------------------------------------------
+     Une procuration annulée reste rangée dans son classeur :
+     elle compte dans le remplissage.
+     --------------------------------------------------------- */
+
+  const CAPACITE_PAR_DEFAUT = 100;
+  const SEUIL_PRESQUE_PLEIN = 0.9;
+
+  function lireCapacite() {
+    const n = parseInt(lire(CLES.capacite, CAPACITE_PAR_DEFAUT), 10);
+    return n > 0 ? n : CAPACITE_PAR_DEFAUT;
+  }
+
+  // { "7": 87, "8": 3 } (idExclu : la procuration en cours de modification)
+  function compterParHafza(procurations, idExclu) {
+    const comptes = {};
+    procurations.forEach(function (p) {
+      if (p.id === idExclu || !p.hafza) return;
+      comptes[p.hafza] = (comptes[p.hafza] || 0) + 1;
+    });
+    return comptes;
+  }
+
+  // État d'un classeur : 'ok', 'presque' (≥ 90 %) ou 'plein' (≥ 100 %)
+  function etatHafza(nombre, capacite) {
+    const ratio = capacite > 0 ? nombre / capacite : 1;
+    return {
+      pourcent: Math.min(100, Math.round(ratio * 100)),
+      niveau: ratio >= 1 ? 'plein' : (ratio >= SEUIL_PRESQUE_PLEIN ? 'presque' : 'ok')
+    };
+  }
+
+  // Premier classeur après « numero » qui a encore de la place
+  function prochaineHafzaLibre(numero, procurations, capacite, idExclu) {
+    const comptes = compterParHafza(procurations, idExclu);
+    let n = parseInt(numero, 10) + 1;
+    while ((comptes[n] || 0) >= capacite) n++;
+    return String(n);
+  }
+
+  function texteEtat(niveau) {
+    if (niveau === 'plein') return 'الحافظة اتملت';
+    if (niveau === 'presque') return 'الحافظة قربت تتملى';
+    return '';
+  }
+
+  /* Avertissement dans le formulaire (sans bloquer l'enregistrement) */
+  function verifierHafza() {
+    const numero = nombreSaisi(el.hafza.value);
+    el.avert.hidden = true;
+    el.btnSuggeree.hidden = true;
+    if (!numero || numero === '0') return;
+    const capacite = lireCapacite();
+    const procurations = lireProcurations();
+    const deja = compterParHafza(procurations, idEdition)[numero] || 0;
+    const etat = etatHafza(deja, capacite);
+    if (etat.niveau === 'ok') return;
+    const compte = '(' + enChiffresArabes(deja) + ' / ' + enChiffresArabes(capacite) + ')';
+    el.avert.classList.toggle('is-plein', etat.niveau === 'plein');
+    if (etat.niveau === 'plein') {
+      const suivante = prochaineHafzaLibre(numero, procurations, capacite, idEdition);
+      el.avertTexte.textContent = libelleHafza(numero) + ' اتملت ' + compte + '. أقرب حافظة فيها مكان: رقم ' + enChiffresArabes(suivante) + '. تقدر تحفظ برضه.';
+      el.btnSuggeree.textContent = 'استخدم الحافظة رقم ' + enChiffresArabes(suivante);
+      el.btnSuggeree.dataset.numero = suivante;
+      el.btnSuggeree.hidden = false;
+    } else {
+      el.avertTexte.textContent = libelleHafza(numero) + ' قربت تتملى ' + compte + '.';
+    }
+    el.avert.hidden = false;
+  }
+
+  el.hafza.addEventListener('input', verifierHafza);
+  el.btnSuggeree.addEventListener('click', function () {
+    el.hafza.value = enChiffresArabes(el.btnSuggeree.dataset.numero);
+    verifierHafza();
+    el.hafza.focus();
+  });
+
+  /* Réglage de la capacité */
+  const eh = {
+    form: document.getElementById('form-capacite'),
+    champ: document.getElementById('capacite'),
+    erreur: document.getElementById('erreur-capacite'),
+    ok: document.getElementById('capacite-ok'),
+    liste: document.getElementById('liste-hawafez'),
+    vide: document.getElementById('vide-hawafez')
+  };
+  const ouverts = {};   // classeurs dépliés : { "7": true }
+
+  eh.champ.value = enChiffresArabes(lireCapacite());
+  eh.champ.addEventListener('input', function () { eh.ok.hidden = true; });
+
+  eh.form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    const brut = eh.champ.value.trim();
+    const n = parseInt(nombreSaisi(brut), 10);
+    eh.ok.hidden = true;
+    if (!/^[0-9٠-٩۰-۹]+$/.test(brut) || !(n > 0)) {
+      eh.erreur.textContent = 'اكتب السعة بالأرقام بس (مثال: ١٠٠).';
+      eh.erreur.hidden = false;
+      eh.champ.setAttribute('aria-invalid', 'true');
+      eh.champ.focus();
+      return;
+    }
+    eh.erreur.hidden = true;
+    eh.champ.removeAttribute('aria-invalid');
+    ecrire(CLES.capacite, n);
+    eh.champ.value = enChiffresArabes(n);
+    eh.ok.hidden = false;
+    rafraichir();
+  });
+
+  /* Liste des classeurs, triés par numéro */
+  function afficherHawafez() {
+    const procurations = lireProcurations();
+    const clients = lireClients();
+    const capacite = lireCapacite();
+    const comptes = compterParHafza(procurations, null);
+    const numeros = Object.keys(comptes).sort(function (a, b) { return a - b; });
+
+    eh.liste.textContent = '';
+    numeros.forEach(function (numero) {
+      const etat = etatHafza(comptes[numero], capacite);
+      const li = creer('li', 'hafza is-' + etat.niveau);
+      const bouton = creer('button', 'hafza-bouton');
+      bouton.type = 'button';
+      bouton.setAttribute('aria-expanded', String(!!ouverts[numero]));
+      bouton.setAttribute('aria-controls', 'hafza-' + numero);
+
+      const ligne = creer('span', 'hafza-ligne');
+      const titre = creer('span', 'hafza-titre', libelleHafza(numero));
+      titre.appendChild(creer('span', 'hafza-chevron', '‹')).setAttribute('aria-hidden', 'true');
+      ligne.appendChild(titre);
+      // « ٨٧ / ١٢٠ » : nombre de procurations / capacité
+      ligne.appendChild(creer('bdi', 'hafza-compte', enChiffresArabes(comptes[numero]) + ' / ' + enChiffresArabes(capacite)));
+      bouton.appendChild(ligne);
+
+      const barre = creer('span', 'barre');
+      barre.setAttribute('aria-hidden', 'true');
+      const remplissage = creer('span');
+      remplissage.style.width = etat.pourcent + '%';
+      barre.appendChild(remplissage);
+      bouton.appendChild(barre);
+      bouton.appendChild(creer('span', 'hafza-etat', texteEtat(etat.niveau) || 'مليانة ' + enChiffresArabes(etat.pourcent) + '٪'));
+      li.appendChild(bouton);
+
+      // Contenu : les procurations du classeur (au clic)
+      const contenu = creer('ul', 'liste hafza-contenu');
+      contenu.id = 'hafza-' + numero;
+      contenu.hidden = !ouverts[numero];
+      trierProcurations(procurations.filter(function (p) { return p.hafza === numero; })).forEach(function (p) {
+        contenu.appendChild(carteProcuration(p, clients, { actions: false }));
+      });
+      li.appendChild(contenu);
+
+      bouton.addEventListener('click', function () {
+        ouverts[numero] = !ouverts[numero];
+        bouton.setAttribute('aria-expanded', String(ouverts[numero]));
+        contenu.hidden = !ouverts[numero];
+      });
+      eh.liste.appendChild(li);
+    });
+    eh.vide.hidden = numeros.length > 0;
+    compter('compte-hawafez', numeros.length);
+  }
+
+
+  /* ---------------------------------------------------------
+     8. Recherche
+     ---------------------------------------------------------
+     Chaque mot de la recherche doit correspondre (ET) :
+     - nombre    → début du numéro de procuration, année, ou classeur exact ;
+     - une lettre → la lettre de la procuration (أ = ا = إ) ;
+     - un mot    → contenu dans un nom de client, le bureau ou le type.
+     « ١٢٣٤أ » et « 1234/أ/2026 » sont découpés en mots.
+     --------------------------------------------------------- */
+
+  const MOTS_IGNORES = ['توكيل', 'رقم', 'حرف', 'لسنه', 'سنه', 'الحافظه', 'حافظه', 'في', 'مكتب', 'توثيق'];
+
+  function motsRecherche(requete) {
+    return normaliserTexte(requete)
+      .replace(/(\d)(\D)/g, '$1 $2')
+      .replace(/(\D)(\d)/g, '$1 $2')
+      .split(/[\s\/\\\-_.،,؛:()«»"']+/)
+      .filter(function (m) { return m && MOTS_IGNORES.indexOf(m) === -1; });
+  }
+
+  function motCorrespond(mot, p, nomsNormalises) {
+    if (/^\d+$/.test(mot)) {
+      return String(p.numero).indexOf(mot) === 0 || p.annee === mot || p.hafza === mot;
+    }
+    if (mot.length === 1) return normaliserTexte(p.lettre) === mot;
+    return nomsNormalises.some(function (n) { return n.indexOf(mot) !== -1; }) ||
+      normaliserTexte(p.bureau).indexOf(mot) !== -1 ||
+      normaliserTexte(p.type).indexOf(mot) !== -1;
+  }
+
+  // Fonction pure (testée) : { procurations: [...], clients: [...] }
+  function rechercher(requete, procurations, clients) {
+    const mots = motsRecherche(requete);
+    if (!mots.length) return { procurations: [], clients: [] };
+    const trouvees = procurations.filter(function (p) {
+      const noms = nomsClients(p, clients).map(normaliserTexte);
+      return mots.every(function (m) { return motCorrespond(m, p, noms); });
+    });
+    const clientsTrouves = clients.filter(function (c) {
+      const nom = normaliserTexte(c.nom);
+      return mots.every(function (m) {
+        if (/^\d+$/.test(m)) return false;
+        if (m.length === 1) return nom.split(' ').some(function (w) { return w.indexOf(m) === 0; });
+        return nom.indexOf(m) !== -1;
+      });
+    });
+    return { procurations: trierProcurations(trouvees), clients: clientsTrouves };
+  }
+
+  // « توكيل رقم ١٢٣٤ حرف أ لسنة ٢٠٢٦، في الحافظة رقم ٧ »
+  function phraseResultat(p) {
+    return titreProcuration(p) + '، في ' + libelleHafza(p.hafza);
+  }
+
+  const er = {
+    champ: document.getElementById('recherche'),
+    bloc: document.getElementById('resultats'),
+    resume: document.getElementById('resultats-resume'),
+    liste: document.getElementById('liste-resultats')
+  };
+
+  // Ouvre l'onglet des procurations et montre la carte
+  function montrerProcuration(id) {
+    activerOnglet(document.getElementById('onglet-tawkilat'), false);
+    filtre = 'tous';
+    afficherProcurations();
+    const carte = document.getElementById('tawkil-' + id);
+    if (!carte) return;
+    carte.classList.remove('is-new');
+    void carte.offsetWidth;   // relance l'animation
+    carte.classList.add('is-new');
+    carte.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const bouton = carte.querySelector('.tawkil-actions .btn-link');
+    if (bouton) bouton.focus({ preventScroll: true });
+  }
+
+  function afficherRecherche() {
+    const requete = er.champ.value.trim();
+    er.liste.textContent = '';
+    if (!requete) { er.bloc.hidden = true; return; }
+    const clients = lireClients();
+    const r = rechercher(requete, lireProcurations(), clients);
+
+    r.clients.forEach(function (c) {
+      const li = document.createElement('li');
+      const b = creer('button', 'resultat');
+      b.type = 'button';
+      b.appendChild(creer('strong', null, 'موكل: ' + c.nom));
+      const n = procurationsDuClient(c.id, lireProcurations()).length;
+      b.appendChild(document.createTextNode([c.adresse, enChiffresArabes(n) + (n === 1 ? ' توكيل' : ' توكيلات')].filter(Boolean).join(' · ')));
+      b.addEventListener('click', function () { ouvrirFiche(c.id); });
+      li.appendChild(b);
+      er.liste.appendChild(li);
+    });
+
+    r.procurations.forEach(function (p) {
+      const li = document.createElement('li');
+      const b = creer('button', 'resultat' + (p.annule ? ' is-annule' : ''));
+      b.type = 'button';
+      const titre = creer('strong', null, phraseResultat(p));
+      if (p.annule) titre.appendChild(creer('span', 'badge badge-annule', 'ملغي'));
+      b.appendChild(titre);
+      const noms = nomsClients(p, clients);
+      b.appendChild(document.createTextNode([noms.join('، '), libelleBureau(p.bureau)].filter(Boolean).join(' · ')));
+      b.addEventListener('click', function () { montrerProcuration(p.id); });
+      li.appendChild(b);
+      er.liste.appendChild(li);
+    });
+
+    const total = r.procurations.length + r.clients.length;
+    er.resume.textContent = total
+      ? enChiffresArabes(r.procurations.length) + ' توكيل' + (r.clients.length ? ' و' + enChiffresArabes(r.clients.length) + ' موكل' : '')
+      : 'مفيش نتيجة لـ «' + requete + '».';
+    er.bloc.hidden = false;
+  }
+
+  er.champ.addEventListener('input', afficherRecherche);
+  er.champ.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { er.champ.value = ''; afficherRecherche(); }
+  });
+
+
+  /* ---------------------------------------------------------
+     9. Outils de démo : exemples, export, effacement
+     --------------------------------------------------------- */
+
+  // Exemples 100 % FICTIFS (noms « فلان / علان / ترتان », numéros inventés) :
+  // le dépôt est public, jamais de vraies données ici.
+  const EXEMPLES_CLIENTS = [
+    { cle: 'f', nom: 'فلان الفلاني', adresse: 'شارع ١٠، سموحة، الإسكندرية' },
+    { cle: 'a', nom: 'علان العلاني', adresse: 'شارع ٢٥، ميامي، الإسكندرية' },
+    { cle: 't', nom: 'ترتان الترتاني', adresse: 'شارع ٧، محرم بك، الإسكندرية' }
+  ];
+  // 6 procurations dans 2 classeurs (1 et 2) : une annulée, une à 2 clients
+  const EXEMPLES_PROCURATIONS = [
+    { numero: '1001', lettre: 'أ', annee: '2026', date: '2026-01-12', type: 'عام قضايا', bureau: 'سيدي جابر', clients: ['f'], hafza: '1', notes: '', annule: false },
+    { numero: '1002', lettre: 'أ', annee: '2026', date: '2026-01-12', type: 'عام قضايا', bureau: 'سيدي جابر', clients: ['f', 'a'], hafza: '1', notes: 'توكيل مشترك (مثال)', annule: false },
+    { numero: '457', lettre: 'ب', annee: '2025', date: '2025-06-03', type: 'خاص', bureau: 'المنشية', clients: ['a'], hafza: '1', notes: '', annule: false },
+    { numero: '2310', lettre: 'ج', annee: '2026', date: '2026-03-22', type: 'عام', bureau: 'محرم بك', clients: ['t'], hafza: '2', notes: '', annule: false },
+    { numero: '88', lettre: 'د', annee: '2024', date: '2024-11-30', type: 'عام قضايا', bureau: 'المنشية', clients: ['t'], hafza: '2', notes: 'اتلغى (مثال)', annule: true },
+    { numero: '3105', lettre: 'أ', annee: '2026', date: '2026-05-18', type: 'عام قضايا', bureau: 'سيدي جابر', clients: ['a'], hafza: '2', notes: '', annule: false }
+  ];
+
+  // Ajoute les exemples sans doublon (client de même nom réutilisé, procuration déjà là ignorée)
+  function chargerExemples() {
+    const clients = lireClients();
+    const procurations = lireProcurations();
+    const ids = {};
+    let nbClients = 0;
+    let nbProcurations = 0;
+    EXEMPLES_CLIENTS.forEach(function (ex) {
+      let c = clients.find(function (x) { return normaliserTexte(x.nom) === normaliserTexte(ex.nom); });
+      if (!c) {
+        c = { id: nouvelId('c'), nom: ex.nom, adresse: ex.adresse, mobile: '', carte: '' };
+        clients.push(c);
+        nbClients++;
+      }
+      ids[ex.cle] = c.id;
+    });
+    EXEMPLES_PROCURATIONS.forEach(function (ex) {
+      const existe = procurations.some(function (p) {
+        return p.numero === ex.numero && p.lettre === ex.lettre && p.annee === ex.annee && p.bureau === ex.bureau;
+      });
+      if (existe) return;
+      procurations.push(Object.assign({}, ex, { id: nouvelId('p'), clients: ex.clients.map(function (k) { return ids[k]; }) }));
+      nbProcurations++;
+    });
+    sauverClients(clients);
+    sauverProcurations(procurations);
+    return { clients: nbClients, procurations: nbProcurations };
+  }
+
+  // Toutes les données Galsa du téléphone, dans un seul objet
+  function donneesExport() {
+    return {
+      application: 'Galsa',
+      format: 1,
+      exporte_le: new Date().toISOString(),
+      agenda: lireAudiences(),
+      clients: lireClients(),
+      procurations: lireProcurations(),
+      types_procuration: lireListe(CLES.types),
+      capacite_classeur: lireCapacite()
+    };
+  }
+
+  const eo = {
+    exemples: document.getElementById('btn-exemples'),
+    exporter: document.getElementById('btn-exporter'),
+    statut: document.getElementById('statut-outils'),
+    reset: document.getElementById('btn-reset'),
+    confirm: document.getElementById('confirm-reset'),
+    oui: document.getElementById('btn-reset-oui'),
+    non: document.getElementById('btn-reset-non')
+  };
+
+  function statutOutils(message) {
+    eo.statut.textContent = message;
+    eo.statut.hidden = false;
+  }
+
+  eo.exemples.addEventListener('click', function () {
+    const n = chargerExemples();
+    rafraichir();
+    statutOutils(n.clients || n.procurations
+      ? 'اتضافت الأمثلة ✓ ' + enChiffresArabes(n.clients) + ' موكلين و' + enChiffresArabes(n.procurations) + ' توكيلات.'
+      : 'الأمثلة موجودة بالفعل.');
+  });
+
+  eo.exporter.addEventListener('click', function () {
+    const d = new Date();
+    const jour = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const blob = new Blob([JSON.stringify(donneesExport(), null, 2)], { type: 'application/json' });
+    const lien = document.createElement('a');
+    lien.href = URL.createObjectURL(blob);
+    lien.download = 'galsa-' + jour + '.json';
+    document.body.appendChild(lien);
+    lien.click();
+    lien.remove();
+    setTimeout(function () { URL.revokeObjectURL(lien.href); }, 1000);
+    statutOutils('اتنزّل الملف ✓ ' + lien.download);
+  });
+
+  // Effacement : clés « galsa_ » (agenda, liste d'attente) + clés du registre.
+  // Le choix du thème (galsa-theme) est gardé. Même liste dans js/demo.js.
+  function effacerDonneesGalsa() {
+    try {
+      const cles = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const cle = localStorage.key(i);
+        if (cle && cle.indexOf('galsa_') === 0) cles.push(cle);
+      }
+      Object.keys(CLES).forEach(function (k) { cles.push(CLES[k]); });
+      cles.forEach(function (cle) { localStorage.removeItem(cle); });
+    } catch (e) { /* stockage indisponible : rien à effacer */ }
+  }
+
+  function basculerConfirmReset(ouvrir) {
+    eo.confirm.hidden = !ouvrir;
+    eo.reset.setAttribute('aria-expanded', String(ouvrir));
+    if (ouvrir) { eo.statut.hidden = true; eo.non.focus(); }
+  }
+
+  eo.reset.addEventListener('click', function () { basculerConfirmReset(eo.confirm.hidden); });
+  eo.non.addEventListener('click', function () { basculerConfirmReset(false); eo.reset.focus(); });
+  eo.oui.addEventListener('click', function () {
+    effacerDonneesGalsa();
+    basculerConfirmReset(false);
+    fermerFormulaire();
+    fermerFormulaireClient();
+    fermerFiche();
+    eh.champ.value = enChiffresArabes(lireCapacite());
+    rafraichir();
+    statutOutils('اتمسحت بيانات الديمو ✓');
+  });
+
+
+  /* ---------------------------------------------------------
+     10. Tests (fonctions pures, sans toucher au localStorage)
+     ---------------------------------------------------------
+     Lancer : console → galsaTesterMowakelin(), ou mowakelin.html?tests
+     --------------------------------------------------------- */
+
+  function tester() {
+    const C = [
+      { id: 'c1', nom: 'فلان الفلاني', adresse: 'سموحة' },
+      { id: 'c2', nom: 'علان العلاني', adresse: 'ميامي' },
+      { id: 'c3', nom: 'ترتان الترتاني', adresse: 'محرم بك' }
+    ];
+    const P = [
+      { id: 'p1', numero: '1234', lettre: 'أ', annee: '2026', type: 'عام قضايا', bureau: 'سيدي جابر', clients: ['c1', 'c2'], hafza: '7', annule: false },
+      { id: 'p2', numero: '88', lettre: 'ب', annee: '2025', type: 'خاص', bureau: 'المنشية', clients: ['c3'], hafza: '8', annule: true },
+      { id: 'p3', numero: '5000', lettre: 'إ', annee: '2024', type: 'عام', bureau: 'محرم بك', clients: ['c3'], hafza: '7', annule: false }
+    ];
+    const ids = function (r) { return r.procurations.map(function (p) { return p.id; }).join(','); };
+    const cas = [];
+    function verifier(nom, obtenu, attendu) {
+      cas.push({ nom: nom, ok: JSON.stringify(obtenu) === JSON.stringify(attendu), obtenu: obtenu, attendu: attendu });
+    }
+
+    // Recherche : chiffres arabes / occidentaux, variantes de lettres
+    verifier('Recherche « ١٢٣٤ » (chiffres arabes)', ids(rechercher('١٢٣٤', P, C)), 'p1');
+    verifier('Recherche « 1234 » (chiffres occidentaux)', ids(rechercher('1234', P, C)), 'p1');
+    verifier('Recherche « 1234/إ/2026 » (إ = أ)', ids(rechercher('1234/إ/2026', P, C)), 'p1');
+    verifier('Recherche « توكيل رقم ١٢٣٤ حرف ا لسنة ٢٠٢٦ »', ids(rechercher('توكيل رقم ١٢٣٤ حرف ا لسنة ٢٠٢٦', P, C)), 'p1');
+    verifier('Recherche lettre « ا » (أ et إ)', ids(rechercher('حرف ا', P, C)), 'p1,p3');
+    verifier('Recherche « الفلانى » (ى = ي)', ids(rechercher('الفلانى', P, C)), 'p1');
+    verifier('Recherche « منشيه » (ة = ه)', ids(rechercher('منشيه', P, C)), 'p2');
+    verifier('Recherche année « ٢٠٢٥ »', ids(rechercher('٢٠٢٥', P, C)), 'p2');
+    verifier('Recherche classeur « الحافظة ٧ »', ids(rechercher('الحافظة ٧', P, C)), 'p1,p3');
+    verifier('Recherche nom + année « ترتان 2024 »', ids(rechercher('ترتان 2024', P, C)), 'p3');
+    verifier('Recherche sans résultat « 999 »', ids(rechercher('999', P, C)), '');
+    verifier('Recherche client « علان »', rechercher('علان', P, C).clients.map(function (c) { return c.id; }), ['c2']);
+
+    // Capacité des classeurs
+    verifier('Classeur 89/100 = ok', etatHafza(89, 100).niveau, 'ok');
+    verifier('Classeur 90/100 = presque plein', etatHafza(90, 100).niveau, 'presque');
+    verifier('Classeur 108/120 = presque plein (90 %)', etatHafza(108, 120).niveau, 'presque');
+    verifier('Classeur 100/100 = plein', etatHafza(100, 100).niveau, 'plein');
+    verifier('Classeur 101/100 : barre bloquée à 100 %', etatHafza(101, 100).pourcent, 100);
+    verifier('Comptage par classeur (annulées comprises)', compterParHafza(P, null), { 7: 2, 8: 1 });
+    verifier('Capacité 1 : classeurs 7 et 8 pleins → suggestion 9', prochaineHafzaLibre('7', P, 1, null), '9');
+    verifier('Classeur suivant libre après 7 (capacité 2) → 8', prochaineHafzaLibre('7', P, 2, null), '8');
+    verifier('Procuration en modification exclue du comptage', compterParHafza(P, 'p1')['7'], 1);
+
+    // Procuration à plusieurs clients
+    verifier('Noms des 2 clients de p1', nomsClients(P[0], C), ['فلان الفلاني', 'علان العلاني']);
+    verifier('p1 sur la fiche de فلان', procurationsDuClient('c1', P).map(function (p) { return p.id; }), ['p1']);
+    verifier('p1 sur la fiche de علان', procurationsDuClient('c2', P).map(function (p) { return p.id; }), ['p1']);
+    verifier('Recherche « فلان » trouve p1', ids(rechercher('فلان', P, C)), 'p1');
+
+    // Annulation
+    const annulee = basculerAnnulation(P[0]);
+    verifier('Annulation : ساري → ملغي', annulee.annule, true);
+    verifier('Annulation : la procuration d\'origine n\'est pas modifiée', P[0].annule, false);
+    verifier('Annulation : ملغي → ساري', basculerAnnulation(annulee).annule, false);
+    verifier('Filtre ساري', filtrer(P, 'sari').map(function (p) { return p.id; }), ['p1', 'p3']);
+    verifier('Filtre ملغي', filtrer(P, 'malghi').map(function (p) { return p.id; }), ['p2']);
+
+    // Libellés et audiences
+    verifier('Libellé lisible', phraseResultat(P[0]), 'توكيل رقم ١٢٣٤ حرف أ لسنة ٢٠٢٦، في الحافظة رقم ٧');
+    verifier('Audience de l\'agenda reliée au client (ى / ي, espaces)', audiencesDuClient('فلان الفلاني', [{ client: ' فلان  الفلانى ' }, { client: 'علان' }]).length, 1);
+
+    let echecs = 0;
+    cas.forEach(function (c) {
+      if (c.ok) console.log('✓ ' + c.nom);
+      else { echecs++; console.error('✗ ' + c.nom + '\n  obtenu ' + JSON.stringify(c.obtenu) + ', attendu ' + JSON.stringify(c.attendu)); }
+    });
+    console.log(echecs ? echecs + ' test(s) en échec sur ' + cas.length : 'Tous les tests passent (' + cas.length + ')');
+    return echecs === 0;
+  }
+
+  window.galsaTesterMowakelin = tester;
+
+  /* ---------------------------------------------------------
+     Rafraîchissement général (compteurs des onglets + listes)
+     --------------------------------------------------------- */
+
+  function compter(id, n) {
+    document.getElementById(id).textContent = n ? ' (' + enChiffresArabes(n) + ')' : '';
+  }
+
+  function rafraichir(idNouveau) {
+    compter('compte-tawkilat', lireProcurations().length);
+    compter('compte-mowakelin', lireClients().length);
+    afficherProcurations(idNouveau);
+    afficherClients();
+    if (idFiche) remplirFiche();
+    afficherHawafez();
+    afficherRecherche();
+  }
+
+  rafraichir();
+
+  // mowakelin.html?tests : lance les tests (résultat dans la console)
+  if (/(?:^\?|&)tests(?:&|=|$)/.test(location.search)) tester();
+})();
