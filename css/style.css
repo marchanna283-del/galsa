@@ -76,6 +76,7 @@
   --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
   --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
   --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.06);
+  --shadow-lg: 0 -4px 24px rgba(15, 23, 42, 0.14), 0 12px 32px rgba(15, 23, 42, 0.12);
   --shadow-accent: 0 1px 2px rgba(15, 118, 110, 0.15), 0 4px 12px rgba(15, 118, 110, 0.25);
   --ring: 0 0 0 4px rgba(15, 118, 110, 0.12);
   --transition: 0.15s ease;
@@ -859,6 +860,82 @@ select.form-control:disabled,
 [data-theme="dark"] .theme-toggle .icon-lune { display: none; }
 [data-theme="dark"] .theme-toggle .icon-soleil { display: block; }
 
+/* ---------- Bouton « نزّل التطبيق » (js/pwa.js) ----------
+   En-tête : icône seule sur mobile (libellé lu par les lecteurs d'écran),
+   icône + texte à partir de 640px. Caché (hidden) si l'installation est
+   impossible ou si l'application est déjà installée. */
+.install-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--color-border-input);
+  border-radius: var(--radius);
+  background-color: var(--color-surface);
+  color: var(--color-heading);
+  font-family: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.install-btn:hover { border-color: var(--color-accent); color: var(--color-accent); }
+.install-label {
+  /* Masqué visuellement sur mobile, mais toujours lu */
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.install-link { display: inline-flex; align-items: center; gap: var(--space-2); margin-block-start: var(--space-3); }
+.install-link .icon { width: 1.1rem; height: 1.1rem; }
+
+/* Guide d'installation iPhone : panneau dans la page (jamais alert()) */
+.install-guide {
+  position: fixed;
+  inset-inline: var(--space-3);
+  inset-block-end: var(--space-3);
+  z-index: 60;
+  max-width: 420px;
+  margin-inline: auto;
+  padding: var(--space-5);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+}
+.install-guide:focus { outline: none; }
+.install-guide h2 { margin: 0 0 var(--space-3); font-size: var(--font-size-lg); }
+.install-guide ol { margin: 0 0 var(--space-4); padding: 0; list-style: none; counter-reset: etape; }
+.install-guide li {
+  counter-increment: etape;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-block: var(--space-2);
+  color: var(--color-heading);
+  font-weight: 600;
+}
+.install-guide li::before {
+  content: counter(etape, arabic-indic);
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background-color: var(--color-accent-soft);
+  border: 1px solid var(--color-accent-soft-2);
+  color: var(--color-accent);
+  font-size: var(--font-size-sm);
+  font-weight: 800;
+}
+.install-guide li .icon { color: var(--color-accent); }
+
 /* =========================================================
    15 ter. Mode nuit
    Uniquement à l'écran (@media screen) : à l'impression, ces
@@ -912,6 +989,7 @@ select.form-control:disabled,
     --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.30);
     --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35), 0 1px 2px rgba(0, 0, 0, 0.30);
     --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.40);
+    --shadow-lg: 0 -4px 24px rgba(0, 0, 0, 0.50), 0 12px 32px rgba(0, 0, 0, 0.50);
     --shadow-accent: 0 1px 2px rgba(0, 0, 0, 0.30), 0 4px 12px rgba(20, 184, 166, 0.15);
     --ring: 0 0 0 4px rgba(45, 212, 191, 0.20);
   }
@@ -934,6 +1012,8 @@ select.form-control:disabled,
    16. Écrans plus larges
    ========================================================= */
 @media (min-width: 640px) {
+  .install-btn { padding-inline: var(--space-3); }
+  .install-label { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
   .page-band-actions { flex-direction: row; justify-content: center; max-width: none; }
   .page-band-actions .btn-block-mobile { width: auto; }
   .btn-block-mobile { width: auto; }

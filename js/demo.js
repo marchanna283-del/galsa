@@ -530,6 +530,9 @@ const TESTS_VARIANTES_SMS = [
     waJourClient: document.getElementById('wa-jour-client'),
     waBulleClient: document.getElementById('wa-bulle-client'),
     waClientNom: document.getElementById('wa-client-nom'),
+    // Notification de test
+    btnNotif: document.getElementById('btn-notif'),
+    notifStatut: document.getElementById('notif-statut'),
     // Effacement des données
     btnReset: document.getElementById('btn-reset'),
     confirmReset: document.getElementById('confirm-reset'),
@@ -909,6 +912,88 @@ const TESTS_VARIANTES_SMS = [
   el.apercuChoix.addEventListener('change', function () {
     const a = lireAudiences().find(function (x) { return x.id === el.apercuChoix.value; });
     if (a) majApercu(a);
+  });
+
+  /* ---------------------------------------------------------
+     9 bis. Notification de test (« جرّب التنبيه »)
+     ---------------------------------------------------------
+     Notification LOCALE affichée par le service worker (sw.js) :
+     rien n'est envoyé à un serveur. Sur iPhone, les notifications
+     n'existent que dans l'application installée (écran d'accueil).
+     --------------------------------------------------------- */
+
+  const TITRE_NOTIFICATION = 'تذكير من جلسة';
+  // Exemple utilisé si l'agenda est vide (mêmes données fictives que l'exemple « جنحة »)
+  const EXEMPLE_NOTIFICATION = 'مثال: بكرة عندك جلسة\nقضية ٩٨٧٦ لسنة ٢٠٢٦ · نيابة محرم بك الجزئية';
+
+  function afficherStatutNotif(type, message) {
+    el.notifStatut.className = 'statut statut-' + type;
+    el.notifStatut.textContent = message;
+    el.notifStatut.hidden = false;
+  }
+
+  // Texte de la notification : prochaine audience de l'agenda, sinon l'exemple
+  function texteNotification() {
+    const prochaine = lireAudiences()
+      .filter(function (a) { return a.date && joursRestants(a.date) >= 0; })
+      .sort(function (x, y) { return x.date.localeCompare(y.date); })[0];
+    if (!prochaine) return EXEMPLE_NOTIFICATION;
+    const n = joursRestants(prochaine.date);
+    const quand = n === 0 ? 'النهارده' : n === 1 ? 'بكرة'
+      : 'يوم ' + versDate(prochaine.date).toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' });
+    const lieu = [prochaine.tribunal, prochaine.circuit].filter(Boolean).map(enChiffresArabes).join(' · ');
+    return 'عندك جلسة ' + quand + '\nقضية ' + libelleAffaire(prochaine) + (lieu ? ' · ' + lieu : '');
+  }
+
+  // Service worker prêt, ou null s'il n'existe pas (file://, navigation privée…)
+  // après quelques secondes d'attente (1re visite : il peut être en cours d'installation)
+  function serviceWorkerPret() {
+    if (!('serviceWorker' in navigator)) return Promise.resolve(null);
+    return Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise(function (ok) { setTimeout(function () { ok(null); }, 4000); })
+    ]);
+  }
+
+  el.btnNotif.addEventListener('click', function () {
+    const pwa = window.galsaPWA || {};
+
+    // Pas de notifications : iPhone non installé, ou navigateur trop ancien
+    if (!('Notification' in window) || !('serviceWorker' in navigator)) {
+      afficherStatutNotif('partiel', pwa.estIOS
+        ? 'على الآيفون، لازم تنزّل التطبيق الأول عشان التنبيهات تشتغل'
+        : 'المتصفح ده مش بيدعم التنبيهات.');
+      return;
+    }
+
+    Promise.resolve(Notification.requestPermission())
+      .then(function (permission) {
+        if (permission !== 'granted') {
+          afficherStatutNotif('partiel', permission === 'denied'
+            ? 'التنبيهات مقفولة للموقع ده. افتحها من إعدادات المتصفح وجرّب تاني.'
+            : 'محتاجين موافقتك عشان نبعتلك التنبيه. دوس «جرّب التنبيه» تاني ووافق.');
+          return null;
+        }
+        return serviceWorkerPret().then(function (reg) {
+          if (!reg) {
+            afficherStatutNotif('partiel', 'التنبيهات مش متاحة دلوقتي. افتح الموقع من الإنترنت وجرّب تاني.');
+            return null;
+          }
+          return reg.showNotification(TITRE_NOTIFICATION, {
+            body: texteNotification(),
+            icon: 'assets/icon-192.png',
+            badge: 'assets/icon-192.png',
+            lang: 'ar',
+            dir: 'rtl',
+            tag: 'galsa-test'           // une nouvelle notification remplace la précédente
+          }).then(function () {
+            afficherStatutNotif('succes', 'اتبعت التنبيه ✓ بص على إشعارات الموبايل.');
+          });
+        });
+      })
+      .catch(function () {
+        afficherStatutNotif('partiel', 'ما قدرناش نبعت التنبيه. جرّب تاني.');
+      });
   });
 
   /* ---------------------------------------------------------

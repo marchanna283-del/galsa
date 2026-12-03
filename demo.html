@@ -21,9 +21,16 @@
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <!-- Application installable (PWA) : manifest + réglages iPhone -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="جلسة">
   <meta name="theme-color" content="#0f766e">
   <!-- Thème clair / nuit : appliqué avant le CSS pour éviter un flash blanc -->
   <script src="js/theme.js"></script>
+  <!-- Service worker et bouton « نزّل التطبيق » (communs à toutes les pages) -->
+  <script src="js/pwa.js" defer></script>
   <!-- Polices : Cairo (arabe) + Inter (latin, chiffres) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -178,6 +185,9 @@
     /* ---------- Aperçus WhatsApp (maquette générique, sans logo) ---------- */
     .apercus { padding-block-start: var(--space-12); }
     .apercus > p { color: var(--color-text-muted); }
+    .test-notif { margin-block: var(--space-4); }
+    .test-notif .btn { gap: var(--space-2); }
+    .test-notif .statut { margin-block-start: var(--space-3); }
     .phones { display: grid; gap: var(--space-5); }
     .phone { margin: 0; }
     .phone figcaption { font-size: var(--font-size-sm); font-weight: 700; color: var(--color-heading); margin-block-end: var(--space-2); }
@@ -258,6 +268,11 @@
         <a href="avis.html">اقترح علينا</a>
       </nav>
       <div class="header-actions">
+        <!-- Installer l'application : affiché par js/pwa.js seulement si c'est possible -->
+        <button type="button" class="install-btn" data-install title="نزّل التطبيق" hidden>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11M7.5 10.5L12 15l4.5-4.5"/><path d="M4.5 15.5v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3"/></svg>
+          <span class="install-label">نزّل التطبيق</span>
+        </button>
         <!-- Bascule clair / nuit (libellé mis à jour par js/theme.js) -->
         <button type="button" class="theme-toggle" id="theme-toggle" aria-label="الوضع الليلي">
           <svg class="icon icon-lune" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/></svg>
@@ -432,6 +447,16 @@
     <section class="apercus" id="apercus">
       <h2>شكل التنبيه على واتساب</h2>
       <p class="text-muted">ده شكل الرسالة اللي هتوصلك الساعة ٨ بالليل قبل الجلسة بيوم، والرسالة اللي ممكن توصل لموكلك.</p>
+
+      <!-- Notification de test sur le téléphone (via le service worker, géré par demo.js) -->
+      <div class="test-notif">
+        <button type="button" class="btn btn-outline btn-block-mobile" id="btn-notif">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>
+          جرّب التنبيه
+        </button>
+        <p class="statut" id="notif-statut" role="status" hidden></p>
+      </div>
+
       <p class="agenda-vide" id="apercu-vide">أضف جلسة جاية للأجندة عشان تشوف شكل التنبيه.</p>
 
       <div id="apercu-contenu" hidden>

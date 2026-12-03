@@ -38,10 +38,14 @@ js/index.js     Script de index.html (validation + envoi fetch de la liste d'att
 js/demo.js      Script de demo.html
 js/calcul.js    Script de calcul.html
 js/avis.js      Script de avis.html (envoi fetch vers Formspree, messages dans la page)
-js/theme.js     Thème clair / mode nuit, commun aux 4 pages (chargé dans le <head> AVANT le CSS)
+js/theme.js     Thème clair / mode nuit, commun aux 5 pages (chargé dans le <head> AVANT le CSS)
+js/pwa.js       Commun aux 5 pages (<head>, defer) : enregistre sw.js + boutons « نزّل التطبيق » ([data-install]) + guide iPhone
+manifest.webmanifest  Application installable (ar, rtl, standalone, start_url/scope relatifs « ./ »)
+sw.js           Service worker : hors connexion (réseau d'abord pour les pages, cache d'abord pour CSS/JS/images/polices)
 js/regles.js    Règles de délais (chargé avant calcul.js) — AUCUN délai inventé, null = à valider
 REGLES_A_REMPLIR.md  Tableau en arabe que papa remplit ; à reporter ensuite dans js/regles.js
-assets/         Images, icônes, logo ; og.png = image d'aperçu des liens partagés (1200x630)
+assets/         Images, icônes, logo ; og.png = image d'aperçu des liens partagés (1200x630) ;
+                icon-192.png, icon-512.png, icon-512-maskable.png = icônes de l'application (depuis favicon.svg)
 ```
 **Pas de boîte de dialogue du navigateur** : jamais d'`alert()`, `confirm()` ni `prompt()` ; les confirmations
 se font dans la page (classe `.confirm` de demo.html, boutons « أيوه، امسح » / « لأ، رجوع »).
@@ -49,12 +53,19 @@ se font dans la page (classe `.confirm` de demo.html, boutons « أيوه، ام
 **`<head>` de chaque page** : `<title>`, `<meta name="description">` (textes repris de la page), Open Graph
 (`og:title`, `og:description`, `og:type` website, `og:locale` ar_EG, `og:url`, `og:image` en URL absolue
 `https://marchanna283-del.github.io/galsa/...`, `og:image:width/height`) et `twitter:card` summary_large_image,
-puis les 3 favicons. Toute nouvelle page reprend ce bloc et le lien « الخصوصية » du pied de page.
+puis les 3 favicons, `<link rel="manifest">`, `apple-mobile-web-app-capable`, `mobile-web-app-capable`,
+`apple-mobile-web-app-title` (« جلسة »), puis `js/theme.js` et `js/pwa.js` (defer). Toute nouvelle page reprend
+ce bloc, le bouton `.install-btn` de l'en-tête et le lien « الخصوصية » du pied de page, et s'ajoute à `FICHIERS` dans sw.js.
+
+**Service worker** : à CHAQUE modification d'un fichier du site, incrémenter `VERSION` dans `sw.js`
+(`galsa-v1` → `galsa-v2`…), sinon les téléphones gardent l'ancienne version des CSS/JS en cache.
+Les envois Formspree (POST) ne passent jamais par le cache. Les service workers ne marchent pas en `file://` :
+tester avec un petit serveur local dans un sous-dossier `/galsa/`.
 
 **Confidentialité** : `privacy.html` décrit UNIQUEMENT ce que fait le code. Tout nouveau stockage local,
 champ de formulaire ou service externe doit y être ajouté.
 
-Règle : **un fichier JS par page**, nommé comme la page (exceptions : `js/regles.js`, données du calculateur, et `js/theme.js`, commun à toutes les pages).
+Règle : **un fichier JS par page**, nommé comme la page (exceptions : `js/regles.js`, données du calculateur, et `js/theme.js` / `js/pwa.js`, communs à toutes les pages).
 
 **Règle absolue (calculateur)** : ne jamais inventer de délai légal. Les délais saisis viennent UNIQUEMENT du tableau fourni (voir `REGLES_A_REMPLIR.md`) ; une règle ne passe à `"VALIDE"` que lorsque l'avocat a coché « ✓ متأكد ». Une règle avec `delaiJours: null`
 affiche « قيد المراجعة القانونية ». Seul un avocat remplit les valeurs et passe `statut` à `"VALIDE"`.
@@ -115,3 +126,4 @@ Composants dans `css/style.css` : `.btn` (`.btn-primary` = `.btn-accent`, `.btn-
 - [x] Favicon (`assets/favicon.svg`, `favicon-32.png`, `apple-touch-icon.png`)
 - [x] Mode nuit (`js/theme.js` + variables `[data-theme="dark"]`), testé sur les 5 pages en 375 et 1280 px
 - [x] Finitions (mission 6) : suppression d'une audience confirmée dans la page (plus de `confirm()`) ; `assets/og.png` + balises Open Graph / Twitter sur les 5 pages ; `privacy.html` (localStorage : agenda `galsa_audiences`, thème `galsa-theme`, copie `galsa_waitlist` ; Formspree : nom, téléphone, ville, nombre d'avocats / nom, contact, suggestion, + `_subject` et `_gotcha` ; Google Fonts ; GitHub Pages ; ni cookies ni suivi) ; page de confidentialité réduite au minimum (petit titre, petit bandeau brouillon, 5 phrases) ; lien discret `.lien-discret` « الخصوصية » (petit, gris) dans la ligne de mentions du pied de page et sous les deux formulaires (`.form-confidentialite`) ; relecture 5 pages × 375/1280 px × clair/nuit : pas de défilement horizontal, pas d'erreur console, liens internes et favicons OK, tests SMS (7) et calculateur (17) verts
+- [x] Application installable (PWA) : manifest + icônes 192 / 512 / 512 maskable, `sw.js` (version `galsa-v1`, site lisible hors connexion), bouton « نزّل التطبيق » dans l'en-tête (icône seule sur mobile) et sur l'accueil : installation native via `beforeinstallprompt` sur Android / Chrome, guide en 3 étapes dans la page sur iPhone, caché si déjà installée ou si l'installation est impossible ; bouton « جرّب التنبيه » dans la démo (notification locale via le service worker, prochaine audience ou exemple ; message iPhone si l'application n'est pas installée) ; tarifs : rappel gratuit « على الموبايل (إشعار من التطبيق) », plus aucun rappel par e-mail sur le site

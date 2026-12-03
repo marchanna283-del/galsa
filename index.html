@@ -21,9 +21,16 @@
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <!-- Application installable (PWA) : manifest + réglages iPhone -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="جلسة">
   <meta name="theme-color" content="#0f766e">
   <!-- Thème clair / nuit : appliqué avant le CSS pour éviter un flash blanc -->
   <script src="js/theme.js"></script>
+  <!-- Service worker et bouton « نزّل التطبيق » (communs à toutes les pages) -->
+  <script src="js/pwa.js" defer></script>
   <!-- Polices : Cairo (arabe) + Inter (latin, chiffres) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -49,6 +56,11 @@
         <a href="avis.html">اقترح علينا</a>
       </nav>
       <div class="header-actions">
+        <!-- Installer l'application : affiché par js/pwa.js seulement si c'est possible -->
+        <button type="button" class="install-btn" data-install title="نزّل التطبيق" hidden>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11M7.5 10.5L12 15l4.5-4.5"/><path d="M4.5 15.5v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3"/></svg>
+          <span class="install-label">نزّل التطبيق</span>
+        </button>
         <!-- Bascule clair / nuit (libellé mis à jour par js/theme.js) -->
         <button type="button" class="theme-toggle" id="theme-toggle" aria-label="الوضع الليلي">
           <svg class="icon icon-lune" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/></svg>
@@ -74,6 +86,11 @@
           <a href="demo.html" class="btn btn-primary btn-block-mobile">جرّب الديمو</a>
           <a href="calcul.html" class="btn btn-outline btn-block-mobile">احسب ميعاد الطعن</a>
         </div>
+        <!-- Installer l'application (même comportement que le bouton de l'en-tête) -->
+        <button type="button" class="btn-link install-link" data-install hidden>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11M7.5 10.5L12 15l4.5-4.5"/><path d="M4.5 15.5v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3"/></svg>
+          نزّل التطبيق
+        </button>
         <p class="page-band-note">مجاني للتجربة · من غير تسطيب · بيشتغل من الموبايل</p>
       </div>
     </section>
@@ -168,7 +185,7 @@
               <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>تسجيل الجلسات بواتساب (ابعت رسالة المحكمة والبوت يسجلها)</span></li>
               <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>أجندة الجلسات على الموقع</span></li>
               <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>رول الجلسات اليومي على الموقع</span></li>
-              <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>تنبيه قبل الجلسة على الإيميل</span></li>
+              <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>تنبيه قبل الجلسة على الموبايل (إشعار من التطبيق)</span></li>
               <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>لحد ١٠ قضايا</span></li>
               <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>تصدير بياناتك في أي وقت</span></li>
             </ul>
@@ -201,7 +218,7 @@
           </article>
         </div>
 
-        <p class="pricing-canaux text-center">التنبيه على الإيميل مجاني دايمًا، والتنبيه على واتساب متاح في <bdi>Pro</bdi> والمكتب</p>
+        <p class="pricing-canaux text-center">التنبيه على الموبايل مجاني دايمًا، والتنبيه على واتساب متاح في <bdi>Pro</bdi> والمكتب</p>
         <p class="pricing-note text-center text-muted">* الأسعار تجريبية وممكن تتغير.</p>
       </div>
     </section>
