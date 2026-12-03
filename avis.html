@@ -81,6 +81,11 @@
         <a href="avis.html" aria-current="page">اقترح علينا</a>
       </nav>
       <div class="header-actions">
+        <!-- Installer l'application : affiché par js/pwa.js seulement si c'est possible -->
+        <button type="button" class="install-btn" data-install title="نزّل التطبيق" hidden>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11M7.5 10.5L12 15l4.5-4.5"/><path d="M4.5 15.5v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3"/></svg>
+          <span class="install-label">نزّل التطبيق</span>
+        </button>
         <!-- Bascule clair / nuit (libellé mis à jour par js/theme.js) -->
         <button type="button" class="theme-toggle" id="theme-toggle" aria-label="الوضع الليلي">
           <svg class="icon icon-lune" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/></svg>
