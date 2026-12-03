@@ -9,6 +9,8 @@
    5. Liste des procurations : filtre الكل / ساري / ملغي, boutons
       تعديل, « علّم كملغي » / « رجّعه ساري », suppression confirmée
       dans la page (jamais de confirm()).
+   6. Clients : fiche (الاسم، العنوان، الموبايل، رقم البطاقة) avec ses
+      procurations et ses audiences de l'agenda de la démo (champ الموكل).
 
    Aucune donnée ne quitte le téléphone. Le dépôt est public :
    uniquement des données FICTIVES dans ce fichier.
@@ -73,9 +75,28 @@
       .replace(/[۰-۹]/g, function (c) { return String(c.charCodeAt(0) - 0x06F0); });
   }
 
+  // Texte comparable : chiffres occidentaux, sans tachkil ni tatweel,
+  // أ/إ/آ/ٱ → ا, ة → ه, ى → ي, espaces simples, minuscules (latin)
+  function normaliserTexte(texte) {
+    return chiffresOccidentaux(texte)
+      .replace(/[\u064B-\u065F\u0670]/g, '')     // tachkil
+      .replace(/\u0640/g, '')                      // tatweel
+      .replace(/[أإآٱ]/g, 'ا')
+      .replace(/ة/g, 'ه')
+      .replace(/ى/g, 'ي')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+  }
+
   // Chiffres occidentaux → chiffres arabes (affichage)
   function enChiffresArabes(valeur) {
     return String(valeur).replace(/\d/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'[d]; });
+  }
+
+  // Chiffres seuls, zéros initiaux gardés (téléphone, carte d'identité)
+  function chiffresSeuls(valeur) {
+    return chiffresOccidentaux(valeur).replace(/\D/g, '');
   }
 
   // Champ « chiffres uniquement » : on retire tout le reste (espaces, lettres…)
@@ -261,6 +282,13 @@
       el.ncErreur.textContent = !nom ? 'اكتب اسم الموكل.' : 'اكتب عنوان الموكل.';
       el.ncErreur.hidden = false;
       champ.focus();
+      return;
+    }
+    if (clientDuMemeNom(nom, null)) {
+      el.ncNom.setAttribute('aria-invalid', 'true');
+      el.ncErreur.textContent = 'فيه موكل متسجّل بنفس الاسم. علّم عليه من القايمة.';
+      el.ncErreur.hidden = false;
+      el.ncNom.focus();
       return;
     }
     const client = { id: nouvelId('c'), nom: nom, adresse: adresse, mobile: '', carte: '' };
@@ -532,6 +560,266 @@
     });
   });
 
+
+  /* ---------------------------------------------------------
+     6. Clients : liste, formulaire, fiche
+     --------------------------------------------------------- */
+
+  const CLE_AGENDA = 'galsa_audiences';   // agenda de la démo (js/demo.js)
+
+  const ec = {
+    btnAjout: document.getElementById('btn-ajout-client'),
+    carte: document.getElementById('carte-client'),
+    titreForm: document.getElementById('titre-form-client'),
+    form: document.getElementById('form-client'),
+    erreur: document.getElementById('erreur-client'),
+    btnSauver: document.getElementById('btn-sauver-client'),
+    btnAnnuler: document.getElementById('btn-annuler-client'),
+    vue: document.getElementById('vue-clients'),
+    liste: document.getElementById('liste-mowakelin'),
+    vide: document.getElementById('vide-mowakelin'),
+    fiche: document.getElementById('fiche-client'),
+    retour: document.getElementById('btn-retour-clients'),
+    nom: document.getElementById('fiche-nom'),
+    infos: document.getElementById('fiche-infos'),
+    modifier: document.getElementById('fiche-modifier'),
+    supprimer: document.getElementById('fiche-supprimer'),
+    confirm: document.getElementById('fiche-confirm'),
+    confirmTexte: document.getElementById('fiche-confirm-texte'),
+    oui: document.getElementById('fiche-oui'),
+    non: document.getElementById('fiche-non'),
+    nbTawkilat: document.getElementById('fiche-nb-tawkilat'),
+    videTawkilat: document.getElementById('fiche-vide-tawkilat'),
+    tawkilat: document.getElementById('fiche-tawkilat'),
+    nbJalasat: document.getElementById('fiche-nb-jalasat'),
+    videJalasat: document.getElementById('fiche-vide-jalasat'),
+    jalasat: document.getElementById('fiche-jalasat')
+  };
+
+  let idClientEdition = null;   // client en cours de modification
+  let idFiche = null;           // client dont la fiche est ouverte
+
+  function clientDuMemeNom(nom, idExclu) {
+    const n = normaliserTexte(nom);
+    return lireClients().find(function (c) { return c.id !== idExclu && normaliserTexte(c.nom) === n; }) || null;
+  }
+
+  // Procurations où figure le client
+  function procurationsDuClient(idClient, procurations) {
+    return procurations.filter(function (p) { return (p.clients || []).indexOf(idClient) !== -1; });
+  }
+
+  // Audiences de l'agenda dont le champ « الموكل » correspond au nom du client
+  // (comparaison normalisée : أ/إ/ا, ة/ه, ى/ي, chiffres, espaces)
+  function audiencesDuClient(nom, audiences) {
+    const n = normaliserTexte(nom);
+    if (!n) return [];
+    return audiences.filter(function (a) { return a && a.client && normaliserTexte(a.client) === n; });
+  }
+
+  function lireAudiences() {
+    return lireListe(CLE_AGENDA);
+  }
+
+  /* Formulaire client */
+  function ouvrirFormulaireClient(c) {
+    idClientEdition = c ? c.id : null;
+    ec.form.reset();
+    ec.titreForm.textContent = c ? 'تعديل بيانات الموكل' : 'إضافة موكل';
+    ec.btnSauver.textContent = c ? 'احفظ التعديل' : 'احفظ الموكل';
+    ec.erreur.hidden = true;
+    ec.form.querySelectorAll('[aria-invalid]').forEach(function (x) { x.removeAttribute('aria-invalid'); });
+    if (c) {
+      const f = ec.form.elements;
+      f.nom.value = c.nom;
+      f.adresse.value = c.adresse || '';
+      f.mobile.value = c.mobile || '';
+      f.carte.value = c.carte || '';
+    }
+    ec.carte.hidden = false;
+    ec.btnAjout.setAttribute('aria-expanded', 'true');
+    ec.carte.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    ec.form.elements.nom.focus({ preventScroll: true });
+  }
+
+  function fermerFormulaireClient() {
+    idClientEdition = null;
+    ec.carte.hidden = true;
+    ec.btnAjout.setAttribute('aria-expanded', 'false');
+  }
+
+  ec.btnAjout.addEventListener('click', function () {
+    if (ec.carte.hidden || idClientEdition) ouvrirFormulaireClient(null);
+    else fermerFormulaireClient();
+  });
+  ec.btnAnnuler.addEventListener('click', function () { fermerFormulaireClient(); ec.btnAjout.focus(); });
+
+  function lireFormulaireClient() {
+    const f = ec.form.elements;
+    const c = {
+      nom: f.nom.value.trim().replace(/\s+/g, ' '),
+      adresse: f.adresse.value.trim().replace(/\s+/g, ' '),
+      mobile: chiffresSeuls(f.mobile.value),
+      carte: chiffresSeuls(f.carte.value)
+    };
+    if (!c.nom) return { erreur: 'اكتب اسم الموكل.', champ: f.nom };
+    if (clientDuMemeNom(c.nom, idClientEdition)) return { erreur: 'فيه موكل متسجّل بنفس الاسم.', champ: f.nom };
+    if (!c.adresse) return { erreur: 'اكتب عنوان الموكل.', champ: f.adresse };
+    if (f.mobile.value.trim() && (c.mobile.length < 7 || c.mobile.length > 15)) return { erreur: 'رقم الموبايل مش مظبوط (أرقام بس).', champ: f.mobile };
+    if (f.carte.value.trim() && c.carte.length !== 14) return { erreur: 'الرقم القومي ١٤ رقم.', champ: f.carte };
+    return { client: c };
+  }
+
+  ec.form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    ec.form.querySelectorAll('[aria-invalid]').forEach(function (x) { x.removeAttribute('aria-invalid'); });
+    const r = lireFormulaireClient();
+    if (r.erreur) {
+      ec.erreur.textContent = r.erreur;
+      ec.erreur.hidden = false;
+      r.champ.setAttribute('aria-invalid', 'true');
+      r.champ.focus();
+      return;
+    }
+    const clients = lireClients();
+    let id;
+    if (idClientEdition) {
+      id = idClientEdition;
+      const i = clients.findIndex(function (x) { return x.id === id; });
+      if (i !== -1) clients[i] = Object.assign({}, clients[i], r.client);
+    } else {
+      id = nouvelId('c');
+      clients.push(Object.assign({ id: id }, r.client));
+    }
+    if (!sauverClients(clients)) {
+      ec.erreur.textContent = 'ما قدرناش نحفظ على الجهاز ده (ممكن التصفح الخاص).';
+      ec.erreur.hidden = false;
+      return;
+    }
+    fermerFormulaireClient();
+    rafraichir();
+    ouvrirFiche(id);
+  });
+
+  /* Liste des clients */
+  function afficherClients() {
+    const clients = lireClients().slice().sort(function (a, b) { return a.nom.localeCompare(b.nom, 'ar'); });
+    const procurations = lireProcurations();
+    ec.liste.textContent = '';
+    clients.forEach(function (c) {
+      const li = document.createElement('li');
+      const b = creer('button', 'client-item');
+      b.type = 'button';
+      b.dataset.id = c.id;
+      b.appendChild(creer('span', 'client-initiale', c.nom.charAt(0))).setAttribute('aria-hidden', 'true');
+      const texte = creer('span', 'client-texte');
+      texte.appendChild(creer('strong', null, c.nom));
+      const n = procurationsDuClient(c.id, procurations).length;
+      texte.appendChild(creer('small', null, [c.adresse, n ? enChiffresArabes(n) + (n === 1 ? ' توكيل' : ' توكيلات') : 'من غير توكيلات'].filter(Boolean).join(' · ')));
+      b.appendChild(texte);
+      b.appendChild(creer('span', 'client-chevron', '‹')).setAttribute('aria-hidden', 'true');
+      b.addEventListener('click', function () { ouvrirFiche(c.id); });
+      li.appendChild(b);
+      ec.liste.appendChild(li);
+    });
+    ec.vide.hidden = clients.length > 0;
+  }
+
+  /* Fiche client */
+  function ligneAudience(a) {
+    const li = creer('li', 'jalsa');
+    const aujourdhui = new Date();
+    const isoJour = aujourdhui.getFullYear() + '-' + String(aujourdhui.getMonth() + 1).padStart(2, '0') + '-' + String(aujourdhui.getDate()).padStart(2, '0');
+    if (a.date && a.date < isoJour) li.classList.add('is-past');
+    li.appendChild(creer('span', 'jalsa-date', a.date ? dateLisible(a.date) : 'من غير تاريخ'));
+    const p = creer('p', 'jalsa-texte');
+    const affaire = (a.nature ? a.nature + ' ' : '') + 'رقم ' + enChiffresArabes(a.numero || '؟') + (a.annee ? ' لسنة ' + enChiffresArabes(a.annee) : '');
+    p.appendChild(creer('strong', null, affaire));
+    const suite = [a.tribunal, a.circuit, a.decision].filter(Boolean).join(' · ');
+    if (suite) { p.appendChild(document.createElement('br')); p.appendChild(document.createTextNode(enChiffresArabes(suite))); }
+    li.appendChild(p);
+    return li;
+  }
+
+  function remplirFiche() {
+    const c = lireClients().find(function (x) { return x.id === idFiche; });
+    if (!c) { fermerFiche(); return; }
+    ec.nom.textContent = c.nom;
+    ec.infos.textContent = '';
+    [['العنوان', c.adresse], ['الموبايل', c.mobile], ['رقم البطاقة', c.carte]].forEach(function (ligne) {
+      if (!ligne[1]) return;
+      ec.infos.appendChild(creer('dt', null, ligne[0]));
+      const dd = creer('dd');
+      // Numéros : isolés en LTR mais alignés à droite comme le reste
+      dd.appendChild(ligne[0] === 'العنوان' ? document.createTextNode(ligne[1]) : creer('bdi', 'ltr', ligne[1]));
+      ec.infos.appendChild(dd);
+    });
+
+    const clients = lireClients();
+    const siens = trierProcurations(procurationsDuClient(c.id, lireProcurations()));
+    ec.tawkilat.textContent = '';
+    siens.forEach(function (p) { ec.tawkilat.appendChild(carteProcuration(p, clients, { actions: false })); });
+    ec.nbTawkilat.textContent = '(' + enChiffresArabes(siens.length) + ')';
+    ec.videTawkilat.hidden = siens.length > 0;
+
+    const audiences = audiencesDuClient(c.nom, lireAudiences()).sort(function (x, y) { return String(y.date).localeCompare(String(x.date)); });
+    ec.jalasat.textContent = '';
+    audiences.forEach(function (a) { ec.jalasat.appendChild(ligneAudience(a)); });
+    ec.nbJalasat.textContent = '(' + enChiffresArabes(audiences.length) + ')';
+    ec.videJalasat.hidden = audiences.length > 0;
+
+    ec.confirmTexte.textContent = 'هيتمسح ' + c.nom + ' من الموكلين' +
+      (siens.length ? '، واسمه هيتشال من ' + enChiffresArabes(siens.length) + (siens.length === 1 ? ' توكيل.' : ' توكيلات.') : '.');
+  }
+
+  function ouvrirFiche(id) {
+    idFiche = id;
+    basculerConfirmFiche(false);
+    activerOnglet(document.getElementById('onglet-mowakelin'), false);
+    remplirFiche();
+    ec.vue.hidden = true;
+    ec.fiche.hidden = false;
+    ec.fiche.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    ec.fiche.focus({ preventScroll: true });
+  }
+
+  function fermerFiche() {
+    idFiche = null;
+    ec.fiche.hidden = true;
+    ec.vue.hidden = false;
+  }
+
+  function basculerConfirmFiche(ouvrir) {
+    ec.confirm.hidden = !ouvrir;
+    ec.supprimer.setAttribute('aria-expanded', String(ouvrir));
+    if (ouvrir) ec.non.focus();
+  }
+
+  ec.retour.addEventListener('click', function () {
+    const id = idFiche;
+    fermerFiche();
+    const bouton = ec.liste.querySelector('[data-id="' + id + '"]');
+    if (bouton) bouton.focus();
+  });
+  ec.modifier.addEventListener('click', function () {
+    const c = lireClients().find(function (x) { return x.id === idFiche; });
+    if (c) ouvrirFormulaireClient(c);
+  });
+  ec.supprimer.addEventListener('click', function () { basculerConfirmFiche(ec.confirm.hidden); });
+  ec.non.addEventListener('click', function () { basculerConfirmFiche(false); ec.supprimer.focus(); });
+  ec.oui.addEventListener('click', function () {
+    const id = idFiche;
+    sauverClients(lireClients().filter(function (c) { return c.id !== id; }));
+    // Le client est retiré des procurations ; les procurations restent
+    sauverProcurations(lireProcurations().map(function (p) {
+      return Object.assign({}, p, { clients: (p.clients || []).filter(function (x) { return x !== id; }) });
+    }));
+    if (idClientEdition === id) fermerFormulaireClient();
+    fermerFiche();
+    rafraichir();
+    ec.btnAjout.focus();
+  });
+
   /* ---------------------------------------------------------
      Rafraîchissement général (compteurs des onglets + listes)
      --------------------------------------------------------- */
@@ -544,6 +832,8 @@
     compter('compte-tawkilat', lireProcurations().length);
     compter('compte-mowakelin', lireClients().length);
     afficherProcurations(idNouveau);
+    afficherClients();
+    if (idFiche) remplirFiche();
   }
 
   rafraichir();

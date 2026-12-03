@@ -154,7 +154,51 @@
     .confirm-boutons { display: flex; gap: var(--space-3); }
     .confirm-boutons .btn { flex: 1; }
 
+    /* ---------- Clients ---------- */
+    .grille-2 { display: grid; gap: 0 var(--space-3); }
+    .client-item {
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+      width: 100%;
+      min-height: 64px;
+      padding: var(--space-3) var(--space-4);
+      font-family: inherit;
+      text-align: start;
+      background-color: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-xs);
+      color: var(--color-text);
+      cursor: pointer;
+    }
+    .client-item:hover { border-color: var(--color-accent); }
+    .client-item:focus-visible { outline: none; border-color: var(--color-accent); box-shadow: var(--ring); }
+    .client-initiale { flex-shrink: 0; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background-color: var(--color-accent-soft); color: var(--color-accent); font-weight: 800; }
+    .client-texte { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.5; }
+    .client-texte strong { color: var(--color-heading); }
+    .client-texte small { color: var(--color-text-muted); font-size: var(--font-size-sm); overflow-wrap: anywhere; }
+    .client-chevron { color: var(--color-text-muted); flex-shrink: 0; }
+
+    .fiche:focus { outline: none; }
+    .fiche-retour { margin-block-end: var(--space-3); }
+    .fiche-nom { margin: 0 0 var(--space-3); font-size: var(--font-size-xl); }
+    .fiche-infos { display: grid; grid-template-columns: auto 1fr; gap: var(--space-1) var(--space-4); margin: 0; font-size: var(--font-size-sm); }
+    .fiche-infos dt { color: var(--color-text-muted); }
+    .fiche-infos dd { margin: 0; color: var(--color-heading); font-weight: 600; overflow-wrap: anywhere; }
+    .fiche-section { font-size: var(--font-size-base); margin: var(--space-6) 0 var(--space-3); }
+
+    /* Audience de l'agenda sur la fiche client */
+    .jalsa { display: flex; gap: var(--space-3); align-items: center; background-color: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius); padding: var(--space-3) var(--space-4); font-size: var(--font-size-sm); }
+    .jalsa-date { flex-shrink: 0; min-width: 72px; text-align: center; font-weight: 800; color: var(--color-accent); background-color: var(--color-accent-soft); border-radius: var(--radius-sm); padding: var(--space-1) var(--space-2); }
+    .jalsa-texte { flex: 1; min-width: 0; margin: 0; }
+    .jalsa-texte strong { color: var(--color-heading); }
+    .jalsa.is-past .jalsa-date { color: var(--color-text-muted); background-color: var(--color-bg); }
+
     .vide { text-align: center; color: var(--color-text-muted); padding: var(--space-6); border: 1px dashed var(--color-border-input); border-radius: var(--radius); background-color: var(--color-surface); margin: 0; }
+    @media (min-width: 640px) {
+      .grille-2 { grid-template-columns: 1fr 1fr; }
+    }
   </style>
 </head>
 <body>
@@ -310,8 +354,74 @@
 
     <!-- Onglet 2 : clients -->
     <section class="panneau" role="tabpanel" id="panneau-mowakelin" aria-labelledby="onglet-mowakelin" tabindex="-1" hidden>
-      <div class="panneau-entete"><h2>الموكلين</h2></div>
-      <p class="vide">لسه مفيش موكلين.</p>
+      <div class="panneau-entete">
+        <h2>الموكلين</h2>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-ajout-client" aria-expanded="false" aria-controls="carte-client">+ إضافة موكل</button>
+      </div>
+
+      <!-- Formulaire client (ajout et modification) -->
+      <div class="card card-accent carte-form" id="carte-client" hidden>
+        <h3 class="card-title" id="titre-form-client">إضافة موكل</h3>
+        <form id="form-client" novalidate>
+          <div class="form-group">
+            <label class="form-label" for="c-nom">الاسم</label>
+            <input class="form-control" id="c-nom" name="nom" autocomplete="off">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="c-adresse">العنوان</label>
+            <input class="form-control" id="c-adresse" name="adresse" autocomplete="off">
+          </div>
+          <div class="grille-2">
+            <div class="form-group">
+              <label class="form-label" for="c-mobile">الموبايل <span class="text-muted">(اختياري)</span></label>
+              <input class="form-control ltr" id="c-mobile" name="mobile" type="tel" inputmode="tel" dir="ltr" autocomplete="off">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="c-carte">رقم البطاقة <span class="text-muted">(اختياري)</span></label>
+              <input class="form-control ltr" id="c-carte" name="carte" inputmode="numeric" dir="ltr" autocomplete="off">
+            </div>
+          </div>
+          <p class="form-error" id="erreur-client" role="alert" hidden></p>
+          <div class="form-boutons">
+            <button type="submit" class="btn btn-primary" id="btn-sauver-client">احفظ الموكل</button>
+            <button type="button" class="btn btn-outline" id="btn-annuler-client">إلغاء</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Liste des clients -->
+      <div id="vue-clients">
+        <p class="vide" id="vide-mowakelin">لسه مفيش موكلين. اضغط «إضافة موكل».</p>
+        <ul class="liste" id="liste-mowakelin"></ul>
+      </div>
+
+      <!-- Fiche d'un client : ses procurations + ses audiences de l'agenda de la démo -->
+      <div class="fiche" id="fiche-client" tabindex="-1" hidden>
+        <button type="button" class="btn-link fiche-retour" id="btn-retour-clients">→ كل الموكلين</button>
+        <div class="card fiche-carte">
+          <h3 class="fiche-nom" id="fiche-nom"></h3>
+          <dl class="fiche-infos" id="fiche-infos"></dl>
+          <div class="tawkil-actions">
+            <button type="button" class="btn-link" id="fiche-modifier">تعديل</button>
+            <button type="button" class="btn-link btn-link-danger" id="fiche-supprimer" aria-expanded="false" aria-controls="fiche-confirm">حذف</button>
+          </div>
+          <div class="confirm" id="fiche-confirm" hidden>
+            <p><strong>متأكد؟ </strong><span id="fiche-confirm-texte"></span></p>
+            <div class="confirm-boutons">
+              <button type="button" class="btn btn-danger" id="fiche-oui">أيوه، امسح</button>
+              <button type="button" class="btn btn-outline" id="fiche-non">لأ، رجوع</button>
+            </div>
+          </div>
+        </div>
+
+        <h3 class="fiche-section">التوكيلات <span class="text-muted" id="fiche-nb-tawkilat"></span></h3>
+        <p class="vide" id="fiche-vide-tawkilat">مفيش توكيلات للموكل ده.</p>
+        <ul class="liste" id="fiche-tawkilat"></ul>
+
+        <h3 class="fiche-section">الجلسات في الأجندة <span class="text-muted" id="fiche-nb-jalasat"></span></h3>
+        <p class="vide" id="fiche-vide-jalasat">مفيش جلسات في <a href="demo.html#agenda">أجندة الديمو</a> باسم الموكل ده (خانة «الموكل»).</p>
+        <ul class="liste" id="fiche-jalasat"></ul>
+      </div>
     </section>
 
     <!-- Onglet 3 : classeurs (الحوافظ) -->
