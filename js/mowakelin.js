@@ -13,6 +13,8 @@
       procurations et ses audiences de l'agenda de la démo (champ الموكل).
    7. Classeurs (الحوافظ) : capacité réglable (100 par défaut), remplissage,
       alertes à 90 % et 100 %, classeur suivant suggéré s'il est plein.
+      Classeurs = entités (numéro unique, capacité propre, nom), création
+      sur place depuis le formulaire, migration des numéros déjà utilisés.
    8. Recherche unique (nom, numéro, lettre, année, classeur, bureau),
       chiffres arabes ou occidentaux, sans tenir compte de أ/إ/ا, ة/ه, ى/ي.
    9. Démo : « حمّل أمثلة » (données FICTIVES), « صدّر بياناتك » (JSON),
@@ -37,7 +39,8 @@
     clients: 'galsa-clients',              // [{ id, nom, adresse, mobile, carte }]
     procurations: 'galsa-procurations',    // [{ id, numero, lettre, annee, date, type, bureau, clients: [id], hafza, notes, annule }]
     types: 'galsa-types-procuration',      // types personnalisés ajoutés par l'avocat
-    capacite: 'galsa-capacite-classeur'    // nombre de procurations par classeur
+    capacite: 'galsa-capacite-classeur',   // capacité globale (classeurs sans capacité propre)
+    hawafez: 'galsa-hawafez'               // [{ id, numero, capacite (null = globale), nom }]
   };
 
   function lire(cle, parDefaut) {
@@ -217,6 +220,13 @@
     avert: document.getElementById('avert-hafza'),
     avertTexte: document.getElementById('avert-hafza-texte'),
     btnSuggeree: document.getElementById('btn-hafza-suggeree'),
+    nouvelleHafza: document.getElementById('nouvelle-hafza'),
+    nhNumero: document.getElementById('nh-numero'),
+    nhCapacite: document.getElementById('nh-capacite'),
+    nhNom: document.getElementById('nh-nom'),
+    nhErreur: document.getElementById('nh-erreur'),
+    nhAjouter: document.getElementById('nh-ajouter'),
+    nhAnnuler: document.getElementById('nh-annuler'),
     btnSauver: document.getElementById('btn-sauver-tawkil'),
     btnAnnuler: document.getElementById('btn-annuler-tawkil'),
     liste: document.getElementById('liste-tawkilat'),
@@ -331,13 +341,13 @@
       f.annee.value = enChiffresArabes(p.annee);
       f.date.value = p.date || '';
       f.bureau.value = p.bureau || '';
-      f.hafza.value = enChiffresArabes(p.hafza);
       f.notes.value = p.notes || '';
     } else {
       f.annee.value = enChiffresArabes(new Date().getFullYear());
     }
     remplirTypes(p ? p.type : null);
     remplirChoixClients(p ? p.clients || [] : []);
+    remplirSelectHafza(p ? p.hafza : undefined);
     verifierHafza();
     el.carte.hidden = false;
     el.btnAjout.setAttribute('aria-expanded', 'true');
@@ -374,7 +384,7 @@
       type: el.type.value === AUTRE_TYPE ? el.typeAutre.value.trim().replace(/\s+/g, ' ') : el.type.value,
       bureau: f.bureau.value.trim().replace(/\s+/g, ' '),
       clients: clientsCoches(),
-      hafza: nombreSaisi(f.hafza.value),
+      hafza: el.hafza.value === NOUVELLE_HAFZA ? '' : el.hafza.value,
       notes: f.notes.value.trim()
     };
     if (!p.numero) return { erreur: 'اكتب رقم التوكيل (أرقام بس).', champ: f.numero };
@@ -385,7 +395,7 @@
     if (!p.type) return { erreur: 'اكتب نوع التوكيل.', champ: el.typeAutre };
     if (!p.bureau) return { erreur: 'اكتب مكتب التوثيق.', champ: f.bureau };
     if (!p.clients.length) return { erreur: 'اختار موكل واحد على الأقل، أو ضيف موكل جديد.', champ: el.choixClients.querySelector('input') || el.btnNouveauClient };
-    if (!p.hafza || p.hafza === '0') return { erreur: 'اكتب رقم الحافظة (أرقام بس).', champ: f.hafza };
+    if (!p.hafza) return { erreur: 'اختار الحافظة، أو اعمل حافظة جديدة.', champ: el.hafza };
 
     // Même numéro + lettre + année + bureau = déjà enregistrée
     const doublon = lireProcurations().some(function (x) {
@@ -837,16 +847,67 @@
   /* ---------------------------------------------------------
      7. Classeurs (الحوافظ)
      ---------------------------------------------------------
+     Les classeurs sont une liste stockée (galsa-hawafez) :
+       { id, numero: "7", capacite: 120 | null, nom: "توكيلات ٢٠٢٦" }
+     capacite null = la capacité globale (galsa-capacite-classeur).
+     Une procuration pointe vers son classeur par son numéro (p.hafza).
      Une procuration annulée reste rangée dans son classeur :
      elle compte dans le remplissage.
      --------------------------------------------------------- */
 
   const CAPACITE_PAR_DEFAUT = 100;
   const SEUIL_PRESQUE_PLEIN = 0.9;
+  const NOUVELLE_HAFZA = '__nouvelle';
 
   function lireCapacite() {
     const n = parseInt(lire(CLES.capacite, CAPACITE_PAR_DEFAUT), 10);
     return n > 0 ? n : CAPACITE_PAR_DEFAUT;
+  }
+
+  const lireHawafez = function () { return lireListe(CLES.hawafez); };
+  const sauverHawafez = function (l) { return ecrire(CLES.hawafez, l); };
+
+  function trierHawafez(liste) {
+    return liste.slice().sort(function (a, b) { return a.numero - b.numero; });
+  }
+
+  function trouverHafza(numero, hawafez) {
+    return hawafez.find(function (h) { return h.numero === String(numero); }) || null;
+  }
+
+  // Capacité propre du classeur, sinon la capacité globale
+  function capaciteDe(h, capaciteGlobale) {
+    return h && h.capacite > 0 ? h.capacite : capaciteGlobale;
+  }
+
+  // Migration (fonction pure, testée) : chaque numéro utilisé par une
+  // procuration devient un classeur s'il n'existe pas encore.
+  function migrerHawafez(hawafez, procurations) {
+    const liste = hawafez.slice();
+    let ajoutes = 0;
+    procurations.forEach(function (p) {
+      if (!p.hafza || trouverHafza(p.hafza, liste)) return;
+      liste.push({ id: nouvelId('h'), numero: String(p.hafza), capacite: null, nom: '' });
+      ajoutes++;
+    });
+    return { hawafez: liste, ajoutes: ajoutes };
+  }
+
+  // Appliquée au chargement et après chaque modification (import, exemples…)
+  function assurerHawafez() {
+    const r = migrerHawafez(lireHawafez(), lireProcurations());
+    if (r.ajoutes) sauverHawafez(r.hawafez);
+  }
+
+  // Crée un classeur s'il n'existe pas ; retourne le classeur
+  function creerHafza(numero, capacite, nom) {
+    const hawafez = lireHawafez();
+    const existant = trouverHafza(numero, hawafez);
+    if (existant) return existant;
+    const h = { id: nouvelId('h'), numero: String(numero), capacite: capacite || null, nom: nom || '' };
+    hawafez.push(h);
+    sauverHawafez(hawafez);
+    return h;
   }
 
   // { "7": 87, "8": 3 } (idExclu : la procuration en cours de modification)
@@ -868,12 +929,18 @@
     };
   }
 
-  // Premier classeur après « numero » qui a encore de la place
-  function prochaineHafzaLibre(numero, procurations, capacite, idExclu) {
+  // Premier classeur existant après « numero » qui a encore de la place
+  // (selon SA capacité) ; s'il n'y en a pas : un nouveau numéro à créer.
+  // Retourne { numero: "8", existe: true | false }
+  function prochaineHafzaLibre(numero, procurations, hawafez, capaciteGlobale, idExclu) {
     const comptes = compterParHafza(procurations, idExclu);
-    let n = parseInt(numero, 10) + 1;
-    while ((comptes[n] || 0) >= capacite) n++;
-    return String(n);
+    const n = parseInt(numero, 10);
+    const libre = trierHawafez(hawafez).find(function (h) {
+      return parseInt(h.numero, 10) > n && (comptes[h.numero] || 0) < capaciteDe(h, capaciteGlobale);
+    });
+    if (libre) return { numero: libre.numero, existe: true };
+    const max = hawafez.reduce(function (m, h) { return Math.max(m, parseInt(h.numero, 10) || 0); }, n);
+    return { numero: String(max + 1), existe: false };
   }
 
   function texteEtat(niveau) {
@@ -882,24 +949,63 @@
     return '';
   }
 
+  // « ٨٧ / ١٢٠ »
+  function texteRemplissage(nombre, capacite) {
+    return enChiffresArabes(nombre) + ' / ' + enChiffresArabes(capacite);
+  }
+
+  // Lecture d'une capacité saisie : '' = globale (null), sinon entier > 0, sinon false
+  function capaciteSaisie(valeur) {
+    const brut = String(valeur || '').trim();
+    if (!brut) return null;
+    if (!/^[0-9٠-٩۰-۹]+$/.test(brut)) return false;
+    const n = parseInt(nombreSaisi(brut), 10);
+    return n > 0 ? n : false;
+  }
+
+  /* Liste déroulante des classeurs dans le formulaire de procuration */
+  function remplirSelectHafza(valeur) {
+    const hawafez = trierHawafez(lireHawafez());
+    const comptes = compterParHafza(lireProcurations(), idEdition);
+    const globale = lireCapacite();
+    el.hafza.textContent = '';
+    el.hafza.appendChild(new Option('اختار الحافظة', ''));
+    hawafez.forEach(function (h) {
+      const texte = libelleHafza(h.numero) + (h.nom ? ' · ' + h.nom : '') + ' (' + texteRemplissage(comptes[h.numero] || 0, capaciteDe(h, globale)) + ')';
+      el.hafza.appendChild(new Option(texte, h.numero));
+    });
+    el.hafza.appendChild(new Option('+ حافظة جديدة', NOUVELLE_HAFZA));
+    if (valeur === undefined) {
+      // Nouvelle procuration : le dernier classeur qui a encore de la place
+      const ouvert = hawafez.slice().reverse().find(function (h) { return (comptes[h.numero] || 0) < capaciteDe(h, globale); });
+      valeur = ouvert ? ouvert.numero : '';
+    }
+    el.hafza.value = trouverHafza(valeur, hawafez) ? String(valeur) : '';
+    basculerNouvelleHafza(false);
+  }
+
   /* Avertissement dans le formulaire (sans bloquer l'enregistrement) */
   function verifierHafza() {
-    const numero = nombreSaisi(el.hafza.value);
+    const numero = el.hafza.value;
     el.avert.hidden = true;
     el.btnSuggeree.hidden = true;
-    if (!numero || numero === '0') return;
-    const capacite = lireCapacite();
+    if (!numero || numero === NOUVELLE_HAFZA) return;
+    const globale = lireCapacite();
+    const hawafez = lireHawafez();
+    const capacite = capaciteDe(trouverHafza(numero, hawafez), globale);
     const procurations = lireProcurations();
     const deja = compterParHafza(procurations, idEdition)[numero] || 0;
     const etat = etatHafza(deja, capacite);
     if (etat.niveau === 'ok') return;
-    const compte = '(' + enChiffresArabes(deja) + ' / ' + enChiffresArabes(capacite) + ')';
+    const compte = '(' + texteRemplissage(deja, capacite) + ')';
     el.avert.classList.toggle('is-plein', etat.niveau === 'plein');
     if (etat.niveau === 'plein') {
-      const suivante = prochaineHafzaLibre(numero, procurations, capacite, idEdition);
-      el.avertTexte.textContent = libelleHafza(numero) + ' اتملت ' + compte + '. أقرب حافظة فيها مكان: رقم ' + enChiffresArabes(suivante) + '. تقدر تحفظ برضه.';
-      el.btnSuggeree.textContent = 'استخدم الحافظة رقم ' + enChiffresArabes(suivante);
-      el.btnSuggeree.dataset.numero = suivante;
+      const suivante = prochaineHafzaLibre(numero, procurations, hawafez, globale, idEdition);
+      el.avertTexte.textContent = libelleHafza(numero) + ' اتملت ' + compte + '. ' +
+        (suivante.existe ? 'أقرب حافظة فيها مكان: رقم ' : 'مفيش حافظة بعدها فيها مكان، ممكن تعمل حافظة رقم ') +
+        enChiffresArabes(suivante.numero) + '. تقدر تحفظ برضه.';
+      el.btnSuggeree.textContent = (suivante.existe ? 'استخدم الحافظة رقم ' : 'اعمل الحافظة رقم ') + enChiffresArabes(suivante.numero);
+      el.btnSuggeree.dataset.numero = suivante.numero;
       el.btnSuggeree.hidden = false;
     } else {
       el.avertTexte.textContent = libelleHafza(numero) + ' قربت تتملى ' + compte + '.';
@@ -907,33 +1013,87 @@
     el.avert.hidden = false;
   }
 
-  el.hafza.addEventListener('input', verifierHafza);
+  function basculerNouvelleHafza(ouvrir) {
+    el.nouvelleHafza.hidden = !ouvrir;
+    el.nhErreur.hidden = true;
+    if (ouvrir) {
+      const max = lireHawafez().reduce(function (m, h) { return Math.max(m, parseInt(h.numero, 10) || 0); }, 0);
+      el.nhNumero.value = enChiffresArabes(max + 1);
+      el.nhCapacite.value = '';
+      el.nhCapacite.placeholder = enChiffresArabes(lireCapacite()) + ' (السعة العامة)';
+      el.nhNom.value = '';
+      el.nhNumero.focus();
+    }
+  }
+
+  el.hafza.addEventListener('change', function () {
+    basculerNouvelleHafza(el.hafza.value === NOUVELLE_HAFZA);
+    verifierHafza();
+  });
   el.btnSuggeree.addEventListener('click', function () {
-    el.hafza.value = enChiffresArabes(el.btnSuggeree.dataset.numero);
+    const numero = el.btnSuggeree.dataset.numero;
+    creerHafza(numero, null, '');   // sans effet si le classeur existe déjà
+    remplirSelectHafza(numero);
+    verifierHafza();
+    el.hafza.focus();
+    rafraichir();
+  });
+  el.nhAnnuler.addEventListener('click', function () {
+    remplirSelectHafza();
     verifierHafza();
     el.hafza.focus();
   });
+  el.nhAjouter.addEventListener('click', function () {
+    const numero = nombreSaisi(el.nhNumero.value);
+    const capacite = capaciteSaisie(el.nhCapacite.value);
+    let erreur = '';
+    let champ = null;
+    if (!numero || numero === '0' || !/^[0-9٠-٩۰-۹\s]+$/.test(el.nhNumero.value.trim())) { erreur = 'اكتب رقم الحافظة (أرقام بس).'; champ = el.nhNumero; }
+    else if (trouverHafza(numero, lireHawafez())) { erreur = 'الحافظة رقم ' + enChiffresArabes(numero) + ' موجودة بالفعل، اختارها من القايمة.'; champ = el.nhNumero; }
+    else if (capacite === false) { erreur = 'اكتب السعة بالأرقام بس، أو سيبها فاضية.'; champ = el.nhCapacite; }
+    [el.nhNumero, el.nhCapacite].forEach(function (c) { c.removeAttribute('aria-invalid'); });
+    if (erreur) {
+      el.nhErreur.textContent = erreur;
+      el.nhErreur.hidden = false;
+      champ.setAttribute('aria-invalid', 'true');
+      champ.focus();
+      return;
+    }
+    creerHafza(numero, capacite, el.nhNom.value.trim());
+    remplirSelectHafza(numero);
+    verifierHafza();
+    el.hafza.focus();
+    rafraichir();
+  });
 
-  /* Réglage de la capacité */
+  /* Réglage de la capacité globale + formulaire classeur */
   const eh = {
     form: document.getElementById('form-capacite'),
     champ: document.getElementById('capacite'),
     erreur: document.getElementById('erreur-capacite'),
     ok: document.getElementById('capacite-ok'),
     liste: document.getElementById('liste-hawafez'),
-    vide: document.getElementById('vide-hawafez')
+    vide: document.getElementById('vide-hawafez'),
+    btnAjout: document.getElementById('btn-ajout-hafza'),
+    carte: document.getElementById('carte-hafza'),
+    titreForm: document.getElementById('titre-form-hafza'),
+    formHafza: document.getElementById('form-hafza'),
+    aideCapacite: document.getElementById('h-capacite-aide'),
+    erreurHafza: document.getElementById('erreur-hafza'),
+    btnSauver: document.getElementById('btn-sauver-hafza'),
+    btnAnnuler: document.getElementById('btn-annuler-hafza')
   };
-  const ouverts = {};   // classeurs dépliés : { "7": true }
+  const ouverts = {};          // classeurs dépliés : { "7": true }
+  let idHafzaEdition = null;   // classeur en cours de modification
 
   eh.champ.value = enChiffresArabes(lireCapacite());
   eh.champ.addEventListener('input', function () { eh.ok.hidden = true; });
 
   eh.form.addEventListener('submit', function (e) {
     e.preventDefault();
-    const brut = eh.champ.value.trim();
-    const n = parseInt(nombreSaisi(brut), 10);
+    const n = capaciteSaisie(eh.champ.value);
     eh.ok.hidden = true;
-    if (!/^[0-9٠-٩۰-۹]+$/.test(brut) || !(n > 0)) {
+    if (!n) {
       eh.erreur.textContent = 'اكتب السعة بالأرقام بس (مثال: ١٠٠).';
       eh.erreur.hidden = false;
       eh.champ.setAttribute('aria-invalid', 'true');
@@ -948,30 +1108,114 @@
     rafraichir();
   });
 
-  /* Liste des classeurs, triés par numéro */
+  function ouvrirFormulaireHafza(h) {
+    idHafzaEdition = h ? h.id : null;
+    eh.formHafza.reset();
+    eh.titreForm.textContent = h ? 'تعديل ' + libelleHafza(h.numero) : 'حافظة جديدة';
+    eh.btnSauver.textContent = h ? 'احفظ التعديل' : 'احفظ الحافظة';
+    eh.erreurHafza.hidden = true;
+    eh.formHafza.querySelectorAll('[aria-invalid]').forEach(function (x) { x.removeAttribute('aria-invalid'); });
+    const f = eh.formHafza.elements;
+    const globale = lireCapacite();
+    if (h) {
+      f.numero.value = enChiffresArabes(h.numero);
+      f.capacite.value = h.capacite ? enChiffresArabes(h.capacite) : '';
+      f.nom.value = h.nom || '';
+    } else {
+      const max = lireHawafez().reduce(function (m, x) { return Math.max(m, parseInt(x.numero, 10) || 0); }, 0);
+      f.numero.value = enChiffresArabes(max + 1);
+    }
+    f.capacite.placeholder = enChiffresArabes(globale);
+    eh.aideCapacite.textContent = 'سيبها فاضية تاخد السعة العامة (' + enChiffresArabes(globale) + ').';
+    eh.carte.hidden = false;
+    eh.btnAjout.setAttribute('aria-expanded', 'true');
+    eh.carte.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    f.numero.focus({ preventScroll: true });
+  }
+
+  function fermerFormulaireHafza() {
+    idHafzaEdition = null;
+    eh.carte.hidden = true;
+    eh.btnAjout.setAttribute('aria-expanded', 'false');
+  }
+
+  eh.btnAjout.addEventListener('click', function () {
+    if (eh.carte.hidden || idHafzaEdition) ouvrirFormulaireHafza(null);
+    else fermerFormulaireHafza();
+  });
+  eh.btnAnnuler.addEventListener('click', function () { fermerFormulaireHafza(); eh.btnAjout.focus(); });
+
+  eh.formHafza.addEventListener('submit', function (e) {
+    e.preventDefault();
+    const f = eh.formHafza.elements;
+    const numero = nombreSaisi(f.numero.value);
+    const capacite = capaciteSaisie(f.capacite.value);
+    const hawafez = lireHawafez();
+    const autre = trouverHafza(numero, hawafez);
+    let erreur = '';
+    let champ = null;
+    if (!numero || numero === '0' || !/^[0-9٠-٩۰-۹\s]+$/.test(f.numero.value.trim())) { erreur = 'اكتب رقم الحافظة (أرقام بس).'; champ = f.numero; }
+    else if (autre && autre.id !== idHafzaEdition) { erreur = 'فيه حافظة بنفس الرقم.'; champ = f.numero; }
+    else if (capacite === false) { erreur = 'اكتب السعة بالأرقام بس، أو سيبها فاضية.'; champ = f.capacite; }
+    eh.formHafza.querySelectorAll('[aria-invalid]').forEach(function (x) { x.removeAttribute('aria-invalid'); });
+    if (erreur) {
+      eh.erreurHafza.textContent = erreur;
+      eh.erreurHafza.hidden = false;
+      champ.setAttribute('aria-invalid', 'true');
+      champ.focus();
+      return;
+    }
+    const valeurs = { numero: numero, capacite: capacite, nom: f.nom.value.trim().replace(/\s+/g, ' ') };
+    if (idHafzaEdition) {
+      const i = hawafez.findIndex(function (h) { return h.id === idHafzaEdition; });
+      const ancien = hawafez[i].numero;
+      hawafez[i] = Object.assign({}, hawafez[i], valeurs);
+      // Renumérotation : les procurations suivent leur classeur
+      if (ancien !== numero) {
+        sauverProcurations(lireProcurations().map(function (p) {
+          return p.hafza === ancien ? Object.assign({}, p, { hafza: numero }) : p;
+        }));
+        if (ouverts[ancien]) { ouverts[numero] = true; delete ouverts[ancien]; }
+      }
+    } else {
+      hawafez.push(Object.assign({ id: nouvelId('h') }, valeurs));
+    }
+    sauverHawafez(hawafez);
+    fermerFormulaireHafza();
+    rafraichir();
+    const bouton = eh.liste.querySelector('[data-numero="' + numero + '"]');
+    if (bouton) { bouton.scrollIntoView({ behavior: 'smooth', block: 'center' }); bouton.focus({ preventScroll: true }); }
+  });
+
+  /* Liste de tous les classeurs (vides compris), triés par numéro */
   function afficherHawafez() {
     const procurations = lireProcurations();
     const clients = lireClients();
-    const capacite = lireCapacite();
+    const globale = lireCapacite();
     const comptes = compterParHafza(procurations, null);
-    const numeros = Object.keys(comptes).sort(function (a, b) { return a - b; });
+    const hawafez = trierHawafez(lireHawafez());
 
     eh.liste.textContent = '';
-    numeros.forEach(function (numero) {
-      const etat = etatHafza(comptes[numero], capacite);
+    hawafez.forEach(function (h) {
+      const numero = h.numero;
+      const nombre = comptes[numero] || 0;
+      const capacite = capaciteDe(h, globale);
+      const etat = etatHafza(nombre, capacite);
       const li = creer('li', 'hafza is-' + etat.niveau);
       const bouton = creer('button', 'hafza-bouton');
       bouton.type = 'button';
+      bouton.dataset.numero = numero;
       bouton.setAttribute('aria-expanded', String(!!ouverts[numero]));
-      bouton.setAttribute('aria-controls', 'hafza-' + numero);
+      bouton.setAttribute('aria-controls', 'hafza-' + h.id);
 
       const ligne = creer('span', 'hafza-ligne');
       const titre = creer('span', 'hafza-titre', libelleHafza(numero));
       titre.appendChild(creer('span', 'hafza-chevron', '‹')).setAttribute('aria-hidden', 'true');
       ligne.appendChild(titre);
-      // « ٨٧ / ١٢٠ » : nombre de procurations / capacité
-      ligne.appendChild(creer('bdi', 'hafza-compte', enChiffresArabes(comptes[numero]) + ' / ' + enChiffresArabes(capacite)));
+      // « ٨٧ / ١٢٠ » : nombre de procurations / capacité du classeur
+      ligne.appendChild(creer('bdi', 'hafza-compte', texteRemplissage(nombre, capacite)));
       bouton.appendChild(ligne);
+      if (h.nom) bouton.appendChild(creer('span', 'hafza-nom', h.nom));
 
       const barre = creer('span', 'barre');
       barre.setAttribute('aria-hidden', 'true');
@@ -979,16 +1223,45 @@
       remplissage.style.width = etat.pourcent + '%';
       barre.appendChild(remplissage);
       bouton.appendChild(barre);
-      bouton.appendChild(creer('span', 'hafza-etat', texteEtat(etat.niveau) || 'مليانة ' + enChiffresArabes(etat.pourcent) + '٪'));
+      bouton.appendChild(creer('span', 'hafza-etat',
+        (texteEtat(etat.niveau) || (nombre ? 'مليانة ' + enChiffresArabes(etat.pourcent) + '٪' : 'فاضية')) +
+        (h.capacite ? ' · سعة خاصة' : '')));
       li.appendChild(bouton);
+
+      // Actions : modifier, supprimer (seulement si vide)
+      const actions = creer('div', 'tawkil-actions hafza-actions');
+      const modifier = creer('button', 'btn-link', 'تعديل');
+      const suppr = creer('button', 'btn-link btn-link-danger', 'حذف');
+      [modifier, suppr].forEach(function (b) { b.type = 'button'; actions.appendChild(b); });
+      li.appendChild(actions);
+      const message = creer('p', 'hafza-message');
+      message.setAttribute('role', 'status');
+      message.hidden = true;
+      li.appendChild(message);
+      const confirmation = creer('div', 'confirm');
+      confirmation.hidden = true;
+      const question = creer('p');
+      question.appendChild(creer('strong', null, 'متأكد؟ '));
+      question.appendChild(document.createTextNode('هتتمسح ' + libelleHafza(numero) + ' (فاضية).'));
+      confirmation.appendChild(question);
+      const boutons = creer('div', 'confirm-boutons');
+      const oui = creer('button', 'btn btn-danger', 'أيوه، امسح');
+      const non = creer('button', 'btn btn-outline', 'لأ، رجوع');
+      oui.type = 'button';
+      non.type = 'button';
+      boutons.appendChild(oui);
+      boutons.appendChild(non);
+      confirmation.appendChild(boutons);
+      li.appendChild(confirmation);
 
       // Contenu : les procurations du classeur (au clic)
       const contenu = creer('ul', 'liste hafza-contenu');
-      contenu.id = 'hafza-' + numero;
+      contenu.id = 'hafza-' + h.id;
       contenu.hidden = !ouverts[numero];
       trierProcurations(procurations.filter(function (p) { return p.hafza === numero; })).forEach(function (p) {
         contenu.appendChild(carteProcuration(p, clients, { actions: false }));
       });
+      if (!nombre) contenu.appendChild(creer('li', 'vide', 'الحافظة دي فاضية.'));
       li.appendChild(contenu);
 
       bouton.addEventListener('click', function () {
@@ -996,10 +1269,29 @@
         bouton.setAttribute('aria-expanded', String(ouverts[numero]));
         contenu.hidden = !ouverts[numero];
       });
+      modifier.addEventListener('click', function () { ouvrirFormulaireHafza(h); });
+      suppr.addEventListener('click', function () {
+        if (nombre) {
+          // Classeur non vide : pas de suppression, explication dans la page
+          message.textContent = 'مينفعش تمسح ' + libelleHafza(numero) + ' وفيها ' + enChiffresArabes(nombre) +
+            (nombre === 1 ? ' توكيل' : ' توكيلات') + '. انقلهم لحافظة تانية الأول.';
+          message.hidden = false;
+          return;
+        }
+        confirmation.hidden = !confirmation.hidden;
+        if (!confirmation.hidden) non.focus();
+      });
+      non.addEventListener('click', function () { confirmation.hidden = true; suppr.focus(); });
+      oui.addEventListener('click', function () {
+        sauverHawafez(lireHawafez().filter(function (x) { return x.id !== h.id; }));
+        if (idHafzaEdition === h.id) fermerFormulaireHafza();
+        rafraichir();
+        eh.btnAjout.focus();
+      });
       eh.liste.appendChild(li);
     });
-    eh.vide.hidden = numeros.length > 0;
-    compter('compte-hawafez', numeros.length);
+    eh.vide.hidden = hawafez.length > 0;
+    compter('compte-hawafez', hawafez.length);
   }
 
 
@@ -1185,7 +1477,8 @@
       clients: lireClients(),
       procurations: lireProcurations(),
       types_procuration: lireListe(CLES.types),
-      capacite_classeur: lireCapacite()
+      capacite_classeur: lireCapacite(),
+      classeurs: lireHawafez()
     };
   }
 
@@ -1304,8 +1597,9 @@
     verifier('Classeur 100/100 = plein', etatHafza(100, 100).niveau, 'plein');
     verifier('Classeur 101/100 : barre bloquée à 100 %', etatHafza(101, 100).pourcent, 100);
     verifier('Comptage par classeur (annulées comprises)', compterParHafza(P, null), { 7: 2, 8: 1 });
-    verifier('Capacité 1 : classeurs 7 et 8 pleins → suggestion 9', prochaineHafzaLibre('7', P, 1, null), '9');
-    verifier('Classeur suivant libre après 7 (capacité 2) → 8', prochaineHafzaLibre('7', P, 2, null), '8');
+    const H = [{ id: 'h7', numero: '7', capacite: null, nom: '' }, { id: 'h8', numero: '8', capacite: null, nom: '' }];
+    verifier('Capacité 1 : classeurs 7 et 8 pleins → nouveau classeur 9', prochaineHafzaLibre('7', P, H, 1, null), { numero: '9', existe: false });
+    verifier('Classeur suivant libre après 7 (capacité 2) → 8', prochaineHafzaLibre('7', P, H, 2, null), { numero: '8', existe: true });
     verifier('Procuration en modification exclue du comptage', compterParHafza(P, 'p1')['7'], 1);
 
     // Procuration à plusieurs clients
@@ -1346,6 +1640,7 @@
   }
 
   function rafraichir(idNouveau) {
+    assurerHawafez();
     compter('compte-tawkilat', lireProcurations().length);
     compter('compte-mowakelin', lireClients().length);
     afficherProcurations(idNouveau);

@@ -251,7 +251,12 @@
     .hafza-etat { display: block; font-size: var(--font-size-sm); color: var(--color-text-muted); }
     .hafza.is-presque .hafza-etat,
     .hafza.is-plein .hafza-etat { color: var(--color-danger); font-weight: 700; }
+    .hafza-nom { display: block; font-size: var(--font-size-sm); color: var(--color-text-muted); }
+    .hafza-actions { margin: 0 var(--space-4); padding-block: var(--space-2) var(--space-3); }
+    .hafza-message { margin: 0 var(--space-4) var(--space-3); font-size: var(--font-size-sm); font-weight: 600; color: var(--color-danger); }
+    .hafza .confirm { margin: 0 var(--space-4) var(--space-4); }
     .hafza-contenu { padding: 0 var(--space-4) var(--space-4); }
+    .hafza-contenu:empty { display: none; }
     .hafza-contenu .tawkil { box-shadow: none; }
 
     /* Avertissement « classeur plein » dans le formulaire */
@@ -411,8 +416,31 @@
           </fieldset>
 
           <div class="form-group">
-            <label class="form-label" for="t-hafza">رقم الحافظة</label>
-            <input class="form-control" id="t-hafza" name="hafza" inputmode="numeric" autocomplete="off" aria-describedby="avert-hafza">
+            <label class="form-label" for="t-hafza">الحافظة</label>
+            <!-- Classeurs existants + « + حافظة جديدة » (rempli par mowakelin.js) -->
+            <select class="form-control" id="t-hafza" name="hafza" aria-describedby="avert-hafza"></select>
+            <!-- Création d'un classeur sur place -->
+            <div class="nouveau-client" id="nouvelle-hafza" hidden>
+              <div class="grille-2">
+                <div class="form-group">
+                  <label class="form-label" for="nh-numero">رقم الحافظة</label>
+                  <input class="form-control" id="nh-numero" inputmode="numeric" autocomplete="off">
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="nh-capacite">السعة <span class="text-muted">(اختياري)</span></label>
+                  <input class="form-control" id="nh-capacite" inputmode="numeric" autocomplete="off">
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="nh-nom">اسم أو وصف <span class="text-muted">(اختياري)</span></label>
+                <input class="form-control" id="nh-nom" autocomplete="off" placeholder="مثال: توكيلات ٢٠٢٦">
+              </div>
+              <p class="form-error" id="nh-erreur" role="alert" hidden></p>
+              <div class="form-boutons">
+                <button type="button" class="btn btn-outline btn-sm" id="nh-ajouter">أضف الحافظة</button>
+                <button type="button" class="btn-link" id="nh-annuler">إلغاء</button>
+              </div>
+            </div>
             <!-- Classeur plein ou presque : avertissement + classeur suggéré (n'empêche pas l'enregistrement) -->
             <div class="avert" id="avert-hafza" role="status" hidden>
               <p id="avert-hafza-texte"></p>
@@ -519,21 +547,51 @@
 
     <!-- Onglet 3 : classeurs (الحوافظ) -->
     <section class="panneau" role="tabpanel" id="panneau-hawafez" aria-labelledby="onglet-hawafez" tabindex="-1" hidden>
-      <div class="panneau-entete"><h2>الحوافظ</h2></div>
+      <div class="panneau-entete">
+        <h2>الحوافظ</h2>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-ajout-hafza" aria-expanded="false" aria-controls="carte-hafza">+ حافظة جديدة</button>
+      </div>
 
-      <!-- Réglage : nombre de procurations que peut contenir un classeur -->
+      <!-- Formulaire classeur (ajout et modification) -->
+      <div class="card card-accent carte-form" id="carte-hafza" hidden>
+        <h3 class="card-title" id="titre-form-hafza">حافظة جديدة</h3>
+        <form id="form-hafza" novalidate>
+          <div class="grille-2">
+            <div class="form-group">
+              <label class="form-label" for="h-numero">رقم الحافظة</label>
+              <input class="form-control" id="h-numero" name="numero" inputmode="numeric" autocomplete="off">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="h-capacite">السعة <span class="text-muted">(اختياري)</span></label>
+              <input class="form-control" id="h-capacite" name="capacite" inputmode="numeric" autocomplete="off" aria-describedby="h-capacite-aide">
+              <small class="form-hint" id="h-capacite-aide"></small>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="h-nom">اسم أو وصف <span class="text-muted">(اختياري)</span></label>
+            <input class="form-control" id="h-nom" name="nom" autocomplete="off" placeholder="مثال: توكيلات ٢٠٢٦">
+          </div>
+          <p class="form-error" id="erreur-hafza" role="alert" hidden></p>
+          <div class="form-boutons">
+            <button type="submit" class="btn btn-primary" id="btn-sauver-hafza">احفظ الحافظة</button>
+            <button type="button" class="btn btn-outline" id="btn-annuler-hafza">إلغاء</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Réglage : capacité par défaut des classeurs sans capacité propre -->
       <form class="card reglage" id="form-capacite" novalidate>
-        <label class="form-label" for="capacite">سعة الحافظة</label>
+        <label class="form-label" for="capacite">السعة العامة للحافظة</label>
         <div class="reglage-ligne">
           <input class="form-control" id="capacite" name="capacite" inputmode="numeric" autocomplete="off" aria-describedby="capacite-aide">
           <button type="submit" class="btn btn-outline">احفظ</button>
         </div>
-        <small class="form-hint" id="capacite-aide">عدد التوكيلات اللي تساعها الحافظة الواحدة (أرقام بس).</small>
+        <small class="form-hint" id="capacite-aide">عدد التوكيلات اللي تساعها الحافظة، لكل حافظة مالهاش سعة خاصة بيها (أرقام بس).</small>
         <p class="form-error" id="erreur-capacite" role="alert" hidden></p>
         <p class="reglage-ok" id="capacite-ok" role="status" hidden>اتحفظت السعة ✓</p>
       </form>
 
-      <p class="vide" id="vide-hawafez">لسه مفيش حوافظ. رقم الحافظة بيتكتب في كل توكيل.</p>
+      <p class="vide" id="vide-hawafez">لسه مفيش حوافظ. اضغط «حافظة جديدة».</p>
       <ul class="liste" id="liste-hawafez"></ul>
     </section>
 
