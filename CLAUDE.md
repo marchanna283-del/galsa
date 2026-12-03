@@ -37,11 +37,12 @@ js/index.js     Script de index.html (validation + envoi fetch de la liste d'att
 js/demo.js      Script de demo.html
 js/calcul.js    Script de calcul.html
 js/avis.js      Script de avis.html (envoi fetch vers Formspree, messages dans la page)
+js/theme.js     Thème clair / mode nuit, commun aux 4 pages (chargé dans le <head> AVANT le CSS)
 js/regles.js    Règles de délais (chargé avant calcul.js) — AUCUN délai inventé, null = à valider
 REGLES_A_REMPLIR.md  Tableau en arabe que papa remplit ; à reporter ensuite dans js/regles.js
 assets/         Images, icônes, logo
 ```
-Règle : **un fichier JS par page**, nommé comme la page (exception : `js/regles.js`, données du calculateur).
+Règle : **un fichier JS par page**, nommé comme la page (exceptions : `js/regles.js`, données du calculateur, et `js/theme.js`, commun à toutes les pages).
 
 **Règle absolue (calculateur)** : ne jamais inventer de délai légal. Une règle avec `delaiJours: null`
 affiche « قيد المراجعة القانونية ». Seul un avocat remplit les valeurs et passe `statut` à `"VALIDE"`.
@@ -67,6 +68,15 @@ plus de bleu marine ni d'or). Rouge réservé aux alertes métier (délai < 7 jo
 | `--color-glow(-2)`       | `#5eead4` / `#2dd4bf` | Lueur et ligne dégradée (section phare de l'accueil UNIQUEMENT) |
 | `--color-danger`         | `#dc2626` | Alertes métier                          |
 
+**Mode nuit** : palette sous `[data-theme="dark"]` (dans `@media screen`, donc l'impression reste noir sur blanc),
+en redéfinissant les mêmes variables : fond `#0b1220`, cartes `#111827`, cartes en relief `#1f2937`
+(`--color-surface-raised`), titres `#f1f5f9`, texte `#cbd5e1`, secondaire `#94a3b8`, bordures `#1f2937` / `#334155`,
+accent `#2dd4bf` (liens, badges), boutons `--color-primary` `#14b8a6` texte `#042f2e` survol `#2dd4bf`, rouge `#f87171`.
+Toute nouvelle couleur doit passer par une variable (jamais de `#fff` ou de couleur en dur), et tout texte
+doit garder un contraste d'au moins 4.5:1 dans les deux thèmes.
+Choix du thème : `localStorage` clé `galsa-theme` (`light` / `dark`), sinon `prefers-color-scheme` ;
+bouton lune / soleil `#theme-toggle` dans `.header-actions` de l'en-tête ; `theme-color` `#0f766e` (clair) / `#0b1220` (nuit).
+
 Typographie : `"Cairo", "Inter", sans-serif` (Inter pour `.ltr`, chiffres et latin), graisses 400 à 800,
 titres en 800, rendu antialiased. **Pas d'interlettrage sur l'arabe** (casse la liaison des lettres).
 Coins `0.75rem`, champs et boutons de 48px, focus = bordure teal + halo `0 0 0 4px rgba(15,118,110,0.12)`.
@@ -89,3 +99,5 @@ Composants dans `css/style.css` : `.btn` (`.btn-primary` = `.btn-accent`, `.btn-
 - [x] Démo agenda (`demo.html`) — extraction par regex (section 2 de `js/demo.js`), audiences dans localStorage, clé `galsa_audiences`
 - [x] Calculateur de délais (`calcul.html`) — squelette prêt, toutes les règles à `null` en attente de papa ; report vendredi / fériés dans `ajusterFinDeDelai` (à valider)
 - [x] Page de suggestions (`avis.html`, remplace l'ancien questionnaire WhatsApp) — nom et contact facultatifs, message obligatoire, envoi à Formspree avec champs cachés `_subject` et `_gotcha` (anti-robots) ; lien « اقترح علينا » dans le pied de page des autres pages
+- [x] Favicon (`assets/favicon.svg`, `favicon-32.png`, `apple-touch-icon.png`)
+- [x] Mode nuit (`js/theme.js` + variables `[data-theme="dark"]`), testé sur les 4 pages en 375 et 1280 px

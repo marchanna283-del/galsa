@@ -28,6 +28,22 @@
   /* Alertes métier uniquement (délai < 7 jours, erreurs) */
   --color-danger: #dc2626;
   --color-danger-soft: #fef2f2;
+  --color-danger-line: #fecaca;     /* bordure des encadrés d'erreur */
+  --color-danger-hover: #b91c1c;
+  --color-on-danger: #ffffff;       /* texte posé sur le rouge */
+
+  /* Rôles dérivés (mêmes valeurs en clair, redéfinis en mode nuit) */
+  --color-surface-raised: #ffffff;  /* cartes en relief */
+  --color-input-bg: #ffffff;        /* fond des champs */
+  --color-placeholder: #94a3b8;
+  --color-primary: #0f766e;         /* fond des boutons principaux, tuile du logo */
+  --color-primary-hover: #115e59;
+  --color-on-primary: #ffffff;      /* texte posé sur le teal plein */
+  --color-header-bg: rgba(248, 250, 252, 0.85);
+  --color-hover-bg: rgba(15, 23, 42, 0.04);
+  --color-phare-dots: rgba(15, 118, 110, 0.10);
+  --phare-glow-opacity: 0.25;
+  --color-wa-header: #0f766e;       /* barre de la maquette WhatsApp (démo) */
 
   /* Typographie : Cairo pour l'arabe, Inter en secours (latin, chiffres) */
   --font-family: "Cairo", "Inter", sans-serif;
@@ -208,14 +224,14 @@ strong { color: var(--color-heading); font-weight: 700; }
 /* Bouton principal : teal plein (.btn-accent = alias historique) */
 .btn-primary,
 .btn-accent {
-  background-color: var(--color-accent);
-  color: #fff;
+  background-color: var(--color-primary);
+  color: var(--color-on-primary);
   box-shadow: var(--shadow-accent);
 }
 .btn-primary:hover:not(:disabled),
 .btn-accent:hover:not(:disabled) {
-  background-color: var(--color-accent-hover);
-  color: #fff;
+  background-color: var(--color-primary-hover);
+  color: var(--color-on-primary);
 }
 
 /* Bouton secondaire : blanc, bordure neutre */
@@ -233,9 +249,9 @@ strong { color: var(--color-heading); font-weight: 700; }
 /* Bouton d'action destructrice (effacement des données) */
 .btn-danger {
   background-color: var(--color-danger);
-  color: #fff;
+  color: var(--color-on-danger);
 }
-.btn-danger:hover:not(:disabled) { background-color: #b91c1c; }
+.btn-danger:hover:not(:disabled) { background-color: var(--color-danger-hover); }
 
 /* Bouton compact (en-tête) */
 .btn-sm {
@@ -304,7 +320,7 @@ strong { color: var(--color-heading); font-weight: 700; }
   font-family: inherit;
   font-size: var(--font-size-base); /* 16px minimum : évite le zoom auto sur iOS */
   color: var(--color-heading);
-  background-color: var(--color-surface);
+  background-color: var(--color-input-bg);
   border: 1px solid var(--color-border-input);
   border-radius: var(--radius);
   box-shadow: var(--shadow-xs);
@@ -312,7 +328,7 @@ strong { color: var(--color-heading); font-weight: 700; }
   transition: border-color var(--transition), box-shadow var(--transition);
 }
 
-.form-control::placeholder { color: #94a3b8; }
+.form-control::placeholder { color: var(--color-placeholder); }
 
 .form-control:focus {
   outline: none;
@@ -388,7 +404,7 @@ select.form-control:disabled,
   font-weight: 600;
   color: var(--color-danger);
   background-color: var(--color-danger-soft);
-  border: 1px solid #fecaca;
+  border: 1px solid var(--color-danger-line);
   border-radius: var(--radius);
 }
 
@@ -446,7 +462,7 @@ select.form-control:disabled,
   position: sticky;
   inset-block-start: 0;
   z-index: 50;
-  background-color: rgba(248, 250, 252, 0.85);
+  background-color: var(--color-header-bg);
   -webkit-backdrop-filter: saturate(180%) blur(12px);
   backdrop-filter: saturate(180%) blur(12px);
   border-block-end: 1px solid var(--color-border);
@@ -477,8 +493,8 @@ select.form-control:disabled,
   width: 32px;
   height: 32px;
   border-radius: var(--radius-sm);
-  background-color: var(--color-accent);
-  color: #fff;
+  background-color: var(--color-primary);
+  color: var(--color-on-primary);
   box-shadow: var(--shadow-accent);
 }
 .brand-tile .icon { width: 18px; height: 18px; stroke-width: 2; }
@@ -500,7 +516,7 @@ select.form-control:disabled,
   font-weight: 600;
   color: var(--color-text);
 }
-.site-nav a:hover { color: var(--color-heading); background-color: rgba(15, 23, 42, 0.04); }
+.site-nav a:hover { color: var(--color-heading); background-color: var(--color-hover-bg); }
 .site-nav a[aria-current="page"] { color: var(--color-accent); background-color: var(--color-accent-soft); }
 
 /* =========================================================
@@ -660,9 +676,9 @@ select.form-control:disabled,
   position: absolute;
   inset-block-start: -12px;
   inset-inline-start: var(--space-6);
-  background-color: var(--color-accent);
-  color: #fff;
-  border-color: var(--color-accent);
+  background-color: var(--color-primary);
+  color: var(--color-on-primary);
+  border-color: var(--color-primary);
 }
 .price-name { margin-block-end: var(--space-1); font-size: var(--font-size-base); color: var(--color-text-muted); font-weight: 700; }
 .price-amount {
@@ -706,7 +722,7 @@ select.form-control:disabled,
   isolation: isolate;
   background-color: var(--color-bg);
   /* Grille de points radiale, tuile de 22px */
-  background-image: radial-gradient(circle, rgba(15, 118, 110, 0.10) 1px, transparent 1px);
+  background-image: radial-gradient(circle, var(--color-phare-dots) 1px, transparent 1px);
   background-size: 22px 22px;
   border-block-start: 1px solid var(--color-border);
 }
@@ -730,7 +746,7 @@ select.form-control:disabled,
   height: 420px;
   border-radius: 50%;
   background-color: var(--color-glow);
-  opacity: 0.25;
+  opacity: var(--phare-glow-opacity);
   filter: blur(90px);
   pointer-events: none;
 }
@@ -741,7 +757,7 @@ select.form-control:disabled,
 }
 .phare-texte h2 { font-size: var(--font-size-2xl); }
 .phare-texte p { color: var(--color-text-muted); font-size: var(--font-size-lg); margin: 0; }
-.waitlist-card { padding: var(--space-6); box-shadow: var(--shadow-md); }
+.waitlist-card { padding: var(--space-6); box-shadow: var(--shadow-md); background-color: var(--color-surface-raised); }
 
 /* Ligne de confiance (cadenas) */
 .trust {
@@ -781,7 +797,7 @@ select.form-control:disabled,
 }
 .avatars span + span { margin-inline-start: -10px; }
 .avatars span:nth-child(2) { background-color: var(--color-accent-soft); }
-.avatars span:nth-child(3) { background-color: var(--color-accent); color: #fff; }
+.avatars span:nth-child(3) { background-color: var(--color-primary); color: var(--color-on-primary); }
 
 /* Message de remerciement après inscription */
 .waitlist-thanks { text-align: center; }
@@ -798,6 +814,103 @@ select.form-control:disabled,
   color: var(--color-accent);
 }
 .thanks-icon .icon { width: 28px; height: 28px; stroke-width: 2.25; }
+
+/* =========================================================
+   15 bis. Bouton de bascule du thème (en-tête de toutes les pages)
+   ========================================================= */
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.theme-toggle {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--color-border-input);
+  border-radius: var(--radius);
+  background-color: var(--color-surface);
+  color: var(--color-heading);
+  cursor: pointer;
+}
+.theme-toggle:hover { border-color: var(--color-accent); color: var(--color-accent); }
+/* Lune en mode clair (pour passer en nuit), soleil en mode nuit */
+.theme-toggle .icon-soleil { display: none; }
+[data-theme="dark"] .theme-toggle .icon-lune { display: none; }
+[data-theme="dark"] .theme-toggle .icon-soleil { display: block; }
+
+/* =========================================================
+   15 ter. Mode nuit
+   Uniquement à l'écran (@media screen) : à l'impression, ces
+   variables ne s'appliquent pas et le rôle reste noir sur blanc.
+   ========================================================= */
+@media screen {
+  [data-theme="dark"] {
+    color-scheme: dark;              /* barres de défilement, contrôles natifs */
+
+    /* Neutres */
+    --color-bg: #0b1220;
+    --color-surface: #111827;
+    --color-surface-raised: #1f2937;
+    --color-text: #cbd5e1;
+    --color-text-muted: #94a3b8;
+    --color-heading: #f1f5f9;
+    --color-border: #1f2937;
+    --color-border-input: #334155;
+
+    /* Accent teal éclairci pour rester lisible sur fond sombre */
+    --color-accent: #2dd4bf;           /* liens, badges */
+    --color-accent-hover: #5eead4;
+    --color-accent-soft: rgba(45, 212, 191, 0.12);
+    --color-accent-soft-2: rgba(45, 212, 191, 0.20);
+    --color-accent-line: rgba(45, 212, 191, 0.30);
+    --color-primary: #14b8a6;          /* boutons principaux */
+    --color-primary-hover: #2dd4bf;
+    --color-on-primary: #042f2e;
+
+    /* Section phare : même effet, plus discret */
+    --color-glow: #14b8a6;
+    --color-glow-2: #2dd4bf;
+    --color-phare-dots: rgba(45, 212, 191, 0.07);
+    --phare-glow-opacity: 0.12;
+
+    /* Alertes */
+    --color-danger: #f87171;
+    --color-danger-soft: rgba(248, 113, 113, 0.10);
+    --color-danger-line: rgba(248, 113, 113, 0.35);
+    --color-danger-hover: #fca5a5;
+    --color-on-danger: #450a0a;
+
+    /* Champs, en-tête, survols */
+    --color-input-bg: #0b1220;
+    --color-placeholder: #64748b;
+    --color-header-bg: rgba(11, 18, 32, 0.85);
+    --color-hover-bg: rgba(255, 255, 255, 0.05);
+    --color-wa-header: #115e59;        /* texte blanc lisible (contraste > 7:1) */
+
+    /* Ombres : plus sombres, sinon invisibles */
+    --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.30);
+    --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35), 0 1px 2px rgba(0, 0, 0, 0.30);
+    --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.40);
+    --shadow-accent: 0 1px 2px rgba(0, 0, 0, 0.30), 0 4px 12px rgba(20, 184, 166, 0.15);
+    --ring: 0 0 0 4px rgba(45, 212, 191, 0.20);
+  }
+
+  /* Chevron des listes déroulantes : gris plus clair sur fond sombre */
+  [data-theme="dark"] select.form-control {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  }
+}
+
+/* Transition douce des couleurs au changement de thème.
+   :where() = spécificité nulle : les transitions propres aux composants restent prioritaires. */
+@media screen and (prefers-reduced-motion: no-preference) {
+  :where(body, body *) {
+    transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+  }
+}
 
 /* =========================================================
    16. Écrans plus larges
