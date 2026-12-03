@@ -21,9 +21,16 @@
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <!-- Application installable (PWA) : manifest + réglages iPhone -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="جلسة">
   <meta name="theme-color" content="#0f766e">
   <!-- Thème clair / nuit : appliqué avant le CSS pour éviter un flash blanc -->
   <script src="js/theme.js"></script>
+  <!-- Service worker et bouton « نزّل التطبيق » (communs à toutes les pages) -->
+  <script src="js/pwa.js" defer></script>
   <!-- Polices : Cairo (arabe) + Inter (latin, chiffres) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
