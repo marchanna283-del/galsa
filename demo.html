@@ -4,6 +4,19 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ديمو جلسة | من رسالة المحكمة للأجندة</title>
+  <meta name="description" content="الصق رسالة المحكمة أو ملاحظتك، وجلسة تطلّع منها رقم القضية والمحكمة وميعاد الجلسة.">
+  <!-- Aperçu du lien partagé (WhatsApp, Facebook, X) : URL absolues obligatoires -->
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ar_EG">
+  <meta property="og:site_name" content="جلسة Galsa">
+  <meta property="og:title" content="ديمو جلسة | من رسالة المحكمة للأجندة">
+  <meta property="og:description" content="الصق رسالة المحكمة أو ملاحظتك، وجلسة تطلّع منها رقم القضية والمحكمة وميعاد الجلسة.">
+  <meta property="og:url" content="https://marchanna283-del.github.io/galsa/demo.html">
+  <meta property="og:image" content="https://marchanna283-del.github.io/galsa/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="جلسة Galsa: حوّل رسائل المحكمة لأجندة منظمة وتنبيهات تلقائية على واتساب">
+  <meta name="twitter:card" content="summary_large_image">
   <!-- Icône du site (chemins relatifs : fonctionne dans le sous-dossier /galsa/ de GitHub Pages) -->
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
@@ -88,8 +101,9 @@
       padding: var(--space-4);
       padding-inline-end: var(--space-10);
       box-shadow: var(--shadow-xs);
+      flex-wrap: wrap;   /* la confirmation de suppression passe sous la carte */
     }
-    .audience.is-past { opacity: 0.6; }
+    .audience.is-past > :not(.audience-confirm) { opacity: 0.6; }
     .audience.is-new { animation: flash 2s ease; }
     @keyframes flash { 0%, 40% { border-color: var(--color-accent); box-shadow: var(--ring); } }
 
@@ -110,7 +124,9 @@
     .audience-jour { font-size: 1.375rem; font-weight: 800; }
     .audience-mois { font-size: var(--font-size-xs); font-weight: 600; }
 
-    .audience-corps { min-width: 0; }
+    .audience-corps { flex: 1 1 0; min-width: 0; }
+    /* Confirmation de suppression d'une audience (style .confirm, pleine largeur) */
+    .audience-confirm { flex-basis: 100%; margin-block-start: 0; margin-inline-end: calc(var(--space-4) - var(--space-10)); }
     .audience-corps p { margin: 0; font-size: var(--font-size-sm); }
     .audience-entete { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-block-end: var(--space-1); }
     .audience-lieu { color: var(--color-text); }
@@ -482,6 +498,7 @@
         <a href="index.html">الرئيسية</a>
         <a href="calcul.html">حاسبة الطعن</a>
         <a href="avis.html">اقترح علينا</a>
+        <a href="privacy.html">الخصوصية</a>
       </nav>
       <p class="footer-meta">
         <span class="footer-disclaimer">جلسة أداة تنظيمية ولا تغني عن مراجعة المحامي.</span>
