@@ -185,7 +185,15 @@
 
         <div>
           <div class="card waitlist-card">
-            <form id="waitlist-form" novalidate>
+            <!-- Envoi à Formspree (fetch dans js/index.js) ; action/method = secours sans JavaScript -->
+            <form id="waitlist-form" action="https://formspree.io/f/xeagyywr" method="POST" novalidate>
+              <!-- Champs cachés lus par Formspree : objet du mail + piège anti-robots -->
+              <input type="hidden" name="_subject" value="Galsa : nouvelle inscription liste d'attente">
+              <div style="position: absolute; inset-inline-start: -9999px; width: 1px; height: 1px; overflow: hidden;" aria-hidden="true">
+                <label for="wl-gotcha">اترك هذا الحقل فارغًا</label>
+                <input type="text" id="wl-gotcha" name="_gotcha" tabindex="-1" autocomplete="off">
+              </div>
+
               <div class="form-group">
                 <label class="form-label" for="wl-name">الاسم</label>
                 <div class="input-icon">
@@ -231,7 +239,7 @@
 
               <p class="form-error" id="wl-error" role="alert" hidden></p>
 
-              <button type="submit" class="btn btn-primary btn-block">سجّلني</button>
+              <button type="submit" class="btn btn-primary btn-block" id="wl-submit">سجّلني</button>
             </form>
 
             <!-- Message de remerciement, affiché après l'envoi -->

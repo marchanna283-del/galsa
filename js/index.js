@@ -1,9 +1,9 @@
 /* =========================================================
    Galsa — Script de la page d'accueil (index.html)
    - Année courante dans le pied de page
-   - Formulaire de liste d'attente : validation simple,
-     enregistrement dans localStorage, message de remerciement
-   Aucune donnée n'est envoyée à un serveur (V0 de démo).
+   - Formulaire de liste d'attente : validation, envoi à Formspree
+     (source principale : l'inscription arrive par mail), copie de
+     secours dans localStorage, message de remerciement ou d'erreur.
    ========================================================= */
 
 (function () {
@@ -63,6 +63,14 @@
   var erreurEl = document.getElementById('wl-error');
   var merciEl = document.getElementById('wl-thanks');
   var merciNomEl = document.getElementById('wl-thanks-name');
+  var bouton = document.getElementById('wl-submit');
+  var TEXTE_BOUTON = bouton.textContent;
+
+  // Bouton désactivé pendant l'envoi, pour éviter les doubles inscriptions
+  function enCours(actif) {
+    bouton.disabled = actif;
+    bouton.textContent = actif ? 'جاري الإرسال...' : TEXTE_BOUTON;
+  }
 
   // Affiche un message d'erreur et met le focus sur le champ concerné
   function afficherErreur(message, champ) {
@@ -105,21 +113,50 @@
       return afficherErreur('من فضلك اختار عدد المحامين في المكتب.', champTaille);
     }
 
-    // Enregistrement local (pas de serveur pour l'instant)
-    enregistrer({
-      nom: nom,
-      telephone: tel,
-      ville: champVille.value,
-      avocats: champTaille.value,
-      date: new Date().toISOString()
-    });
+    // Données envoyées à Formspree : on part des champs du formulaire
+    // (dont _subject et _gotcha), puis on envoie les valeurs nettoyées
+    // et le libellé lisible du nombre d'avocats (« من ٢ لـ ٥ » plutôt que « 2-5 »).
+    var donnees = new FormData(form);
+    donnees.set('name', nom);
+    donnees.set('phone', tel);
+    donnees.set('lawyers', champTaille.options[champTaille.selectedIndex].text);
 
-    // On remercie même si localStorage est indisponible (navigation privée) :
-    // c'est une démo, l'important est le parcours utilisateur.
-    merciNomEl.textContent = nom;
-    form.hidden = true;
-    merciEl.hidden = false;
-    merciEl.setAttribute('tabindex', '-1');
-    merciEl.focus();
+    erreurEl.hidden = true;
+    enCours(true);
+
+    fetch(form.action, {
+      method: 'POST',
+      body: donnees,
+      headers: { 'Accept': 'application/json' }
+    })
+      .then(function (reponse) {
+        if (!reponse.ok) {
+          // Erreur renvoyée par Formspree (formulaire non activé, limite atteinte…)
+          afficherErreur('حصلت مشكلة وما قدرناش نسجّلك. جرّب تاني بعد شوية.');
+          return;
+        }
+
+        // Copie locale de secours (Formspree reste la source principale)
+        enregistrer({
+          nom: nom,
+          telephone: tel,
+          ville: champVille.value,
+          avocats: champTaille.value,
+          date: new Date().toISOString()
+        });
+
+        merciNomEl.textContent = nom;
+        form.hidden = true;
+        merciEl.hidden = false;
+        merciEl.setAttribute('tabindex', '-1');
+        merciEl.focus();
+      })
+      .catch(function () {
+        // Pas de réseau ou service injoignable : le formulaire reste rempli pour réessayer
+        afficherErreur('مفيش اتصال بالإنترنت أو الخدمة مش متاحة دلوقتي. اتأكد من النت وجرّب تاني.');
+      })
+      .finally(function () {
+        enCours(false);
+      });
   });
 })();

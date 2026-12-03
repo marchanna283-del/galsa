@@ -19,8 +19,9 @@ fluidité sur téléphone. Pas de fonctionnalités "réelles" côté serveur.
 - Police **Cairo** via Google Fonts.
 - **Mobile-first** : concevoir d'abord pour téléphone, puis élargir avec des media queries `min-width`.
 - **Pas de backend, pas de clé API.** Les données de démo sont stockées dans `localStorage`.
-  Seule exception : le formulaire de `avis.html` envoie les suggestions au service externe Formspree
-  (https://formspree.io/f/xeagyywr), en `fetch` POST avec `Accept: application/json`.
+  Exception : deux formulaires envoient leurs données au service externe Formspree
+  (https://formspree.io/f/xeagyywr), en `fetch` POST avec `Accept: application/json` :
+  la liste d'attente de `index.html` et les suggestions de `avis.html`.
 - **Code commenté en français.**
 - En CSS, privilégier les propriétés logiques (`margin-inline-start`, `padding-inline`, `inset-inline-end`…)
   plutôt que left/right, pour rester correct en RTL.
@@ -32,7 +33,7 @@ demo.html       Démo : saisie d'un SMS/note → agenda d'audiences
 calcul.html     Calculateur de délais de recours (appel, cassation)
 avis.html       Page « اقترح علينا » : formulaire de suggestion envoyé à Formspree
 css/style.css   Design system commun (variables, typo, boutons, cartes, formulaires)
-js/index.js     Script de index.html
+js/index.js     Script de index.html (validation + envoi fetch de la liste d'attente vers Formspree)
 js/demo.js      Script de demo.html
 js/calcul.js    Script de calcul.html
 js/avis.js      Script de avis.html (envoi fetch vers Formspree, messages dans la page)
@@ -82,7 +83,7 @@ Composants dans `css/style.css` : `.btn` (`.btn-primary` = `.btn-accent`, `.btn-
 
 ## État d'avancement
 - [x] Structure du projet, CLAUDE.md, base de design (`css/style.css`)
-- [x] Page d'accueil (`index.html`) — liste d'attente stockée dans localStorage, clé `galsa_waitlist`
+- [x] Page d'accueil (`index.html`) — liste d'attente envoyée à Formspree (source principale, arrive par mail ; `_subject` « Galsa : nouvelle inscription liste d'attente », piège `_gotcha`), copie de secours dans localStorage (clé `galsa_waitlist`) seulement après un envoi réussi
 - [x] Démo agenda (`demo.html`) — extraction par regex (section 2 de `js/demo.js`), audiences dans localStorage, clé `galsa_audiences`
 - [x] Calculateur de délais (`calcul.html`) — squelette prêt, toutes les règles à `null` en attente de papa ; report vendredi / fériés dans `ajusterFinDeDelai` (à valider)
 - [x] Page de suggestions (`avis.html`, remplace l'ancien questionnaire WhatsApp) — nom et contact facultatifs, message obligatoire, envoi à Formspree avec champs cachés `_subject` et `_gotcha` (anti-robots) ; lien « اقترح علينا » dans le pied de page des autres pages
