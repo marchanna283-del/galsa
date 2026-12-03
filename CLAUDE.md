@@ -32,6 +32,7 @@ index.html      Page d'accueil / présentation
 demo.html       Démo : saisie d'un SMS/note → agenda d'audiences
 calcul.html     Calculateur de délais de recours (appel, cassation)
 avis.html       Page « اقترح علينا » : formulaire de suggestion envoyé à Formspree
+privacy.html    Page « سياسة الخصوصية » (brouillon, bandeau « مسودة، قيد المراجعة القانونية »)
 css/style.css   Design system commun (variables, typo, boutons, cartes, formulaires)
 js/index.js     Script de index.html (validation + envoi fetch de la liste d'attente vers Formspree)
 js/demo.js      Script de demo.html
@@ -40,8 +41,19 @@ js/avis.js      Script de avis.html (envoi fetch vers Formspree, messages dans l
 js/theme.js     Thème clair / mode nuit, commun aux 4 pages (chargé dans le <head> AVANT le CSS)
 js/regles.js    Règles de délais (chargé avant calcul.js) — AUCUN délai inventé, null = à valider
 REGLES_A_REMPLIR.md  Tableau en arabe que papa remplit ; à reporter ensuite dans js/regles.js
-assets/         Images, icônes, logo
+assets/         Images, icônes, logo ; og.png = image d'aperçu des liens partagés (1200x630)
 ```
+**Pas de boîte de dialogue du navigateur** : jamais d'`alert()`, `confirm()` ni `prompt()` ; les confirmations
+se font dans la page (classe `.confirm` de demo.html, boutons « أيوه، امسح » / « لأ، رجوع »).
+
+**`<head>` de chaque page** : `<title>`, `<meta name="description">` (textes repris de la page), Open Graph
+(`og:title`, `og:description`, `og:type` website, `og:locale` ar_EG, `og:url`, `og:image` en URL absolue
+`https://marchanna283-del.github.io/galsa/...`, `og:image:width/height`) et `twitter:card` summary_large_image,
+puis les 3 favicons. Toute nouvelle page reprend ce bloc et le lien « الخصوصية » du pied de page.
+
+**Confidentialité** : `privacy.html` décrit UNIQUEMENT ce que fait le code. Tout nouveau stockage local,
+champ de formulaire ou service externe doit y être ajouté.
+
 Règle : **un fichier JS par page**, nommé comme la page (exceptions : `js/regles.js`, données du calculateur, et `js/theme.js`, commun à toutes les pages).
 
 **Règle absolue (calculateur)** : ne jamais inventer de délai légal. Les délais saisis viennent UNIQUEMENT du tableau fourni (voir `REGLES_A_REMPLIR.md`) ; une règle ne passe à `"VALIDE"` que lorsque l'avocat a coché « ✓ متأكد ». Une règle avec `delaiJours: null`
@@ -101,4 +113,5 @@ Composants dans `css/style.css` : `.btn` (`.btn-primary` = `.btn-accent`, `.btn-
 - [x] Calculateur de délais (`calcul.html`) — règles remplies depuis le tableau du porteur de projet (13 lignes : جنائي، مدني، أحوال شخصية، تجاري، إداري، مستعجل ; nouvelle loi = mêmes valeurs + notes), **toutes encore `A_VALIDER_PAR_AVOCAT`** ; champ `notes` et champ `depart` (`toujours` / `possible` / `jamais` : départ par notification) ; calcul : jour de départ non compté, report vendredi / férié du dernier jour, samedi reporté au dimanche sauf en pénal (alerte « يُفضّل تقديم الطعن قبل السبت احتياطًا »), délai de distance (case « الميعاد بيبدأ من الإعلان؟ », 1 j / 50 km max 4, 60 j à l'étranger, jamais si départ du jugement) ; fériés fixes + variables 2026-2027 approximatifs (`JOURS_FERIES_FIXES`, `JOURS_FERIES_VARIABLES`) ; tests : `galsaTesterCalcul()` ou `calcul.html?tests` (17 cas) ; `REGLES_A_REMPLIR.md` montre les valeurs avec une colonne « ✓ متأكد » à cocher par l'avocat
 - [x] Page de suggestions (`avis.html`, remplace l'ancien questionnaire WhatsApp) — nom et contact facultatifs, message obligatoire, envoi à Formspree avec champs cachés `_subject` et `_gotcha` (anti-robots) ; lien « اقترح علينا » dans le pied de page des autres pages
 - [x] Favicon (`assets/favicon.svg`, `favicon-32.png`, `apple-touch-icon.png`)
-- [x] Mode nuit (`js/theme.js` + variables `[data-theme="dark"]`), testé sur les 4 pages en 375 et 1280 px
+- [x] Mode nuit (`js/theme.js` + variables `[data-theme="dark"]`), testé sur les 5 pages en 375 et 1280 px
+- [x] Finitions (mission 6) : suppression d'une audience confirmée dans la page (plus de `confirm()`) ; `assets/og.png` + balises Open Graph / Twitter sur les 5 pages ; `privacy.html` (localStorage : agenda `galsa_audiences`, thème `galsa-theme`, copie `galsa_waitlist` ; Formspree : nom, téléphone, ville, nombre d'avocats / nom, contact, suggestion, + `_subject` et `_gotcha` ; Google Fonts ; GitHub Pages ; ni cookies ni suivi) ; lien « الخصوصية » dans tous les pieds de page ; mention `.form-consentement` sous les deux formulaires ; relecture 5 pages × 375/1280 px × clair/nuit : pas de défilement horizontal, pas d'erreur console, liens internes et favicons OK, tests SMS (7) et calculateur (17) verts
