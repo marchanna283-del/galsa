@@ -363,6 +363,12 @@ select.form-control:disabled,
 .input-icon > .form-control {
   padding-inline-start: calc(var(--space-4) + 1.25rem + var(--space-3));
 }
+/* Champ LTR (téléphone, e-mail) : son « début » est à gauche, on réserve donc
+   la place de l'icône (à droite) via la fin de ligne du champ */
+.input-icon > .form-control.ltr {
+  padding-inline-start: var(--space-4);
+  padding-inline-end: calc(var(--space-4) + 1.25rem + var(--space-3));
+}
 .input-icon:focus-within > .icon { color: var(--color-accent); }
 
 .form-hint {
