@@ -17,6 +17,7 @@
       chiffres arabes ou occidentaux, sans tenir compte de أ/إ/ا, ة/ه, ى/ي.
    9. Démo : « حمّل أمثلة » (données FICTIVES), « صدّر بياناتك » (JSON),
       « امسح بيانات الديمو » (même effacement que demo.html).
+  10. Tests : console → galsaTesterMowakelin(), ou mowakelin.html?tests
 
    Aucune donnée ne quitte le téléphone. Le dépôt est public :
    uniquement des données FICTIVES dans ce fichier.
@@ -1258,6 +1259,84 @@
     statutOutils('اتمسحت بيانات الديمو ✓');
   });
 
+
+  /* ---------------------------------------------------------
+     10. Tests (fonctions pures, sans toucher au localStorage)
+     ---------------------------------------------------------
+     Lancer : console → galsaTesterMowakelin(), ou mowakelin.html?tests
+     --------------------------------------------------------- */
+
+  function tester() {
+    const C = [
+      { id: 'c1', nom: 'فلان الفلاني', adresse: 'سموحة' },
+      { id: 'c2', nom: 'علان العلاني', adresse: 'ميامي' },
+      { id: 'c3', nom: 'ترتان الترتاني', adresse: 'محرم بك' }
+    ];
+    const P = [
+      { id: 'p1', numero: '1234', lettre: 'أ', annee: '2026', type: 'عام قضايا', bureau: 'سيدي جابر', clients: ['c1', 'c2'], hafza: '7', annule: false },
+      { id: 'p2', numero: '88', lettre: 'ب', annee: '2025', type: 'خاص', bureau: 'المنشية', clients: ['c3'], hafza: '8', annule: true },
+      { id: 'p3', numero: '5000', lettre: 'إ', annee: '2024', type: 'عام', bureau: 'محرم بك', clients: ['c3'], hafza: '7', annule: false }
+    ];
+    const ids = function (r) { return r.procurations.map(function (p) { return p.id; }).join(','); };
+    const cas = [];
+    function verifier(nom, obtenu, attendu) {
+      cas.push({ nom: nom, ok: JSON.stringify(obtenu) === JSON.stringify(attendu), obtenu: obtenu, attendu: attendu });
+    }
+
+    // Recherche : chiffres arabes / occidentaux, variantes de lettres
+    verifier('Recherche « ١٢٣٤ » (chiffres arabes)', ids(rechercher('١٢٣٤', P, C)), 'p1');
+    verifier('Recherche « 1234 » (chiffres occidentaux)', ids(rechercher('1234', P, C)), 'p1');
+    verifier('Recherche « 1234/إ/2026 » (إ = أ)', ids(rechercher('1234/إ/2026', P, C)), 'p1');
+    verifier('Recherche « توكيل رقم ١٢٣٤ حرف ا لسنة ٢٠٢٦ »', ids(rechercher('توكيل رقم ١٢٣٤ حرف ا لسنة ٢٠٢٦', P, C)), 'p1');
+    verifier('Recherche lettre « ا » (أ et إ)', ids(rechercher('حرف ا', P, C)), 'p1,p3');
+    verifier('Recherche « الفلانى » (ى = ي)', ids(rechercher('الفلانى', P, C)), 'p1');
+    verifier('Recherche « منشيه » (ة = ه)', ids(rechercher('منشيه', P, C)), 'p2');
+    verifier('Recherche année « ٢٠٢٥ »', ids(rechercher('٢٠٢٥', P, C)), 'p2');
+    verifier('Recherche classeur « الحافظة ٧ »', ids(rechercher('الحافظة ٧', P, C)), 'p1,p3');
+    verifier('Recherche nom + année « ترتان 2024 »', ids(rechercher('ترتان 2024', P, C)), 'p3');
+    verifier('Recherche sans résultat « 999 »', ids(rechercher('999', P, C)), '');
+    verifier('Recherche client « علان »', rechercher('علان', P, C).clients.map(function (c) { return c.id; }), ['c2']);
+
+    // Capacité des classeurs
+    verifier('Classeur 89/100 = ok', etatHafza(89, 100).niveau, 'ok');
+    verifier('Classeur 90/100 = presque plein', etatHafza(90, 100).niveau, 'presque');
+    verifier('Classeur 108/120 = presque plein (90 %)', etatHafza(108, 120).niveau, 'presque');
+    verifier('Classeur 100/100 = plein', etatHafza(100, 100).niveau, 'plein');
+    verifier('Classeur 101/100 : barre bloquée à 100 %', etatHafza(101, 100).pourcent, 100);
+    verifier('Comptage par classeur (annulées comprises)', compterParHafza(P, null), { 7: 2, 8: 1 });
+    verifier('Capacité 1 : classeurs 7 et 8 pleins → suggestion 9', prochaineHafzaLibre('7', P, 1, null), '9');
+    verifier('Classeur suivant libre après 7 (capacité 2) → 8', prochaineHafzaLibre('7', P, 2, null), '8');
+    verifier('Procuration en modification exclue du comptage', compterParHafza(P, 'p1')['7'], 1);
+
+    // Procuration à plusieurs clients
+    verifier('Noms des 2 clients de p1', nomsClients(P[0], C), ['فلان الفلاني', 'علان العلاني']);
+    verifier('p1 sur la fiche de فلان', procurationsDuClient('c1', P).map(function (p) { return p.id; }), ['p1']);
+    verifier('p1 sur la fiche de علان', procurationsDuClient('c2', P).map(function (p) { return p.id; }), ['p1']);
+    verifier('Recherche « فلان » trouve p1', ids(rechercher('فلان', P, C)), 'p1');
+
+    // Annulation
+    const annulee = basculerAnnulation(P[0]);
+    verifier('Annulation : ساري → ملغي', annulee.annule, true);
+    verifier('Annulation : la procuration d\'origine n\'est pas modifiée', P[0].annule, false);
+    verifier('Annulation : ملغي → ساري', basculerAnnulation(annulee).annule, false);
+    verifier('Filtre ساري', filtrer(P, 'sari').map(function (p) { return p.id; }), ['p1', 'p3']);
+    verifier('Filtre ملغي', filtrer(P, 'malghi').map(function (p) { return p.id; }), ['p2']);
+
+    // Libellés et audiences
+    verifier('Libellé lisible', phraseResultat(P[0]), 'توكيل رقم ١٢٣٤ حرف أ لسنة ٢٠٢٦، في الحافظة رقم ٧');
+    verifier('Audience de l\'agenda reliée au client (ى / ي, espaces)', audiencesDuClient('فلان الفلاني', [{ client: ' فلان  الفلانى ' }, { client: 'علان' }]).length, 1);
+
+    let echecs = 0;
+    cas.forEach(function (c) {
+      if (c.ok) console.log('✓ ' + c.nom);
+      else { echecs++; console.error('✗ ' + c.nom + '\n  obtenu ' + JSON.stringify(c.obtenu) + ', attendu ' + JSON.stringify(c.attendu)); }
+    });
+    console.log(echecs ? echecs + ' test(s) en échec sur ' + cas.length : 'Tous les tests passent (' + cas.length + ')');
+    return echecs === 0;
+  }
+
+  window.galsaTesterMowakelin = tester;
+
   /* ---------------------------------------------------------
      Rafraîchissement général (compteurs des onglets + listes)
      --------------------------------------------------------- */
@@ -1277,4 +1356,7 @@
   }
 
   rafraichir();
+
+  // mowakelin.html?tests : lance les tests (résultat dans la console)
+  if (/(?:^\?|&)tests(?:&|=|$)/.test(location.search)) tester();
 })();

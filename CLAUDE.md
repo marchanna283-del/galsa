@@ -31,15 +31,17 @@ fluidité sur téléphone. Pas de fonctionnalités "réelles" côté serveur.
 index.html      Page d'accueil / présentation
 demo.html       Démo : saisie d'un SMS/note → agenda d'audiences
 calcul.html     Calculateur de délais de recours (appel, cassation)
+mowakelin.html  Registre « الموكلين والتوكيلات » : onglets التوكيلات / الموكلين / الحوافظ
 avis.html       Page « اقترح علينا » : formulaire de suggestion envoyé à Formspree
 privacy.html    Page « سياسة الخصوصية » (brouillon, bandeau « مسودة، قيد المراجعة القانونية »)
 css/style.css   Design system commun (variables, typo, boutons, cartes, formulaires)
 js/index.js     Script de index.html (validation + envoi fetch de la liste d'attente vers Formspree)
 js/demo.js      Script de demo.html
 js/calcul.js    Script de calcul.html
+js/mowakelin.js Script de mowakelin.html (procurations, clients, classeurs, recherche, exemples, export, tests)
 js/avis.js      Script de avis.html (envoi fetch vers Formspree, messages dans la page)
-js/theme.js     Thème clair / mode nuit, commun aux 5 pages (chargé dans le <head> AVANT le CSS)
-js/pwa.js       Commun aux 5 pages (<head>, defer) : enregistre sw.js + boutons « نزّل التطبيق » ([data-install]) + guide iPhone
+js/theme.js     Thème clair / mode nuit, commun aux 6 pages (chargé dans le <head> AVANT le CSS)
+js/pwa.js       Commun aux 6 pages (<head>, defer) : enregistre sw.js + boutons « نزّل التطبيق » ([data-install]) + guide iPhone
 manifest.webmanifest  Application installable (ar, rtl, standalone, start_url/scope relatifs « ./ »)
 sw.js           Service worker : hors connexion (réseau d'abord pour les pages, cache d'abord pour CSS/JS/images/polices)
 js/regles.js    Règles de délais (chargé avant calcul.js) — AUCUN délai inventé, null = à valider
@@ -58,7 +60,7 @@ puis les 3 favicons, `<link rel="manifest">`, `apple-mobile-web-app-capable`, `m
 ce bloc, le bouton `.install-btn` de l'en-tête et le lien « الخصوصية » du pied de page, et s'ajoute à `FICHIERS` dans sw.js.
 
 **Service worker** : à CHAQUE modification d'un fichier du site, incrémenter `VERSION` dans `sw.js`
-(`galsa-v1` → `galsa-v2`…), sinon les téléphones gardent l'ancienne version des CSS/JS en cache.
+(actuellement `galsa-v2` → `galsa-v3`…), sinon les téléphones gardent l'ancienne version des CSS/JS en cache.
 Les envois Formspree (POST) ne passent jamais par le cache. Les service workers ne marchent pas en `file://` :
 tester avec un petit serveur local dans un sous-dossier `/galsa/`.
 
@@ -127,3 +129,10 @@ Composants dans `css/style.css` : `.btn` (`.btn-primary` = `.btn-accent`, `.btn-
 - [x] Mode nuit (`js/theme.js` + variables `[data-theme="dark"]`), testé sur les 5 pages en 375 et 1280 px
 - [x] Finitions (mission 6) : suppression d'une audience confirmée dans la page (plus de `confirm()`) ; `assets/og.png` + balises Open Graph / Twitter sur les 5 pages ; `privacy.html` (localStorage : agenda `galsa_audiences`, thème `galsa-theme`, copie `galsa_waitlist` ; Formspree : nom, téléphone, ville, nombre d'avocats / nom, contact, suggestion, + `_subject` et `_gotcha` ; Google Fonts ; GitHub Pages ; ni cookies ni suivi) ; page de confidentialité réduite au minimum (petit titre, petit bandeau brouillon, 5 phrases) ; lien discret `.lien-discret` « الخصوصية » (petit, gris) dans la ligne de mentions du pied de page et sous les deux formulaires (`.form-confidentialite`) ; relecture 5 pages × 375/1280 px × clair/nuit : pas de défilement horizontal, pas d'erreur console, liens internes et favicons OK, tests SMS (7) et calculateur (17) verts
 - [x] Application installable (PWA) : manifest + icônes 192 / 512 / 512 maskable, `sw.js` (version `galsa-v1`, site lisible hors connexion), bouton « نزّل التطبيق » dans l'en-tête (icône seule sur mobile) et sur l'accueil : installation native via `beforeinstallprompt` sur Android / Chrome, guide en 3 étapes dans la page sur iPhone, caché si déjà installée ou si l'installation est impossible ; bouton « جرّب التنبيه » dans la démo (notification locale via le service worker, prochaine audience ou exemple ; message iPhone si l'application n'est pas installée) ; tarifs : rappel gratuit « على الموبايل (إشعار من التطبيق) », plus aucun rappel par e-mail sur le site
+- [x] Registre des procurations (`mowakelin.html` + `js/mowakelin.js`, lien « الموكلين » dans la nav et le pied de page de toutes les pages) :
+  - **Procurations** (`galsa-procurations`) : رقم (chiffres), الحرف (une lettre arabe, liste ou saisie), السنة, التاريخ, النوع (عام قضايا / خاص / عام + types personnalisés mémorisés dans `galsa-types-procuration`), مكتب التوثيق, un ou plusieurs clients (création rapide dans le formulaire), رقم الحافظة, ملاحظات ; cartes « توكيل رقم … حرف … لسنة … » + ligne « type · مكتب توثيق … · الحافظة رقم … » (point médian, pas de tiret cadratin) ; تعديل, « علّم كملغي » / « رجّعه ساري » (annulée = grisée par les couleurs, badge « ملغي »), suppression confirmée dans la page ; filtre الكل / ساري / ملغي ; doublon refusé (numéro + lettre + année + bureau)
+  - **Clients** (`galsa-clients`) : الاسم, العنوان (obligatoires), الموبايل, رقم البطاقة (14 chiffres) facultatifs, nom unique ; fiche = ses procurations + audiences de `galsa_audiences` dont « الموكل » = son nom (comparaison normalisée) ; supprimer un client le retire des procurations
+  - **Classeurs** : capacité `galsa-capacite-classeur` (100 par défaut) ; « ٨٧ / ١٢٠ » + barre, « الحافظة قربت تتملى » dès 90 %, « الحافظة اتملت » à 100 % ; les annulées comptent (elles restent rangées) ; classeur plein dans le formulaire → avertissement + bouton vers le prochain classeur libre, sans bloquer
+  - **Recherche** unique (nom, numéro (début), lettre, année, classeur, bureau, type) : tous les mots doivent correspondre, chiffres arabes / occidentaux, أ/إ/آ = ا, ة = ه, ى = ي, mots ignorés (توكيل، رقم، حرف، لسنة، الحافظة…), « 1234/إ/2026 » découpé
+  - **Démo** : « حمّل أمثلة » (3 clients فلان / علان / ترتان, 6 procurations fictives en classeurs 1 et 2, une annulée, une à 2 clients, sans doublon si recliqué), « صدّر بياناتك » (JSON : agenda, clients, procurations, types, capacité), « امسح بيانات الديمو » sur cette page et dans la démo (clés `galsa_*` + `CLES_REGISTRE`, le thème est gardé ; nouvelle clé du registre = l'ajouter aussi à `CLES_REGISTRE` de `js/demo.js`)
+  - Tests : `galsaTesterMowakelin()` ou `mowakelin.html?tests` (32 cas : recherche, capacité, plusieurs clients, annulation) ; `privacy.html` mentionne « والموكلين والتوكيلات » ; `sw.js` en `galsa-v2`
