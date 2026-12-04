@@ -99,6 +99,21 @@
     .grille-ref { display: grid; grid-template-columns: 1.6fr 1fr 1.2fr; gap: var(--space-3); }
     .champ-suite { margin-block-start: var(--space-2); }
     .champ-court { max-width: 160px; }
+    .alerte-stockage { margin-block-end: var(--space-4); }
+    /* Affichage par lots : « ظاهر ٥٠ من ١٠٬٠٠٠ » + « عرض المزيد » */
+    .lot-pied { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin-block-start: var(--space-4); }
+    .lot-pied[hidden] { display: none; }
+    .progression { margin-block-start: var(--space-4); }
+    .perf { margin-block-end: var(--space-6); }
+    .perf[hidden] { display: none; }
+    .perf .form-boutons { flex-wrap: wrap; }
+    .perf-tableau td:first-child { white-space: normal; min-width: 11rem; }
+    .perf-tableau td.is-ok { color: var(--color-accent); font-weight: 700; }
+    .perf-tableau td.is-lent { color: var(--color-danger); font-weight: 700; }
+    .progression[hidden] { display: none; }
+    .progression-texte { margin: 0 0 var(--space-2); font-size: var(--font-size-sm); color: var(--color-text-muted); }
+    .lot-compteur { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-muted); }
+    .lot-plus { min-height: 44px; }
     .hafza-libres { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-muted); }
     .hafza-libres strong { color: var(--color-heading); }
     /* Listes de choix (type, bureau) : saisie d'une nouvelle valeur + réglage */
@@ -418,7 +433,23 @@
 
   <main class="container container-narrow registre">
 
+    <!-- Mesure de la vitesse (mowakelin.html?perf seulement) : base de test séparée, données fictives -->
+    <section class="card perf" id="perf" aria-labelledby="titre-perf" hidden>
+      <h2 class="card-title" id="titre-perf">قياس السرعة (تجربة)</h2>
+      <p class="form-hint">بيعمل ١٠٬٠٠٠ موكل و٣٠٬٠٠٠ توكيل وهميين في قاعدة تجربة منفصلة، ومش بيلمس بياناتك.</p>
+      <div class="form-boutons">
+        <button type="button" class="btn btn-primary btn-block-mobile" id="btn-perf">ولّد البيانات وقيس</button>
+        <button type="button" class="btn btn-outline btn-block-mobile" id="btn-perf-effacer">امسح بيانات التجربة</button>
+      </div>
+      <p class="statut-outils" id="perf-statut" role="status" hidden></p>
+      <div class="verif-defile" tabindex="0" role="region" aria-label="نتايج القياس">
+        <table class="verif-tableau perf-tableau" id="perf-tableau" hidden></table>
+      </div>
+    </section>
+
     <!-- Recherche unique : clients, numéro, lettre, année, classeur, bureau -->
+    <p class="form-error alerte-stockage" id="alerte-stockage" role="alert" hidden>ما قدرناش نحفظ البيانات على الجهاز ده (ممكن التصفح الخاص أو المساحة خلصت). اللي هتضيفه ممكن يضيع لما تقفل الصفحة.</p>
+
     <div class="recherche" role="search">
       <label class="form-label" for="recherche">دوّر في السجل</label>
       <div class="input-icon">
@@ -428,6 +459,7 @@
       <div class="resultats" id="resultats" hidden>
         <p class="resultats-resume" id="resultats-resume" role="status"></p>
         <ul class="liste" id="liste-resultats"></ul>
+        <div class="lot-pied" id="pied-resultats" hidden><p class="lot-compteur" aria-live="polite"></p><button type="button" class="btn btn-outline btn-sm lot-plus">عرض المزيد (٥٠)</button></div>
       </div>
     </div>
 
@@ -588,6 +620,7 @@
 
       <p class="vide" id="vide-tawkilat">لسه مفيش توكيلات. اضغط «إضافة توكيل».</p>
       <ul class="liste" id="liste-tawkilat"></ul>
+      <div class="lot-pied" id="pied-tawkilat" hidden><p class="lot-compteur" aria-live="polite"></p><button type="button" class="btn btn-outline btn-sm lot-plus">عرض المزيد (٥٠)</button></div>
 
       <!-- Réglage des listes de choix : supprimer une valeur ajoutée par erreur (si inutilisée) -->
       <div class="listes-reglage">
@@ -647,6 +680,7 @@
       <div id="vue-clients">
         <p class="vide" id="vide-mowakelin">لسه مفيش موكلين. اضغط «إضافة موكل».</p>
         <ul class="liste" id="liste-mowakelin"></ul>
+        <div class="lot-pied" id="pied-mowakelin" hidden><p class="lot-compteur" aria-live="polite"></p><button type="button" class="btn btn-outline btn-sm lot-plus">عرض المزيد (٥٠)</button></div>
       </div>
 
       <!-- Fiche d'un client : ses procurations + ses audiences de l'agenda de la démo -->
@@ -726,6 +760,7 @@
 
       <p class="vide" id="vide-hawafez">لسه مفيش حوافظ. اضغط «حافظة جديدة».</p>
       <ul class="liste" id="liste-hawafez"></ul>
+      <div class="lot-pied" id="pied-hawafez" hidden><p class="lot-compteur" aria-live="polite"></p><button type="button" class="btn btn-outline btn-sm lot-plus">عرض المزيد (٥٠)</button></div>
     </section>
 
     <!-- Import Excel / CSV : lecture 100 % dans le navigateur, vérification avant d'importer -->
@@ -755,6 +790,11 @@
       </div>
       <input type="file" id="fichier-import" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" hidden>
       <p class="statut-outils" id="statut-import" role="status" hidden></p>
+      <!-- Gros fichiers : analyse et ajout par paquets, avec une barre de progression -->
+      <div class="progression" id="progression-import" role="progressbar" aria-labelledby="progression-import-texte" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden>
+        <p class="progression-texte" id="progression-import-texte"></p>
+        <span class="barre"><span id="progression-import-barre"></span></span>
+      </div>
 
       <!-- Écran de vérification (fichier ou liste collée) -->
       <div class="card verif" id="verif" tabindex="-1" hidden>
