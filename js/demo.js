@@ -1001,7 +1001,8 @@ const TESTS_VARIANTES_SMS = [
      ---------------------------------------------------------
      On supprime uniquement les clés qui commencent par « galsa_ »
      (agenda + liste d'attente) et celles du registre des procurations
-     (CLES_REGISTRE, mêmes clés que js/mowakelin.js), et non tout
+     (CLES_REGISTRE, anciennes clés de js/mowakelin.js) + la base IndexedDB
+     « galsa » du registre, et non tout
      localStorage : sur GitHub Pages, plusieurs sites partagent le même
      domaine *.github.io. Le choix du thème (galsa-theme) est gardé.
      --------------------------------------------------------- */
@@ -1018,6 +1019,8 @@ const TESTS_VARIANTES_SMS = [
       CLES_REGISTRE.forEach(function (cle) { cles.push(cle); });
       cles.forEach(function (cle) { localStorage.removeItem(cle); });
     } catch (e) { /* stockage indisponible : rien à effacer */ }
+    // Registre des procurations : base IndexedDB « galsa » (voir js/mowakelin.js)
+    try { if (window.indexedDB) indexedDB.deleteDatabase('galsa'); } catch (e) { /* rien à effacer */ }
   }
 
   function basculerConfirmation(ouvrir) {

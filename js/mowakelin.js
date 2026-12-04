@@ -1,7 +1,8 @@
 /* =========================================================
    Galsa — Registre des procurations (mowakelin.html)
 
-   1. Données : clients et procurations dans localStorage (clés « galsa- »).
+   1. Données : IndexedDB (base « galsa »), copie en mémoire ; migration
+      depuis les anciennes clés localStorage « galsa- ».
    2. Outils : chiffres arabes / occidentaux, libellés lisibles.
    3. Onglets « التوكيلات » / « الموكلين » / « الحوافظ ».
    4. Formulaire « إضافة توكيل » (ajout et modification), création
@@ -34,12 +35,21 @@
   'use strict';
 
   /* ---------------------------------------------------------
-     1. Stockage localStorage (protégé : navigation privée, etc.)
+     1. Stockage : IndexedDB (base « galsa »), copie en mémoire
      ---------------------------------------------------------
-     Si une clé est ajoutée ici, l'ajouter aussi à CLES_REGISTRE
-     dans js/demo.js (bouton « امسح بيانات الديمو »).
+     - Au chargement, tout est lu UNE fois dans IndexedDB vers la mémoire (D).
+       Ensuite la page lit la mémoire (rapide, synchrone).
+     - Chaque modification met à jour la mémoire puis écrit SEULEMENT
+       l'élément modifié dans IndexedDB (jamais toute la base). Les écritures
+       d'un même instant partent dans une seule transaction.
+     - Migration : les anciennes clés localStorage (CLES) sont copiées dans
+       IndexedDB, les nombres vérifiés, et seulement ensuite effacées.
+     - L'agenda de la démo (galsa_audiences) reste dans localStorage.
+     Si une clé localStorage est ajoutée, l'ajouter aussi à CLES_REGISTRE
+     dans js/demo.js (bouton « امسح بيانات الديمو », qui efface aussi la base).
      --------------------------------------------------------- */
 
+  // Anciennes clés localStorage (lues seulement pour la migration)
   const CLES = {
     clients: 'galsa-clients',              // [{ id, nom, adresse, mobile, carte }]
     procurations: 'galsa-procurations',    // [{ id, numero, lettre, annee, date, type, bureau, clients: [id], hafza, serie, notes, annule }]
@@ -49,36 +59,264 @@
     hawafez: 'galsa-hawafez'               // [{ id, numero, capacite (null = globale), nom }]
   };
 
-  function lire(cle, parDefaut) {
+  const NOM_BASE = 'galsa';
+  const VERSION_BASE = 1;
+  const MAGASINS = ['clients', 'procurations', 'hawafez'];   // un élément = un enregistrement (clé : id)
+  // + magasin « reglages » : { cle: 'types' | 'bureaux' | 'capacite', valeur }
+
+  // Mémoire : listes dans l'ordre d'ajout + accès par id
+  const D = {
+    clients: [], procurations: [], hawafez: [],
+    types: [], bureaux: [], capacite: null,
+    parId: { clients: new Map(), procurations: new Map(), hawafez: new Map() },
+    base: null,          // IDBDatabase (null : pas d'IndexedDB, mémoire seule)
+    erreurEcriture: false
+  };
+
+  // Lecture localStorage protégée (agenda de la démo, migration)
+  function lire(cle, parDefaut, stockage) {
     try {
-      const valeur = JSON.parse(localStorage.getItem(cle));
+      const valeur = JSON.parse((stockage || localStorage).getItem(cle));
       return valeur === null ? parDefaut : valeur;
     } catch (e) {
       return parDefaut;
     }
   }
 
-  function ecrire(cle, valeur) {
-    try {
-      localStorage.setItem(cle, JSON.stringify(valeur));
-      return true;
-    } catch (e) {
-      return false;
-    }
-  }
-
-  function lireListe(cle) {
-    const liste = lire(cle, []);
+  function lireListe(cle, stockage) {
+    const liste = lire(cle, [], stockage);
     return Array.isArray(liste) ? liste : [];
   }
 
-  const lireClients = function () { return lireListe(CLES.clients); };
-  const lireProcurations = function () { return lireListe(CLES.procurations); };
-  const sauverClients = function (l) { return ecrire(CLES.clients, l); };
-  const sauverProcurations = function (l) { return ecrire(CLES.procurations, l); };
+  /* --- IndexedDB : petites fonctions maison (promesses) --- */
 
+  function ouvrirBase(nom) {
+    return new Promise(function (ok, ko) {
+      if (!window.indexedDB) { ko(new Error('indexedDB')); return; }
+      const req = indexedDB.open(nom, VERSION_BASE);
+      req.onupgradeneeded = function () {
+        const db = req.result;
+        MAGASINS.forEach(function (m) { if (!db.objectStoreNames.contains(m)) db.createObjectStore(m, { keyPath: 'id' }); });
+        if (!db.objectStoreNames.contains('reglages')) db.createObjectStore('reglages', { keyPath: 'cle' });
+      };
+      req.onsuccess = function () {
+        const db = req.result;
+        // Effacement demandé par une autre page (demo.html) : on libère la base
+        db.onversionchange = function () { db.close(); };
+        ok(db);
+      };
+      req.onerror = function () { ko(req.error); };
+      req.onblocked = function () { ko(new Error('bloquée')); };
+    });
+  }
+
+  function finTransaction(tx) {
+    return new Promise(function (ok, ko) {
+      tx.oncomplete = function () { ok(); };
+      tx.onerror = function () { ko(tx.error); };
+      tx.onabort = function () { ko(tx.error || new Error('abandon')); };
+    });
+  }
+
+  function lireMagasin(db, magasin) {
+    return new Promise(function (ok, ko) {
+      const req = db.transaction(magasin, 'readonly').objectStore(magasin).getAll();
+      req.onsuccess = function () { ok(req.result || []); };
+      req.onerror = function () { ko(req.error); };
+    });
+  }
+
+  function compterMagasin(db, magasin) {
+    return new Promise(function (ok, ko) {
+      const req = db.transaction(magasin, 'readonly').objectStore(magasin).count();
+      req.onsuccess = function () { ok(req.result); };
+      req.onerror = function () { ko(req.error); };
+    });
+  }
+
+  function supprimerBase(nom) {
+    return new Promise(function (ok) {
+      if (!window.indexedDB) { ok(); return; }
+      const req = indexedDB.deleteDatabase(nom);
+      req.onsuccess = req.onerror = req.onblocked = function () { ok(); };
+    });
+  }
+
+  /* --- File d'écriture : un élément modifié = une opération --- */
+
+  let fileEcriture = [];
+  let ecritures = Promise.resolve();   // dernière transaction (pour attendreEcritures)
+
+  function planifier(op) {
+    if (!D.base) return;
+    if (!fileEcriture.length) queueMicrotask(viderFile);
+    fileEcriture.push(op);
+  }
+
+  function viderFile() {
+    const ops = fileEcriture;
+    fileEcriture = [];
+    if (!ops.length || !D.base) return;
+    const tx = D.base.transaction(MAGASINS.concat('reglages'), 'readwrite');
+    ops.forEach(function (op) {
+      const store = tx.objectStore(op.magasin);
+      if (op.type === 'mettre') store.put(op.valeur);
+      else if (op.type === 'retirer') store.delete(op.id);
+      else if (op.type === 'vider') store.clear();
+    });
+    ecritures = ecritures.then(function () { return finTransaction(tx); }).catch(function () {
+      D.erreurEcriture = true;
+      afficherAlerteStockage();
+    });
+  }
+
+  // Promesse résolue quand toutes les écritures sont sur le disque
+  function attendreEcritures() {
+    viderFile();
+    return ecritures;
+  }
+
+  /* --- Accès en mémoire (lecture seule : ne jamais modifier ces tableaux) --- */
+
+  const lireClients = function () { return D.clients; };
+  const lireProcurations = function () { return D.procurations; };
+  const lireHawafez = function () { return D.hawafez; };
+  const trouverParId = function (magasin, id) { return D.parId[magasin].get(id) || null; };
+
+  // Écouteurs appelés à chaque changement (index de recherche, tables de liens)
+  const surChangement = [];
+  function signaler(magasin, ancien, nouveau) {
+    surChangement.forEach(function (f) { f(magasin, ancien, nouveau); });
+  }
+
+  // Ajoute ou remplace un élément (même id) ; retourne l'élément
+  function mettreElement(magasin, obj) {
+    const ancien = D.parId[magasin].get(obj.id) || null;
+    if (ancien) D[magasin][D[magasin].indexOf(ancien)] = obj;
+    else D[magasin].push(obj);
+    D.parId[magasin].set(obj.id, obj);
+    planifier({ type: 'mettre', magasin: magasin, valeur: obj });
+    signaler(magasin, ancien, obj);
+    return obj;
+  }
+
+  function mettreElements(magasin, objs) {
+    objs.forEach(function (o) { mettreElement(magasin, o); });
+  }
+
+  function retirerElement(magasin, id) {
+    const ancien = D.parId[magasin].get(id);
+    if (!ancien) return;
+    D[magasin].splice(D[magasin].indexOf(ancien), 1);
+    D.parId[magasin].delete(id);
+    planifier({ type: 'retirer', magasin: magasin, id: id });
+    signaler(magasin, ancien, null);
+  }
+
+  // Réglages (petites valeurs) : types, bureaux, capacité
+  function ecrireReglage(cle, valeur) {
+    D[cle] = valeur;
+    planifier({ type: 'mettre', magasin: 'reglages', valeur: { cle: cle, valeur: valeur } });
+    signaler('reglages', null, null);
+    return true;
+  }
+
+  // Remplit la mémoire (chargement, effacement, base de test)
+  function chargerMemoire(donnees) {
+    MAGASINS.forEach(function (m) {
+      D[m] = (donnees[m] || []).slice();
+      D.parId[m] = new Map(D[m].map(function (x) { return [x.id, x]; }));
+    });
+    D.types = donnees.types || [];
+    D.bureaux = donnees.bureaux || [];
+    D.capacite = donnees.capacite == null ? null : donnees.capacite;
+    signaler('tout', null, null);
+  }
+
+  // Efface clients, procurations, classeurs et réglages (mémoire + base)
+  function viderRegistre() {
+    MAGASINS.concat('reglages').forEach(function (m) { planifier({ type: 'vider', magasin: m }); });
+    chargerMemoire({});
+  }
+
+  /* --- Migration localStorage → IndexedDB (testée, aucune perte) ---
+     1. lit les anciennes clés ; 2. les écrit dans la base (une transaction) ;
+     3. relit les nombres dans la base ; 4. si tout est là, efface les clés.
+     En cas d'écart ou d'erreur : les clés restent (on réessaiera). */
+  function migrerDepuisLocalStorage(db, stockage) {
+    stockage = stockage || localStorage;
+    let presentes = [];
+    try { presentes = Object.keys(CLES).filter(function (k) { return stockage.getItem(CLES[k]) !== null; }); } catch (e) { presentes = []; }
+    if (!presentes.length) return Promise.resolve({ migre: false });
+
+    const anciens = {};
+    MAGASINS.forEach(function (m) {
+      // Ids uniques (une ancienne donnée sans id en reçoit un)
+      const parId = new Map();
+      lireListe(CLES[m], stockage).forEach(function (x) {
+        if (!x || typeof x !== 'object') return;
+        const o = x.id ? x : Object.assign({ id: nouvelId(m.charAt(0)) }, x);
+        parId.set(o.id, o);
+      });
+      anciens[m] = Array.from(parId.values());
+    });
+    const types = lireListe(CLES.types, stockage);
+    const bureaux = lireListe(CLES.bureaux, stockage);
+    const capacite = lire(CLES.capacite, null, stockage);
+
+    // Ce qui est déjà dans la base (migration interrompue) n'est pas écrasé
+    return Promise.all(MAGASINS.map(function (m) { return compterMagasin(db, m); })).then(function (avant) {
+      const tx = db.transaction(MAGASINS.concat('reglages'), 'readwrite');
+      MAGASINS.forEach(function (m) {
+        const store = tx.objectStore(m);
+        anciens[m].forEach(function (x) { store.put(x); });
+      });
+      const r = tx.objectStore('reglages');
+      if (types.length) r.put({ cle: 'types', valeur: types });
+      if (bureaux.length) r.put({ cle: 'bureaux', valeur: bureaux });
+      if (capacite != null) r.put({ cle: 'capacite', valeur: capacite });
+      return finTransaction(tx).then(function () {
+        return Promise.all(MAGASINS.map(function (m) { return lireMagasin(db, m); }));
+      }).then(function (relus) {
+        // Vérification : chaque ancien id est bien dans la base
+        const ok = MAGASINS.every(function (m, i) {
+          const ids = new Set(relus[i].map(function (x) { return x.id; }));
+          return relus[i].length >= anciens[m].length && anciens[m].every(function (x) { return ids.has(x.id); });
+        });
+        const bilan = { migre: ok, clients: anciens.clients.length, procurations: anciens.procurations.length, hawafez: anciens.hawafez.length, dejaLa: avant };
+        if (ok) presentes.forEach(function (k) { try { stockage.removeItem(CLES[k]); } catch (e) { /* rien */ } });
+        return bilan;
+      });
+    });
+  }
+
+  // Ouvre la base, migre si besoin, charge tout en mémoire
+  function chargerBase(nom, stockage) {
+    return ouvrirBase(nom).then(function (db) {
+      D.base = db;
+      return migrerDepuisLocalStorage(db, stockage).then(function () {
+        return Promise.all(MAGASINS.concat('reglages').map(function (m) { return lireMagasin(db, m); }));
+      }).then(function (r) {
+        const reglages = {};
+        r[3].forEach(function (x) { reglages[x.cle] = x.valeur; });
+        chargerMemoire({ clients: r[0], procurations: r[1], hawafez: r[2], types: reglages.types, bureaux: reglages.bureaux, capacite: reglages.capacite });
+      });
+    }).catch(function () {
+      // Pas d'IndexedDB : on montre les anciennes données sans rien effacer
+      D.base = null;
+      chargerMemoire({
+        clients: lireListe(CLES.clients, stockage), procurations: lireListe(CLES.procurations, stockage), hawafez: lireListe(CLES.hawafez, stockage),
+        types: lireListe(CLES.types, stockage), bureaux: lireListe(CLES.bureaux, stockage), capacite: lire(CLES.capacite, null, stockage)
+      });
+      D.erreurEcriture = true;
+    });
+  }
+
+  // Ids croissants dans le temps (l'ordre des clés = l'ordre d'ajout)
+  let compteurId = 0;
   function nouvelId(prefixe) {
-    return prefixe + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    compteurId = (compteurId + 1) % 1679616;
+    return prefixe + Date.now().toString(36) + compteurId.toString(36).padStart(4, '0') + Math.random().toString(36).slice(2, 5);
   }
 
   /* ---------------------------------------------------------
@@ -274,7 +512,7 @@
   });
 
   /* --- Listes de choix : نوع التوكيل et مكتب التوثيق ---
-     Valeurs de base + valeurs ajoutées par l'avocat (localStorage).
+     Valeurs de base + valeurs ajoutées par l'avocat (réglages « types » / « bureaux »).
      « أخرى… » ouvre un champ : la nouvelle valeur est ajoutée pour
      toujours à la liste, sans doublon, puis sélectionnée.
      Doublon = même texte sans tenir compte de أ/إ/ا, ة/ه, ى/ي ni des espaces. */
@@ -320,9 +558,9 @@
 
   const AUTRE = '__autre';
   const LISTES = {
-    type: { cle: CLES.types, base: TYPES_DE_BASE, champ: 'type', cleFn: cleComparaison, vide: null },
+    type: { cle: 'types', base: TYPES_DE_BASE, champ: 'type', cleFn: cleComparaison, vide: null },
     // « سيدي جابر » = « مكتب توثيق سيدي جابر » (comparés avec le libellé complet)
-    bureau: { cle: CLES.bureaux, base: [], champ: 'bureau', cleFn: cleBureau, vide: 'اختار المكتب' }
+    bureau: { cle: 'bureaux', base: [], champ: 'bureau', cleFn: cleBureau, vide: 'اختار المكتب' }
   };
 
   function cleBureau(bureau) {
@@ -333,7 +571,7 @@
   function valeursListe(nom) {
     const L = LISTES[nom];
     let tout = L.base.slice();
-    lireListe(L.cle).forEach(function (v) { if (textePropre(v)) tout = ajouterSansDoublon(tout, v, L.cleFn).liste; });
+    D[L.cle].forEach(function (v) { if (textePropre(v)) tout = ajouterSansDoublon(tout, v, L.cleFn).liste; });
     return tout;
   }
 
@@ -342,7 +580,7 @@
     const L = LISTES[nom];
     if (!textePropre(valeur)) return '';
     const r = ajouterSansDoublon(valeursListe(nom), valeur, L.cleFn);
-    if (r.ajoute) ecrire(L.cle, lireListe(L.cle).concat(r.valeur));
+    if (r.ajoute) ecrireReglage(L.cle, D[L.cle].concat(r.valeur));
     return r.valeur;
   }
 
@@ -354,8 +592,8 @@
     const procurations = lireProcurations();
     Object.keys(LISTES).forEach(function (nom) {
       const L = LISTES[nom];
-      const r = migrerListe(lireListe(L.cle), L.base, procurations, L.champ, L.cleFn);
-      if (r.ajoutes) ecrire(L.cle, r.liste);
+      const r = migrerListe(D[L.cle], L.base, procurations, L.champ, L.cleFn);
+      if (r.ajoutes) ecrireReglage(L.cle, r.liste);
     });
   }
 
@@ -452,7 +690,7 @@
 
   function supprimerDeListe(nom, valeur) {
     const L = LISTES[nom];
-    ecrire(L.cle, lireListe(L.cle).filter(function (v) { return v !== valeur; }));
+    ecrireReglage(L.cle, D[L.cle].filter(function (v) { return v !== valeur; }));
   }
 
   function afficherListes() {
@@ -462,7 +700,7 @@
       const ul = document.getElementById('valeurs-' + nom);
       if (!ul) return;
       ul.textContent = '';
-      const perso = lireListe(L.cle);
+      const perso = D[L.cle];
       valeursListe(nom).forEach(function (v) {
         const li = document.createElement('li');
         li.appendChild(creer('span', null, v));
@@ -535,9 +773,7 @@
       mobile: chiffresSeuls(el.ncMobile.value),
       carte: chiffresSeuls(el.ncCarte.value)
     };
-    const clients = lireClients();
-    clients.push(client);
-    sauverClients(clients);
+    mettreElement('clients', client);
     cocherClient(client.id);
   }
 
@@ -677,24 +913,14 @@
     r.procuration.type = memoriserType(r.procuration.type);
     r.procuration.bureau = memoriserBureau(r.procuration.bureau);
 
-    const liste = lireProcurations();
-    let id;
-    if (idEdition) {
-      id = idEdition;
-      const i = liste.findIndex(function (x) { return x.id === idEdition; });
-      if (i !== -1) liste[i] = Object.assign({}, liste[i], r.procuration);
-    } else {
-      id = nouvelId('p');
-      liste.push(Object.assign({ id: id, annule: false }, r.procuration));
-    }
-    if (!sauverProcurations(liste)) {
-      el.erreur.textContent = 'ما قدرناش نحفظ على الجهاز ده (ممكن التصفح الخاص).';
-      el.erreur.hidden = false;
-      return;
-    }
+    // Une seule procuration écrite (ajout ou modification)
+    const ancienne = idEdition ? trouverParId('procurations', idEdition) : null;
+    const id = ancienne ? ancienne.id : nouvelId('p');
+    const enregistree = mettreElement('procurations', ancienne
+      ? Object.assign({}, ancienne, r.procuration)
+      : Object.assign({ id: id, annule: false }, r.procuration));
     fermerFormulaire();
     // Le filtre doit laisser voir la procuration enregistrée
-    const enregistree = liste.find(function (x) { return x.id === id; });
     if (filtre === 'malghi' && !enregistree.annule) filtre = 'tous';
     rafraichir(id);
   });
@@ -724,8 +950,8 @@
   }
 
   function modifierProcuration(id, changement) {
-    const liste = lireProcurations().map(function (x) { return x.id === id ? changement(x) : x; });
-    sauverProcurations(liste);
+    const p = trouverParId('procurations', id);
+    if (p) mettreElement('procurations', changement(p));
   }
 
   // Carte d'une procuration. options.actions = false : carte en lecture seule (fiche client, classeur)
@@ -792,7 +1018,7 @@
     suppr.addEventListener('click', function () { basculer(confirmation.hidden); });
     non.addEventListener('click', function () { basculer(false); suppr.focus(); });
     oui.addEventListener('click', function () {
-      sauverProcurations(lireProcurations().filter(function (x) { return x.id !== p.id; }));
+      retirerElement('procurations', p.id);
       if (idEdition === p.id) fermerFormulaire();
       rafraichir();
       el.btnAjout.focus();
@@ -999,20 +1225,9 @@
       return;
     }
     forcerHomonyme = false;
-    let id;
-    if (idClientEdition) {
-      id = idClientEdition;
-      const i = clients.findIndex(function (x) { return x.id === id; });
-      if (i !== -1) clients[i] = Object.assign({}, clients[i], r.client);
-    } else {
-      id = nouvelId('c');
-      clients.push(Object.assign({ id: id }, r.client));
-    }
-    if (!sauverClients(clients)) {
-      ec.erreur.textContent = 'ما قدرناش نحفظ على الجهاز ده (ممكن التصفح الخاص).';
-      ec.erreur.hidden = false;
-      return;
-    }
+    const ancien = idClientEdition ? trouverParId('clients', idClientEdition) : null;
+    const id = ancien ? ancien.id : nouvelId('c');
+    mettreElement('clients', ancien ? Object.assign({}, ancien, r.client) : Object.assign({ id: id }, r.client));
     fermerFormulaireClient();
     rafraichir();
     ouvrirFiche(id);
@@ -1129,11 +1344,11 @@
   ec.non.addEventListener('click', function () { basculerConfirmFiche(false); ec.supprimer.focus(); });
   ec.oui.addEventListener('click', function () {
     const id = idFiche;
-    sauverClients(lireClients().filter(function (c) { return c.id !== id; }));
-    // Le client est retiré des procurations ; les procurations restent
-    sauverProcurations(lireProcurations().map(function (p) {
-      return Object.assign({}, p, { clients: (p.clients || []).filter(function (x) { return x !== id; }) });
-    }));
+    // Le client est retiré de SES procurations (seules elles sont réécrites) ; les procurations restent
+    procurationsDuClient(id, lireProcurations()).forEach(function (p) {
+      mettreElement('procurations', Object.assign({}, p, { clients: p.clients.filter(function (x) { return x !== id; }) }));
+    });
+    retirerElement('clients', id);
     if (idClientEdition === id) fermerFormulaireClient();
     fermerFiche();
     rafraichir();
@@ -1157,12 +1372,10 @@
   const NOUVELLE_HAFZA = '__nouvelle';
 
   function lireCapacite() {
-    const n = parseInt(lire(CLES.capacite, CAPACITE_PAR_DEFAUT), 10);
+    const n = parseInt(D.capacite == null ? CAPACITE_PAR_DEFAUT : D.capacite, 10);
     return n > 0 ? n : CAPACITE_PAR_DEFAUT;
   }
 
-  const lireHawafez = function () { return lireListe(CLES.hawafez); };
-  const sauverHawafez = function (l) { return ecrire(CLES.hawafez, l); };
 
   function trierHawafez(liste) {
     return liste.slice().sort(function (a, b) { return a.numero - b.numero; });
@@ -1181,32 +1394,31 @@
   // procuration devient un classeur s'il n'existe pas encore.
   function migrerHawafez(hawafez, procurations) {
     const liste = hawafez.slice();
+    const connus = new Set(hawafez.map(function (h) { return h.numero; }));
     let ajoutes = 0;
     procurations.forEach(function (p) {
-      if (!p.hafza || trouverHafza(p.hafza, liste)) return;
+      if (!p.hafza || connus.has(String(p.hafza))) return;
+      connus.add(String(p.hafza));
       liste.push({ id: nouvelId('h'), numero: String(p.hafza), capacite: null, nom: '' });
       ajoutes++;
     });
     return { hawafez: liste, ajoutes: ajoutes };
   }
 
-  // Appliquée au chargement et après chaque modification (import, exemples…)
+  // Appliquée au chargement et après les ajouts en nombre (import, exemples) :
+  // seuls les classeurs créés et les procurations numérotées sont écrits
   function assurerHawafez() {
     const r = migrerHawafez(lireHawafez(), lireProcurations());
-    if (r.ajoutes) sauverHawafez(r.hawafez);
-    const s = migrerSeries(lireProcurations(), r.hawafez, lireCapacite());
-    if (s.ajoutes) sauverProcurations(s.procurations);
+    if (r.ajoutes) mettreElements('hawafez', r.hawafez.slice(lireHawafez().length));
+    const s = migrerSeries(lireProcurations(), lireHawafez(), lireCapacite());
+    if (s.ajoutes) mettreElements('procurations', s.modifiees);
   }
 
   // Crée un classeur s'il n'existe pas ; retourne le classeur
   function creerHafza(numero, capacite, nom) {
-    const hawafez = lireHawafez();
-    const existant = trouverHafza(numero, hawafez);
+    const existant = trouverHafza(numero, lireHawafez());
     if (existant) return existant;
-    const h = { id: nouvelId('h'), numero: String(numero), capacite: capacite || null, nom: nom || '' };
-    hawafez.push(h);
-    sauverHawafez(hawafez);
-    return h;
+    return mettreElement('hawafez', { id: nouvelId('h'), numero: String(numero), capacite: capacite || null, nom: nom || '' });
   }
 
   // { "7": 87, "8": 3 } (idExclu : la procuration en cours de modification)
@@ -1299,16 +1511,36 @@
   // Migration (fonction pure, testée) : les procurations sans numéro reçoivent
   // le premier numéro libre de leur classeur, dans l'ordre d'ajout.
   // Un classeur déjà trop plein continue après sa capacité (rien n'est perdu).
+  // Linéaire (tables des numéros pris) ; seules les procurations numérotées sont copiées
+  // → { procurations, ajoutes, modifiees }
   function migrerSeries(procurations, hawafez, capaciteGlobale) {
-    let ajoutes = 0;
-    const liste = procurations.map(function (p) { return Object.assign({}, p); });
-    liste.forEach(function (p) {
-      if (!p.hafza || p.serie) return;
-      const capacite = capaciteDe(trouverHafza(p.hafza, hawafez), capaciteGlobale);
-      p.serie = prochainSerieLibre(p.hafza, liste, capacite, p.id) || String(serieMax(p.hafza, liste) + 1);
-      ajoutes++;
+    const prises = {};      // classeur → Set des numéros pris
+    const maxi = {};        // classeur → plus grand numéro
+    const curseur = {};     // classeur → premier numéro à essayer
+    const capacites = {};
+    hawafez.forEach(function (h) { capacites[h.numero] = capaciteDe(h, capaciteGlobale); });
+    procurations.forEach(function (p) {
+      if (!p.hafza || !p.serie) return;
+      (prises[p.hafza] = prises[p.hafza] || new Set()).add(String(p.serie));
+      maxi[p.hafza] = Math.max(maxi[p.hafza] || 0, parseInt(p.serie, 10) || 0);
     });
-    return { procurations: liste, ajoutes: ajoutes };
+    const liste = procurations.slice();
+    const modifiees = [];
+    liste.forEach(function (p, i) {
+      if (!p.hafza || p.serie) return;
+      const set = prises[p.hafza] = prises[p.hafza] || new Set();
+      const capacite = capacites[p.hafza] || capaciteGlobale;
+      let n = curseur[p.hafza] || 1;
+      while (set.has(String(n))) n++;
+      curseur[p.hafza] = n;
+      // Classeur trop plein : on continue après le plus grand numéro (rien n'est perdu)
+      if (n > capacite) n = (maxi[p.hafza] || 0) + 1;
+      set.add(String(n));
+      maxi[p.hafza] = Math.max(maxi[p.hafza] || 0, n);
+      liste[i] = Object.assign({}, p, { serie: String(n) });
+      modifiees.push(liste[i]);
+    });
+    return { procurations: liste, ajoutes: modifiees.length, modifiees: modifiees };
   }
 
   // « ٣، ٥، من ١٢ لـ ١٠٠ » (plages de numéros consécutifs)
@@ -1513,7 +1745,7 @@
     }
     eh.erreur.hidden = true;
     eh.champ.removeAttribute('aria-invalid');
-    ecrire(CLES.capacite, n);
+    ecrireReglage('capacite', n);
     eh.champ.value = enChiffresArabes(n);
     eh.ok.hidden = false;
     rafraichir();
@@ -1587,20 +1819,19 @@
     }
     const valeurs = { numero: numero, capacite: capacite, nom: f.nom.value.trim().replace(/\s+/g, ' ') };
     if (idHafzaEdition) {
-      const i = hawafez.findIndex(function (h) { return h.id === idHafzaEdition; });
-      const ancien = hawafez[i].numero;
-      hawafez[i] = Object.assign({}, hawafez[i], valeurs);
-      // Renumérotation : les procurations suivent leur classeur
+      const h = trouverParId('hawafez', idHafzaEdition);
+      const ancien = h.numero;
+      mettreElement('hawafez', Object.assign({}, h, valeurs));
+      // Renumérotation : les procurations suivent leur classeur (seules elles sont réécrites)
       if (ancien !== numero) {
-        sauverProcurations(lireProcurations().map(function (p) {
-          return p.hafza === ancien ? Object.assign({}, p, { hafza: numero }) : p;
-        }));
+        lireProcurations().filter(function (p) { return p.hafza === ancien; }).forEach(function (p) {
+          mettreElement('procurations', Object.assign({}, p, { hafza: numero }));
+        });
         if (ouverts[ancien]) { ouverts[numero] = true; delete ouverts[ancien]; }
       }
     } else {
-      hawafez.push(Object.assign({ id: nouvelId('h') }, valeurs));
+      mettreElement('hawafez', Object.assign({ id: nouvelId('h') }, valeurs));
     }
-    sauverHawafez(hawafez);
     fermerFormulaireHafza();
     rafraichir();
     const bouton = eh.liste.querySelector('[data-numero="' + numero + '"]');
@@ -1708,7 +1939,7 @@
       });
       non.addEventListener('click', function () { confirmation.hidden = true; suppr.focus(); });
       oui.addEventListener('click', function () {
-        sauverHawafez(lireHawafez().filter(function (x) { return x.id !== h.id; }));
+        retirerElement('hawafez', h.id);
         if (idHafzaEdition === h.id) fermerFormulaireHafza();
         rafraichir();
         eh.btnAjout.focus();
@@ -1887,8 +2118,7 @@
     EXEMPLES_CLIENTS.forEach(function (ex) {
       let c = clients.find(function (x) { return normaliserTexte(x.nom) === normaliserTexte(ex.nom); });
       if (!c) {
-        c = { id: nouvelId('c'), nom: ex.nom, adresse: ex.adresse, mobile: '', carte: '' };
-        clients.push(c);
+        c = mettreElement('clients', { id: nouvelId('c'), nom: ex.nom, adresse: ex.adresse, mobile: '', carte: '' });
         nbClients++;
       }
       ids[ex.cle] = c.id;
@@ -1898,11 +2128,10 @@
         return p.numero === ex.numero && p.lettre === ex.lettre && p.annee === ex.annee && cleBureau(p.bureau) === cleBureau(ex.bureau);
       });
       if (existe) return;
-      procurations.push(Object.assign({}, ex, { id: nouvelId('p'), clients: ex.clients.map(function (k) { return ids[k]; }) }));
+      mettreElement('procurations', Object.assign({}, ex, { id: nouvelId('p'), clients: ex.clients.map(function (k) { return ids[k]; }) }));
       nbProcurations++;
     });
-    sauverClients(clients);
-    sauverProcurations(procurations);
+    assurerCoherence();
     return { clients: nbClients, procurations: nbProcurations };
   }
 
@@ -1915,8 +2144,8 @@
       agenda: lireAudiences(),
       clients: lireClients(),
       procurations: lireProcurations(),
-      types_procuration: lireListe(CLES.types),
-      bureaux: lireListe(CLES.bureaux),
+      types_procuration: D.types,
+      bureaux: D.bureaux,
       capacite_classeur: lireCapacite(),
       classeurs: lireHawafez()
     };
@@ -1959,8 +2188,9 @@
     statutOutils('اتنزّل الملف ✓ ' + lien.download);
   });
 
-  // Effacement : clés « galsa_ » (agenda, liste d'attente) + clés du registre.
-  // Le choix du thème (galsa-theme) est gardé. Même liste dans js/demo.js.
+  // Effacement : clés « galsa_ » (agenda, liste d'attente), anciennes clés du
+  // registre, et le registre dans IndexedDB. Le thème (galsa-theme) est gardé.
+  // Même effacement dans js/demo.js.
   function effacerDonneesGalsa() {
     try {
       const cles = [];
@@ -1971,6 +2201,7 @@
       Object.keys(CLES).forEach(function (k) { cles.push(CLES[k]); });
       cles.forEach(function (cle) { localStorage.removeItem(cle); });
     } catch (e) { /* stockage indisponible : rien à effacer */ }
+    viderRegistre();
   }
 
   function basculerConfirmReset(ouvrir) {
@@ -2269,9 +2500,13 @@
 
   // Applique l'analyse (fonction pure, testée) → nouvelles listes + compteurs.
   // choix = 'ignorer' (les doublons ne sont pas ajoutés) ou 'ajouter'
+  // nouveauxClients / nouvellesProcurations : les seuls éléments à écrire
   function appliquerImport(analyse, choix, existants) {
-    const clients = existants.clients.slice();
-    const procurations = existants.procurations.slice();
+    const clients = [];
+    const procurations = [];
+    // Numéros déjà pris « classeur|numéro » (table, pas de boucle par ligne)
+    const places = new Set();
+    existants.procurations.forEach(function (p) { if (p.serie) places.add(p.hafza + '|' + p.serie); });
     const idsClients = {};
     const parCle = {};
     let ajoutClients = 0;
@@ -2298,12 +2533,17 @@
       if (r.doublonProcuration && choix === 'ignorer') return;
       const p = Object.assign({ id: nouvelId('p'), annule: false }, r.procuration, { clients: [idClient] });
       // Numéro déjà pris dans le classeur (doublon ajouté quand même) : un numéro libre sera donné
-      if (p.serie && seriesPrises(p.hafza, procurations, null)[p.serie]) p.serie = '';
+      if (p.serie && places.has(p.hafza + '|' + p.serie)) p.serie = '';
+      if (p.serie) places.add(p.hafza + '|' + p.serie);
       procurations.push(p);
       parCle[cle] = p;
       ajoutProcurations++;
     });
-    return { clients: clients, procurations: procurations, ajoutClients: ajoutClients, ajoutProcurations: ajoutProcurations };
+    return {
+      clients: existants.clients.concat(clients), procurations: existants.procurations.concat(procurations),
+      nouveauxClients: clients, nouvellesProcurations: procurations,
+      ajoutClients: ajoutClients, ajoutProcurations: ajoutProcurations
+    };
   }
 
   // CSV (ou autre séparateur) avec guillemets « "..." » → tableau de lignes
@@ -2532,19 +2772,15 @@
     const choix = (ei.doublons.querySelector('input:checked') || {}).value || 'ignorer';
     const existants = { clients: lireClients(), procurations: lireProcurations(), hawafez: lireHawafez(), capacite: lireCapacite() };
     const r = appliquerImport(importEnCours.analyse, choix, existants);
-    if (!sauverClients(r.clients) || !sauverProcurations(r.procurations)) {
-      statutImport('ما قدرناش نحفظ على الجهاز ده (ممكن التصفح الخاص أو المساحة خلصت).', true);
-      return;
-    }
     // Nouveaux types et bureaux du fichier : ajoutés à leurs listes (orthographe existante si doublon)
-    const anciens = {};
-    existants.procurations.forEach(function (p) { anciens[p.id] = true; });
-    r.procurations.forEach(function (p) {
-      if (anciens[p.id]) return;
+    r.nouvellesProcurations.forEach(function (p) {
       if (p.type) p.type = memoriserType(p.type);
       if (p.bureau) p.bureau = memoriserBureau(p.bureau);
     });
-    sauverProcurations(r.procurations);
+    // Seuls les nouveaux éléments sont écrits
+    mettreElements('clients', r.nouveauxClients);
+    mettreElements('procurations', r.nouvellesProcurations);
+    assurerCoherence();
     const erreurs = importEnCours.analyse.nbErreurs;
     if (importEnCours.source === 'القايمة الملصوقة') document.getElementById('texte-colle').value = '';
     fermerVerification();
@@ -2905,9 +3141,20 @@
     document.getElementById(id).textContent = n ? ' (' + enChiffresArabes(n) + ')' : '';
   }
 
-  function rafraichir(idNouveau) {
+  // Classeurs, numéros dans les classeurs, listes de choix : au chargement
+  // et après les ajouts en nombre (import, exemples)
+  function assurerCoherence() {
     assurerHawafez();
     assurerListes();
+  }
+
+  // Message si la base ne peut pas enregistrer (navigation privée, espace plein…)
+  function afficherAlerteStockage() {
+    const alerte = document.getElementById('alerte-stockage');
+    if (alerte) alerte.hidden = false;
+  }
+
+  function rafraichir(idNouveau) {
     compter('compte-tawkilat', lireProcurations().length);
     compter('compte-mowakelin', lireClients().length);
     afficherProcurations(idNouveau);
@@ -2987,9 +3234,20 @@
   // Formulaires ouverts, classeurs dépliés, fiche client… : la hauteur change
   if (window.ResizeObserver) new ResizeObserver(majDefilePlusTard).observe(document.querySelector('main'));
 
-  rafraichir();
-  majDefile();
+  // Chargement : la page reste inactive (inert) le temps de lire la base
+  const principal = document.querySelector('main');
+  principal.inert = true;
+  principal.setAttribute('aria-busy', 'true');
+  window.galsaPret = chargerBase(NOM_BASE).then(function () {
+    assurerCoherence();
+    eh.champ.value = enChiffresArabes(lireCapacite());
+    principal.inert = false;
+    principal.removeAttribute('aria-busy');
+    if (D.erreurEcriture) afficherAlerteStockage();
+    rafraichir();
+    majDefile();
+  });
 
   // mowakelin.html?tests : lance les tests (résultat dans la console)
-  if (/(?:^\?|&)tests(?:&|=|$)/.test(location.search)) tester();
+  if (/(?:^\?|&)tests(?:&|=|$)/.test(location.search)) window.galsaPret.then(tester);
 })();

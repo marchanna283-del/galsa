@@ -99,6 +99,7 @@
     .grille-ref { display: grid; grid-template-columns: 1.6fr 1fr 1.2fr; gap: var(--space-3); }
     .champ-suite { margin-block-start: var(--space-2); }
     .champ-court { max-width: 160px; }
+    .alerte-stockage { margin-block-end: var(--space-4); }
     .hafza-libres { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-muted); }
     .hafza-libres strong { color: var(--color-heading); }
     /* Listes de choix (type, bureau) : saisie d'une nouvelle valeur + réglage */
@@ -419,6 +420,8 @@
   <main class="container container-narrow registre">
 
     <!-- Recherche unique : clients, numéro, lettre, année, classeur, bureau -->
+    <p class="form-error alerte-stockage" id="alerte-stockage" role="alert" hidden>ما قدرناش نحفظ البيانات على الجهاز ده (ممكن التصفح الخاص أو المساحة خلصت). اللي هتضيفه ممكن يضيع لما تقفل الصفحة.</p>
+
     <div class="recherche" role="search">
       <label class="form-label" for="recherche">دوّر في السجل</label>
       <div class="input-icon">
