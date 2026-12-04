@@ -538,7 +538,21 @@
 
   // Clé de comparaison des listes de choix
   function cleComparaison(texte) {
-    return normaliserTexte(texte).replace(/\s+/g, '');
+    return normaliseCache(texte).replace(/\s+/g, '');
+  }
+
+  // Normalisation gardée en mémoire : un même texte (nom, bureau, type) n'est
+  // normalisé qu'une fois (index de recherche, tables, listes de choix)
+  const cacheNormalise = new Map();
+  function normaliseCache(texte) {
+    const t = String(texte == null ? '' : texte);
+    let n = cacheNormalise.get(t);
+    if (n === undefined) {
+      n = normaliserTexte(t);
+      if (cacheNormalise.size > 200000) cacheNormalise.clear();
+      cacheNormalise.set(t, n);
+    }
+    return n;
   }
 
   function textePropre(texte) {
@@ -561,7 +575,10 @@
     let tout = base.slice();
     perso.forEach(function (v) { tout = ajouterSansDoublon(tout, v, cleFn).liste; });
     const ajouts = [];
+    const vues = new Set();   // chaque valeur brute n'est examinée qu'une fois
     procurations.forEach(function (p) {
+      if (vues.has(p[champ])) return;
+      vues.add(p[champ]);
       if (!textePropre(p[champ])) return;
       const r = ajouterSansDoublon(tout, p[champ], cleFn);
       if (r.ajoute) { tout = r.liste; ajouts.push(r.valeur); }
@@ -571,8 +588,21 @@
 
   // Nombre de procurations qui utilisent une valeur
   function usageValeur(valeur, procurations, champ, cleFn) {
-    const k = cleFn(valeur);
-    return procurations.filter(function (p) { return textePropre(p[champ]) && cleFn(p[champ]) === k; }).length;
+    return usagesListe(procurations, champ, cleFn).get(cleFn(valeur)) || 0;
+  }
+
+  // Nombre d'usages de toutes les valeurs en un passage : Map clé → nombre
+  // (chaque valeur brute n'est normalisée qu'une fois)
+  function usagesListe(procurations, champ, cleFn) {
+    const brutes = new Map();
+    procurations.forEach(function (p) { const v = p[champ]; brutes.set(v, (brutes.get(v) || 0) + 1); });
+    const usages = new Map();
+    brutes.forEach(function (n, v) {
+      if (!textePropre(v)) return;
+      const k = cleFn(v);
+      usages.set(k, (usages.get(k) || 0) + n);
+    });
+    return usages;
   }
 
   const AUTRE = '__autre';
@@ -582,8 +612,15 @@
     bureau: { cle: 'bureaux', base: [], champ: 'bureau', cleFn: cleBureau, vide: 'اختار المكتب' }
   };
 
+  const cacheCleBureau = new Map();   // peu de bureaux différents : clé calculée une fois
   function cleBureau(bureau) {
-    return cleComparaison(libelleBureau(bureau));
+    let k = cacheCleBureau.get(bureau);
+    if (k === undefined) {
+      k = cleComparaison(libelleBureau(bureau));
+      if (cacheCleBureau.size > 50000) cacheCleBureau.clear();
+      cacheCleBureau.set(bureau, k);
+    }
+    return k;
   }
 
   // Base + valeurs ajoutées, sans doublon, dans l'ordre d'ajout
@@ -718,12 +755,13 @@
       const L = LISTES[nom];
       const ul = document.getElementById('valeurs-' + nom);
       if (!ul) return;
+      const usages = usagesListe(procurations, L.champ, L.cleFn);
       ul.textContent = '';
       const perso = D[L.cle];
       valeursListe(nom).forEach(function (v) {
         const li = document.createElement('li');
         li.appendChild(creer('span', null, v));
-        const n = usageValeur(v, procurations, L.champ, L.cleFn);
+        const n = usages.get(L.cleFn(v)) || 0;
         if (L.base.indexOf(v) !== -1) {
           li.appendChild(creer('span', 'valeur-info', 'أساسي'));
         } else if (n) {
@@ -909,10 +947,7 @@
     if (erreurPlace) return { erreur: erreurPlace, champ: f.serie };
 
     // Même numéro + lettre + année + bureau = déjà enregistrée
-    const doublon = lireProcurations().some(function (x) {
-      return x.id !== idEdition && x.numero === p.numero && x.lettre === p.lettre && x.annee === p.annee && cleBureau(x.bureau) === cleBureau(p.bureau);
-    });
-    if (doublon) return { erreur: 'التوكيل ده متسجّل قبل كده.', champ: f.numero };
+    if (procurationDoublon(p, idEdition)) return { erreur: 'التوكيل ده متسجّل قبل كده.', champ: f.numero };
     return { procuration: p };
   }
 
@@ -1053,7 +1088,8 @@
   let ordreProcurations = [];  // liste filtrée et triée en cours d'affichage
 
   function listeProcurationsAffichee() {
-    const triees = trierProcurations(filtrer(lireProcurations(), filtre));
+    if (!LIENS.triProcurations) LIENS.triProcurations = trierProcurations(lireProcurations());
+    const triees = filtrer(LIENS.triProcurations, filtre);
     if (!epingle) return triees;
     const p = trouverParId('procurations', epingle);
     if (!p || triees.indexOf(p) === -1) return triees;
@@ -1069,7 +1105,9 @@
     el.filtres.forEach(function (b) {
       const f = b.getAttribute('data-filtre');
       b.setAttribute('aria-pressed', String(f === filtre));
-      b.querySelector('[data-compte]').textContent = '(' + enChiffresArabes(filtrer(toutes, f).length) + ')';
+      // Compteurs par les tables (pas de filtrage de toute la base)
+      const n = f === 'sari' ? toutes.length - LIENS.annulees : (f === 'malghi' ? LIENS.annulees : toutes.length);
+      b.querySelector('[data-compte]').textContent = '(' + nombreLisible(n) + ')';
     });
 
     const n = Math.min(affiches.tawkilat, ordreProcurations.length);
@@ -1154,6 +1192,12 @@
   // Clients portant le même nom (comparaison normalisée) : homonymes possibles
   function clientsDuMemeNom(nom, clients, idExclu) {
     const n = normaliserTexte(nom);
+    if (clients === D.clients) {
+      const ids = LIENS.parNom.get(n);
+      const liste = [];
+      if (ids) ids.forEach(function (id) { if (id !== idExclu) liste.push(D.parId.clients.get(id)); });
+      return liste.filter(Boolean);
+    }
     return clients.filter(function (c) { return c.id !== idExclu && normaliserTexte(c.nom) === n; });
   }
 
@@ -1189,6 +1233,7 @@
 
   // Procurations où figure le client
   function procurationsDuClient(idClient, procurations) {
+    if (procurations === D.procurations) return idsVersProcurations(LIENS.parClient.get(idClient));
     return procurations.filter(function (p) { return (p.clients || []).indexOf(idClient) !== -1; });
   }
 
@@ -1306,12 +1351,12 @@
   }
 
   function lotClients(debut, fin) {
-    const comptes = comptesParClient(lireProcurations());
-    return ordreClients.slice(debut, fin).map(function (c) { return htmlClient(c, comptes.get(c.id) || 0); }).join('');
+    return ordreClients.slice(debut, fin).map(function (c) { return htmlClient(c, nbProcurationsClient(c.id)); }).join('');
   }
 
   function afficherClients() {
-    ordreClients = lireClients().slice().sort(function (a, b) { return triArabe(a.nom, b.nom); });
+    if (!LIENS.triClients) LIENS.triClients = lireClients().slice().sort(function (a, b) { return triArabe(a.nom, b.nom); });
+    ordreClients = LIENS.triClients;
     const n = Math.min(affiches.mowakelin, ordreClients.length);
     ec.liste.innerHTML = lotClients(0, n);
     majPied(ec.pied, n, ordreClients.length);
@@ -1371,7 +1416,7 @@
     ec.nbTawkilat.textContent = '(' + enChiffresArabes(siens.length) + ')';
     ec.videTawkilat.hidden = siens.length > 0;
 
-    const audiences = audiencesDuClient(c.nom, lireAudiences()).sort(function (x, y) { return String(y.date).localeCompare(String(x.date)); });
+    const audiences = audiencesDuNom(c.nom).sort(function (x, y) { return String(y.date).localeCompare(String(x.date)); });
     ec.jalasat.textContent = '';
     const homonyme = clientsDuMemeNom(c.nom, clients, c.id).length > 0;
     audiences.forEach(function (a) { ec.jalasat.appendChild(ligneAudience(a, homonyme)); });
@@ -1499,6 +1544,10 @@
   // { "7": 87, "8": 3 } (idExclu : la procuration en cours de modification)
   function compterParHafza(procurations, idExclu) {
     const comptes = {};
+    if (procurations === D.procurations) {
+      LIENS.parHafza.forEach(function (h, k) { comptes[k] = h.ids.size - (h.ids.has(idExclu) ? 1 : 0); });
+      return comptes;
+    }
     procurations.forEach(function (p) {
       if (p.id === idExclu || !p.hafza) return;
       comptes[p.hafza] = (comptes[p.hafza] || 0) + 1;
@@ -1535,6 +1584,11 @@
   // { "23": procuration } des numéros déjà pris dans un classeur
   function seriesPrises(numeroHafza, procurations, idExclu) {
     const prises = {};
+    if (procurations === D.procurations) {
+      const h = LIENS.parHafza.get(String(numeroHafza));
+      if (h) h.series.forEach(function (p, serie) { if (p.id !== idExclu) prises[serie] = p; });
+      return prises;
+    }
     procurations.forEach(function (p) {
       if (p.id !== idExclu && p.hafza === String(numeroHafza) && p.serie) prises[p.serie] = p;
     });
@@ -1558,6 +1612,12 @@
 
   // Plus grand numéro utilisé dans un classeur (0 si aucun)
   function serieMax(numeroHafza, procurations) {
+    if (procurations === D.procurations) {
+      const h = LIENS.parHafza.get(String(numeroHafza));
+      let m = 0;
+      if (h) h.series.forEach(function (p, serie) { m = Math.max(m, parseInt(serie, 10) || 0); });
+      return m;
+    }
     return procurations.reduce(function (m, p) {
       return p.hafza === String(numeroHafza) ? Math.max(m, parseInt(p.serie, 10) || 0) : m;
     }, 0);
@@ -1900,7 +1960,7 @@
       mettreElement('hawafez', Object.assign({}, h, valeurs));
       // Renumérotation : les procurations suivent leur classeur (seules elles sont réécrites)
       if (ancien !== numero) {
-        lireProcurations().filter(function (p) { return p.hafza === ancien; }).forEach(function (p) {
+        procurationsDuHafza(ancien).forEach(function (p) {
           mettreElement('procurations', Object.assign({}, p, { hafza: numero }));
         });
         if (ouverts[ancien]) { ouverts[numero] = true; delete ouverts[ancien]; }
@@ -1942,6 +2002,11 @@
       '<ul class="liste hafza-contenu" id="hafza-' + id + '"' + (ouvert ? '>' + htmlContenuHafza(h) : ' hidden>') + '</ul></li>';
   }
 
+  function procurationsDuHafza(numero) {
+    const h = LIENS.parHafza.get(String(numero));
+    return idsVersProcurations(h && h.ids);
+  }
+
   // Numéros libres, puis les procurations du classeur dans l'ordre de leur numéro
   function htmlContenuHafza(h) {
     const procurations = lireProcurations();
@@ -1949,7 +2014,7 @@
     const libres = numerosLibres(h.numero, procurations, capacite, null);
     const clients = lireClients();
     return '<li class="hafza-libres"><strong>الأرقام الفاضية: </strong>' + echapper(libres.length ? texteNumeros(libres) : 'مفيش، الحافظة اتملت.') + '</li>' +
-      procurations.filter(function (p) { return p.hafza === h.numero; })
+      procurationsDuHafza(h.numero)
         .sort(function (a, b) { return (parseInt(a.serie, 10) || 0) - (parseInt(b.serie, 10) || 0); })
         .map(function (p) { return htmlProcuration(p, clients, { actions: false }); }).join('');
   }
@@ -2038,20 +2103,120 @@
       .filter(function (m) { return m && MOTS_IGNORES.indexOf(m) === -1; });
   }
 
+  /* --- Tables de correspondance (liens), calculées une fois ---
+     Mises à jour élément par élément (surChangement) au lieu de parcourir
+     toute la base à chaque affichage :
+       parClient : id client → Set des ids de ses procurations
+       parHafza  : numéro de classeur → { ids: Set, series: Map numéro → procuration }
+       parNom    : nom normalisé → Set des ids de clients (homonymes)
+       parCle    : numéro|lettre|année|bureau → Set des ids (doublons)
+       audiences : nom normalisé → audiences de l'agenda (calculé à la demande)
+     + nombre d'annulées et ordres de tri gardés jusqu'au prochain changement. */
+  const LIENS = {
+    parClient: new Map(), parHafza: new Map(), parNom: new Map(), parCle: new Map(),
+    audiences: null, annulees: 0, triProcurations: null, triClients: null
+  };
+
+  function ajouterDans(table, cle, id) {
+    let e = table.get(cle);
+    if (!e) { e = new Set(); table.set(cle, e); }
+    e.add(id);
+  }
+  function retirerDe(table, cle, id) {
+    const e = table.get(cle);
+    if (!e) return;
+    e.delete(id);
+    if (!e.size) table.delete(cle);
+  }
+
+  function lierProcuration(p, ajout) {
+    (p.clients || []).forEach(function (id) { (ajout ? ajouterDans : retirerDe)(LIENS.parClient, id, p.id); });
+    (ajout ? ajouterDans : retirerDe)(LIENS.parCle, cleProcuration(p), p.id);
+    if (p.annule) LIENS.annulees += ajout ? 1 : -1;
+    if (!p.hafza) return;
+    const k = String(p.hafza);
+    let h = LIENS.parHafza.get(k);
+    if (!h) {
+      if (!ajout) return;
+      h = { ids: new Set(), series: new Map() };
+      LIENS.parHafza.set(k, h);
+    }
+    if (ajout) {
+      h.ids.add(p.id);
+      if (p.serie) h.series.set(String(p.serie), p);
+    } else {
+      h.ids.delete(p.id);
+      if (p.serie && h.series.get(String(p.serie)) === p) {
+        h.series.delete(String(p.serie));
+        // Autre procuration au même numéro (anciennes données) : elle reprend la place
+        h.ids.forEach(function (id) { const x = D.parId.procurations.get(id); if (x && String(x.serie) === String(p.serie)) h.series.set(String(p.serie), x); });
+      }
+      if (!h.ids.size) LIENS.parHafza.delete(k);
+    }
+  }
+
+  function lierClient(c, ajout) {
+    (ajout ? ajouterDans : retirerDe)(LIENS.parNom, normaliseCache(c.nom), c.id);
+  }
+
+  surChangement.push(function (magasin, ancien, nouveau) {
+    if (magasin === 'tout') {
+      LIENS.parClient = new Map(); LIENS.parHafza = new Map(); LIENS.parNom = new Map(); LIENS.parCle = new Map();
+      LIENS.annulees = 0;
+      D.procurations.forEach(function (p) { lierProcuration(p, true); });
+      D.clients.forEach(function (c) { lierClient(c, true); });
+      LIENS.audiences = null; LIENS.triProcurations = null; LIENS.triClients = null;
+    } else if (magasin === 'procurations') {
+      if (ancien) lierProcuration(ancien, false);
+      if (nouveau) lierProcuration(nouveau, true);
+      LIENS.triProcurations = null;
+    } else if (magasin === 'clients') {
+      if (ancien) lierClient(ancien, false);
+      if (nouveau) lierClient(nouveau, true);
+      LIENS.triClients = null;
+    }
+  });
+
+  function idsVersProcurations(ids) {
+    const liste = [];
+    if (ids) ids.forEach(function (id) { const p = D.parId.procurations.get(id); if (p) liste.push(p); });
+    return liste;
+  }
+
+  // Nombre de procurations d'un client (table)
+  function nbProcurationsClient(id) {
+    const e = LIENS.parClient.get(id);
+    return e ? e.size : 0;
+  }
+
+  // Audiences de l'agenda d'un nom (table construite une fois par chargement)
+  function audiencesDuNom(nom) {
+    if (!LIENS.audiences) {
+      LIENS.audiences = new Map();
+      lireAudiences().forEach(function (a) {
+        if (!a || !a.client) return;
+        const n = normaliserTexte(a.client);
+        if (!LIENS.audiences.has(n)) LIENS.audiences.set(n, []);
+        LIENS.audiences.get(n).push(a);
+      });
+    }
+    return (LIENS.audiences.get(normaliserTexte(nom)) || []).slice();
+  }
+
+  // Procuration déjà enregistrée (numéro + lettre + année + bureau), sauf idExclu
+  function procurationDoublon(p, idExclu) {
+    const e = LIENS.parCle.get(cleProcuration(p));
+    if (!e) return false;
+    for (const id of e) if (id !== idExclu) return true;
+    return false;
+  }
+
   /* --- Index de recherche en mémoire ---
      Une entrée par procuration et par client, textes DÉJÀ normalisés
      (chiffres arabes / occidentaux, أ/إ/ا, ة/ه, ى/ي, espaces) : la recherche
      ne normalise plus rien, elle compare. Construit au chargement, mis à
      jour à chaque ajout / modification / suppression (surChangement). */
 
-  // Bureaux et types : peu de valeurs différentes, normalisées une fois
-  const cacheNormalise = new Map();
-  function normaliseCache(texte) {
-    const t = String(texte == null ? '' : texte);
-    let n = cacheNormalise.get(t);
-    if (n === undefined) { n = normaliserTexte(t); if (cacheNormalise.size < 5000) cacheNormalise.set(t, n); }
-    return n;
-  }
 
   function entreeProcuration(p, nomsN) {
     return {
@@ -2065,7 +2230,7 @@
 
   // Client : nom normalisé + carte et téléphone en chiffres occidentaux
   function entreeClient(c, nomN) {
-    return { c: c, nom: nomN, carte: normaliserTexte(c.carte).replace(/\D/g, ''), mobile: normaliserTexte(c.mobile).replace(/\D/g, '') };
+    return { c: c, nom: nomN, carte: c.carte ? chiffresOccidentaux(c.carte).replace(/\D/g, '') : '', mobile: c.mobile ? chiffresOccidentaux(c.mobile).replace(/\D/g, '') : '' };
   }
 
   // Index complet (fonction pure, testée) : { procurations: Map id → entrée, clients: Map id → entrée }
@@ -2073,7 +2238,7 @@
     const noms = new Map();
     const indexClients = new Map();
     clients.forEach(function (c) {
-      const n = normaliserTexte(c.nom);
+      const n = normaliseCache(c.nom);
       noms.set(c.id, n);
       indexClients.set(c.id, entreeClient(c, n));
     });
@@ -2095,10 +2260,11 @@
       if (nouveau) index.procurations.set(nouveau.id, entreeProcuration(nouveau, nomsIndexes(nouveau, index)));
     } else if (magasin === 'clients') {
       if (ancien) index.clients.delete(ancien.id);
-      if (nouveau) index.clients.set(nouveau.id, entreeClient(nouveau, normaliserTexte(nouveau.nom)));
+      if (nouveau) index.clients.set(nouveau.id, entreeClient(nouveau, normaliseCache(nouveau.nom)));
       // Nom changé ou client supprimé : ses procurations sont réindexées
-      if (!nouveau || !ancien || ancien.nom !== nouveau.nom) {
-        const id = (nouveau || ancien).id;
+      // (nouveau client : aucune procuration ne pointe encore vers lui)
+      if (ancien && (!nouveau || ancien.nom !== nouveau.nom)) {
+        const id = ancien.id;
         index.procurations.forEach(function (e) {
           if ((e.p.clients || []).indexOf(id) !== -1) index.procurations.set(e.p.id, entreeProcuration(e.p, nomsIndexes(e.p, index)));
         });
@@ -2193,10 +2359,10 @@
   let resultats = [];
   let derniereRequete = '';
 
-  function htmlResultat(r, comptes, clients) {
+  function htmlResultat(r, clients) {
     if (r.type === 'client') {
       const c = r.el;
-      const n = comptes.get(c.id) || 0;
+      const n = nbProcurationsClient(c.id);
       return '<li><button type="button" class="resultat" data-type="client" data-id="' + echapper(c.id) + '">' +
         '<strong>' + echapper('موكل: ' + libelleClient(c)) + '</strong>' +
         echapper([c.adresse, enChiffresArabes(n) + (n === 1 ? ' توكيل' : ' توكيلات')].filter(Boolean).join(' · ')) + '</button></li>';
@@ -2208,9 +2374,8 @@
   }
 
   function lotResultats(debut, fin) {
-    const comptes = comptesParClient(lireProcurations());
     const clients = lireClients();
-    return resultats.slice(debut, fin).map(function (r) { return htmlResultat(r, comptes, clients); }).join('');
+    return resultats.slice(debut, fin).map(function (r) { return htmlResultat(r, clients); }).join('');
   }
 
   function afficherRecherche() {
@@ -2310,10 +2475,7 @@
       ids[ex.cle] = c.id;
     });
     EXEMPLES_PROCURATIONS.forEach(function (ex) {
-      const existe = procurations.some(function (p) {
-        return p.numero === ex.numero && p.lettre === ex.lettre && p.annee === ex.annee && cleBureau(p.bureau) === cleBureau(ex.bureau);
-      });
-      if (existe) return;
+      if (procurationDoublon(ex, null)) return;
       mettreElement('procurations', Object.assign({}, ex, { id: nouvelId('p'), clients: ex.clients.map(function (k) { return ids[k]; }) }));
       nbProcurations++;
     });
@@ -2574,9 +2736,11 @@
 
   // Doublon de client : même nom ET même carte ou même téléphone
   // (ou, si aucun des deux n'a ni carte ni téléphone, le même nom seul)
-  function clientExistant(c, clients) {
+  // parNom (facultatif) : Map nom normalisé → clients, pour ne pas reparcourir la liste
+  function clientExistant(c, clients, parNom) {
     const n = normaliserTexte(c.nom);
-    return clients.find(function (x) {
+    const candidats = parNom ? (parNom.get(n) || []) : clients;
+    return candidats.find(function (x) {
       if (normaliserTexte(x.nom) !== n) return false;
       if (c.carte && x.carte) return c.carte === x.carte;
       if (c.mobile && x.mobile) return c.mobile === x.mobile;
@@ -2588,15 +2752,59 @@
   // → { lignes: [...], nbClients, nbProcurations, nbErreurs, nbDoublons }
   // existants = { clients, procurations, hawafez?, capacite? }
   function analyserImport(lignes, correspondance, existants) {
+    const analyse = debutAnalyse(correspondance, existants);
+    lignes.forEach(analyse.ligne);
+    return analyse.resultat;
+  }
+
+  // Même analyse par paquets (gros fichiers) : l'écran reste fluide entre deux
+  // paquets et progres(fait, total) fait avancer la barre → Promise du résultat
+  const PAQUET_IMPORT = 500;
+  function analyserImportParPaquets(lignes, correspondance, existants, progres) {
+    const analyse = debutAnalyse(correspondance, existants);
+    return parPaquets(lignes, analyse.ligne, progres).then(function () { return analyse.resultat; });
+  }
+
+  // Applique traiter(élément, index) par paquets de 500, en rendant la main au
+  // navigateur entre deux paquets (barre de progression, défilement…)
+  function parPaquets(liste, traiter, progres) {
+    return new Promise(function (ok) {
+      let i = 0;
+      (function paquet() {
+        const fin = Math.min(i + PAQUET_IMPORT, liste.length);
+        for (; i < fin; i++) traiter(liste[i], i);
+        if (progres) progres(i, liste.length);
+        if (i < liste.length) setTimeout(paquet, 0);
+        else ok();
+      })();
+    });
+  }
+
+  // État d'une analyse en cours : ligne(ligne, index) ajoute une ligne au résultat
+  function debutAnalyse(correspondance, existants) {
     const anneeMax = new Date().getFullYear() + 1;
     const vusClients = {};
     const vusProcurations = {};
     const hawafez = existants.hawafez || [];
     const capaciteGlobale = existants.capacite || CAPACITE_PAR_DEFAUT;
     const placesFichier = {};   // « 7|23 » déjà pris par une ligne précédente du fichier
+    // Tables construites une fois (pas de boucle sur l'existant à chaque ligne)
+    const clesExistantes = new Set();
+    const placesExistantes = new Set();
+    existants.procurations.forEach(function (x) {
+      clesExistantes.add(cleProcuration(x));
+      if (x.serie && x.hafza) placesExistantes.add(x.hafza + '|' + x.serie);
+    });
+    const clientsParNom = new Map();
+    existants.clients.forEach(function (x) {
+      const n = normaliseCache(x.nom);
+      if (!clientsParNom.has(n)) clientsParNom.set(n, []);
+      clientsParNom.get(n).push(x);
+    });
+    const hawafezParNumero = new Map(hawafez.map(function (h) { return [String(h.numero), h]; }));
     const resultat = { lignes: [], nbClients: 0, nbProcurations: 0, nbErreurs: 0, nbDoublons: 0 };
 
-    lignes.forEach(function (ligne, index) {
+    function ligne(ligne, index) {
       const v = {};
       correspondance.forEach(function (champ, col) {
         if (!champ) return;
@@ -2635,7 +2843,7 @@
         if (date === false) r.erreurs.push('التاريخ مش مفهوم');
         if (v.serie && (!/^[0-9٠-٩\s]+$/.test(String(v.serie)) || p.serie === '0')) r.erreurs.push('الرقم جوه الحافظة لازم أرقام');
         else if (p.serie && p.hafza) {
-          const capacite = capaciteDe(trouverHafza(p.hafza, hawafez), capaciteGlobale);
+          const capacite = capaciteDe(hawafezParNumero.get(p.hafza) || null, capaciteGlobale);
           if (+p.serie > capacite) r.erreurs.push('الرقم جوه الحافظة أكبر من سعتها (' + enChiffresArabes(capacite) + ')');
         }
         r.procuration = p;
@@ -2644,9 +2852,9 @@
       // sauf si c'est la même procuration (doublon ou client de plus)
       if (r.procuration && !r.erreurs.length && r.procuration.serie) {
         const cleP = cleProcuration(r.procuration);
-        const memeProcuration = vusProcurations[cleP] || existants.procurations.some(function (x) { return cleProcuration(x) === cleP; });
-        if (!memeProcuration && (placesFichier[r.procuration.hafza + '|' + r.procuration.serie] ||
-            seriesPrises(r.procuration.hafza, existants.procurations, null)[r.procuration.serie])) {
+        const memeProcuration = vusProcurations[cleP] || clesExistantes.has(cleP);
+        const place = r.procuration.hafza + '|' + r.procuration.serie;
+        if (!memeProcuration && (placesFichier[place] || placesExistantes.has(place))) {
           r.erreurs.push('الرقم ' + enChiffresArabes(r.procuration.serie) + ' متاخد في ' + libelleHafza(r.procuration.hafza));
         }
       }
@@ -2658,7 +2866,7 @@
       r.cleClient = cleClient;
       if (!vusClients[cleClient]) {
         vusClients[cleClient] = true;
-        const existant = clientExistant(client, existants.clients);
+        const existant = clientExistant(client, existants.clients, clientsParNom);
         if (existant) { r.doublonClient = existant.id; resultat.nbDoublons++; }
         else resultat.nbClients++;
       }
@@ -2669,7 +2877,7 @@
         if (vusProcurations[cle]) {
           r.fusion = true;
         } else {
-          const deja = existants.procurations.some(function (x) { return cleProcuration(x) === cle; });
+          const deja = clesExistantes.has(cle);
           vusProcurations[cle] = true;
           if (r.procuration.serie) placesFichier[r.procuration.hafza + '|' + r.procuration.serie] = true;
           if (deja) {
@@ -2680,8 +2888,8 @@
           }
         }
       }
-    });
-    return resultat;
+    }
+    return { ligne: ligne, resultat: resultat };
   }
 
   // Applique l'analyse (fonction pure, testée) → nouvelles listes + compteurs.
@@ -2786,8 +2994,28 @@
     doublonsTitre: document.getElementById('verif-doublons-titre'),
     doublonsListe: document.getElementById('verif-doublons-liste'),
     valider: document.getElementById('btn-valider-import'),
-    annuler: document.getElementById('btn-annuler-import')
+    annuler: document.getElementById('btn-annuler-import'),
+    progression: document.getElementById('progression-import'),
+    progressionTexte: document.getElementById('progression-import-texte'),
+    progressionBarre: document.getElementById('progression-import-barre')
   };
+
+  // Barre de progression des gros imports (analyse puis écriture)
+  function montrerProgression(texte, fait, total) {
+    const pourcent = total ? Math.round(fait / total * 100) : 0;
+    ei.progression.hidden = false;
+    ei.progressionTexte.textContent = texte + ' ' + nombreLisible(fait) + ' من ' + nombreLisible(total) + ' سطر';
+    ei.progressionBarre.style.width = pourcent + '%';
+    ei.progression.setAttribute('aria-valuenow', String(pourcent));
+  }
+  function cacherProgression() { ei.progression.hidden = true; }
+  // Pendant un traitement : boutons de l'import désactivés
+  function importOccupe(occupe) {
+    [ei.btnImporter, document.getElementById('btn-coller'), document.getElementById('btn-analyser-colle'), ei.valider, ei.annuler].forEach(function (b) {
+      if (b) b.disabled = occupe;
+    });
+    ei.verif.setAttribute('aria-busy', String(occupe));
+  }
 
   // Import en cours : { source, entetes, donnees, correspondance, decalage, analyse }
   let importEnCours = null;
@@ -2829,10 +3057,33 @@
     const correspondance = avecEntetes ? correspondanceEntetes(entetes) : devinerColonnes(donnees);
     importEnCours = { source: source, avecEntetes: avecEntetes, entetes: entetes, donnees: donnees, correspondance: correspondance };
     ei.statut.hidden = true;
-    afficherVerification();
-    ei.verif.hidden = false;
-    ei.verif.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    ei.verif.focus({ preventScroll: true });
+    ei.verif.hidden = true;
+    return analyserEtAfficher().then(function (ok) {
+      if (!ok) return;
+      ei.verif.hidden = false;
+      ei.verif.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      ei.verif.focus({ preventScroll: true });
+    });
+  }
+
+  // Analyse par paquets avec la barre de progression, puis écran de vérification.
+  // Une nouvelle analyse (colonne changée) remplace celle en cours → Promise(true si affichée)
+  let numeroAnalyse = 0;
+  function analyserEtAfficher() {
+    const imp = importEnCours;
+    const numero = ++numeroAnalyse;
+    const existants = { clients: lireClients(), procurations: lireProcurations(), hawafez: lireHawafez(), capacite: lireCapacite() };
+    importOccupe(true);
+    return analyserImportParPaquets(imp.donnees, imp.correspondance, existants, function (fait, total) {
+      if (total > PAQUET_IMPORT) montrerProgression('بنراجع', fait, total);
+    }).then(function (analyse) {
+      if (numero !== numeroAnalyse || importEnCours !== imp) return false;   // remplacée ou annulée
+      importOccupe(false);
+      cacherProgression();
+      imp.analyse = analyse;
+      afficherVerification();
+      return true;
+    });
   }
 
   function puce(texte, classe) {
@@ -2849,20 +3100,19 @@
     return String(valeur == null ? '' : valeur);
   }
 
+  // Écran de vérification (l'analyse est déjà faite : importEnCours.analyse)
   function afficherVerification() {
     const imp = importEnCours;
-    const existants = { clients: lireClients(), procurations: lireProcurations(), hawafez: lireHawafez(), capacite: lireCapacite() };
-    imp.analyse = analyserImport(imp.donnees, imp.correspondance, existants);
     const a = imp.analyse;
     const decalage = imp.avecEntetes ? 2 : 1;   // numéro de ligne dans le fichier
 
     ei.source.textContent = imp.source + ' · ' + enChiffresArabes(imp.donnees.length) + ' سطر' +
       (imp.avecEntetes ? '' : ' (من غير عناوين للعواميد: راجع العواميد كويس)');
     ei.resume.textContent = '';
-    puce(enChiffresArabes(a.nbClients) + ' موكل جديد');
-    puce(enChiffresArabes(a.nbProcurations) + ' توكيل جديد');
-    if (a.nbDoublons) puce(enChiffresArabes(a.nbDoublons) + ' مكرر', 'is-neutre');
-    if (a.nbErreurs) puce(enChiffresArabes(a.nbErreurs) + ' سطر فيه أخطاء', 'is-erreur');
+    puce(nombreLisible(a.nbClients) + ' موكل جديد');
+    puce(nombreLisible(a.nbProcurations) + ' توكيل جديد');
+    if (a.nbDoublons) puce(nombreLisible(a.nbDoublons) + ' مكرر', 'is-neutre');
+    if (a.nbErreurs) puce(nombreLisible(a.nbErreurs) + ' سطر فيه أخطاء', 'is-erreur');
 
     // Tableau d'aperçu : une liste déroulante par colonne + 10 premières lignes
     ei.tableau.textContent = '';
@@ -2881,9 +3131,10 @@
         // Un champ ne peut venir que d'une colonne
         if (champ) imp.correspondance = imp.correspondance.map(function (x) { return x === champ ? null : x; });
         imp.correspondance[col] = champ;
-        afficherVerification();
-        const meme = ei.tableau.querySelectorAll('select')[col];
-        if (meme) meme.focus();
+        analyserEtAfficher().then(function (ok) {
+          const meme = ok && ei.tableau.querySelectorAll('select')[col];
+          if (meme) meme.focus();
+        });
       });
       th.appendChild(select);
       if (imp.avecEntetes) th.appendChild(creer('span', 'verif-entete', entete || '(فاضي)'));
@@ -2945,6 +3196,9 @@
 
   function fermerVerification() {
     importEnCours = null;
+    numeroAnalyse++;
+    importOccupe(false);
+    cacherProgression();
     ei.verif.hidden = true;
   }
 
@@ -2955,25 +3209,33 @@
 
   ei.valider.addEventListener('click', function () {
     if (!importEnCours) return;
+    const imp = importEnCours;
     const choix = (ei.doublons.querySelector('input:checked') || {}).value || 'ignorer';
     const existants = { clients: lireClients(), procurations: lireProcurations(), hawafez: lireHawafez(), capacite: lireCapacite() };
-    const r = appliquerImport(importEnCours.analyse, choix, existants);
-    // Nouveaux types et bureaux du fichier : ajoutés à leurs listes (orthographe existante si doublon)
-    r.nouvellesProcurations.forEach(function (p) {
-      if (p.type) p.type = memoriserType(p.type);
-      if (p.bureau) p.bureau = memoriserBureau(p.bureau);
+    const r = appliquerImport(imp.analyse, choix, existants);
+    // Seuls les nouveaux éléments sont écrits, par paquets (barre de progression)
+    const aEcrire = r.nouveauxClients.map(function (c) { return ['clients', c]; })
+      .concat(r.nouvellesProcurations.map(function (p) { return ['procurations', p]; }));
+    importOccupe(true);
+    parPaquets(aEcrire, function (e) {
+      // Nouveaux types et bureaux du fichier : ajoutés à leurs listes (orthographe existante si doublon)
+      if (e[0] === 'procurations') {
+        if (e[1].type) e[1].type = memoriserType(e[1].type);
+        if (e[1].bureau) e[1].bureau = memoriserBureau(e[1].bureau);
+      }
+      mettreElement(e[0], e[1]);
+    }, function (fait, total) {
+      if (total > PAQUET_IMPORT) montrerProgression('بنضيف', fait, total);
+    }).then(function () {
+      assurerCoherence();   // classeurs inconnus créés, listes de choix complétées
+      const erreurs = imp.analyse.nbErreurs;
+      if (imp.source === 'القايمة الملصوقة') document.getElementById('texte-colle').value = '';
+      fermerVerification();
+      rafraichir();
+      statutImport('اتضاف ' + nombreLisible(r.ajoutClients) + ' موكل و' + nombreLisible(r.ajoutProcurations) + ' توكيل ✓' +
+        (erreurs ? ' (' + nombreLisible(erreurs) + ' سطر فيه أخطاء ما اتضافش)' : ''));
+      ei.statut.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
-    // Seuls les nouveaux éléments sont écrits
-    mettreElements('clients', r.nouveauxClients);
-    mettreElements('procurations', r.nouvellesProcurations);
-    assurerCoherence();
-    const erreurs = importEnCours.analyse.nbErreurs;
-    if (importEnCours.source === 'القايمة الملصوقة') document.getElementById('texte-colle').value = '';
-    fermerVerification();
-    rafraichir();   // les classeurs inconnus sont créés ici (assurerHawafez)
-    statutImport('اتضاف ' + enChiffresArabes(r.ajoutClients) + ' موكل و' + enChiffresArabes(r.ajoutProcurations) + ' توكيل ✓' +
-      (erreurs ? ' (' + enChiffresArabes(erreurs) + ' سطر فيه أخطاء ما اتضافش)' : ''));
-    ei.statut.scrollIntoView({ behavior: 'smooth', block: 'center' });
   });
 
   // Lecture du fichier choisi
@@ -3324,7 +3586,7 @@
      --------------------------------------------------------- */
 
   function compter(id, n) {
-    document.getElementById(id).textContent = n ? ' (' + enChiffresArabes(n) + ')' : '';
+    document.getElementById(id).textContent = n ? ' (' + nombreLisible(n) + ')' : '';
   }
 
   // Classeurs, numéros dans les classeurs, listes de choix : au chargement

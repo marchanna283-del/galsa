@@ -103,6 +103,9 @@
     /* Affichage par lots : « ظاهر ٥٠ من ١٠٬٠٠٠ » + « عرض المزيد » */
     .lot-pied { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin-block-start: var(--space-4); }
     .lot-pied[hidden] { display: none; }
+    .progression { margin-block-start: var(--space-4); }
+    .progression[hidden] { display: none; }
+    .progression-texte { margin: 0 0 var(--space-2); font-size: var(--font-size-sm); color: var(--color-text-muted); }
     .lot-compteur { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-muted); }
     .lot-plus { min-height: 44px; }
     .hafza-libres { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-muted); }
@@ -767,6 +770,11 @@
       </div>
       <input type="file" id="fichier-import" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" hidden>
       <p class="statut-outils" id="statut-import" role="status" hidden></p>
+      <!-- Gros fichiers : analyse et ajout par paquets, avec une barre de progression -->
+      <div class="progression" id="progression-import" role="progressbar" aria-labelledby="progression-import-texte" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden>
+        <p class="progression-texte" id="progression-import-texte"></p>
+        <span class="barre"><span id="progression-import-barre"></span></span>
+      </div>
 
       <!-- Écran de vérification (fichier ou liste collée) -->
       <div class="card verif" id="verif" tabindex="-1" hidden>
