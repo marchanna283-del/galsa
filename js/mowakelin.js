@@ -2038,14 +2038,84 @@
       .filter(function (m) { return m && MOTS_IGNORES.indexOf(m) === -1; });
   }
 
-  function motCorrespond(mot, p, nomsNormalises) {
-    if (/^\d+$/.test(mot)) {
-      return String(p.numero).indexOf(mot) === 0 || p.annee === mot || p.hafza === mot || p.serie === mot;
+  /* --- Index de recherche en mémoire ---
+     Une entrée par procuration et par client, textes DÉJÀ normalisés
+     (chiffres arabes / occidentaux, أ/إ/ا, ة/ه, ى/ي, espaces) : la recherche
+     ne normalise plus rien, elle compare. Construit au chargement, mis à
+     jour à chaque ajout / modification / suppression (surChangement). */
+
+  // Bureaux et types : peu de valeurs différentes, normalisées une fois
+  const cacheNormalise = new Map();
+  function normaliseCache(texte) {
+    const t = String(texte == null ? '' : texte);
+    let n = cacheNormalise.get(t);
+    if (n === undefined) { n = normaliserTexte(t); if (cacheNormalise.size < 5000) cacheNormalise.set(t, n); }
+    return n;
+  }
+
+  function entreeProcuration(p, nomsN) {
+    return {
+      p: p,
+      numero: String(p.numero || ''), annee: String(p.annee || ''), hafza: String(p.hafza || ''), serie: String(p.serie || ''),
+      lettre: normaliseCache(p.lettre),
+      // noms des clients | bureau | type (le séparateur n'apparaît jamais dans un mot cherché)
+      texte: nomsN.join('|') + '|' + normaliseCache(p.bureau) + '|' + normaliseCache(p.type)
+    };
+  }
+
+  // Client : nom normalisé + carte et téléphone en chiffres occidentaux
+  function entreeClient(c, nomN) {
+    return { c: c, nom: nomN, carte: normaliserTexte(c.carte).replace(/\D/g, ''), mobile: normaliserTexte(c.mobile).replace(/\D/g, '') };
+  }
+
+  // Index complet (fonction pure, testée) : { procurations: Map id → entrée, clients: Map id → entrée }
+  function creerIndex(procurations, clients) {
+    const noms = new Map();
+    const indexClients = new Map();
+    clients.forEach(function (c) {
+      const n = normaliserTexte(c.nom);
+      noms.set(c.id, n);
+      indexClients.set(c.id, entreeClient(c, n));
+    });
+    const indexProcurations = new Map();
+    procurations.forEach(function (p) {
+      indexProcurations.set(p.id, entreeProcuration(p, (p.clients || []).map(function (id) { return noms.get(id); }).filter(Boolean)));
+    });
+    return { procurations: indexProcurations, clients: indexClients };
+  }
+
+  function nomsIndexes(p, index) {
+    return (p.clients || []).map(function (id) { const e = index.clients.get(id); return e ? e.nom : null; }).filter(Boolean);
+  }
+
+  // Mise à jour d'un élément (fonction pure sur l'index, testée)
+  function majIndex(index, magasin, ancien, nouveau) {
+    if (magasin === 'procurations') {
+      if (ancien) index.procurations.delete(ancien.id);
+      if (nouveau) index.procurations.set(nouveau.id, entreeProcuration(nouveau, nomsIndexes(nouveau, index)));
+    } else if (magasin === 'clients') {
+      if (ancien) index.clients.delete(ancien.id);
+      if (nouveau) index.clients.set(nouveau.id, entreeClient(nouveau, normaliserTexte(nouveau.nom)));
+      // Nom changé ou client supprimé : ses procurations sont réindexées
+      if (!nouveau || !ancien || ancien.nom !== nouveau.nom) {
+        const id = (nouveau || ancien).id;
+        index.procurations.forEach(function (e) {
+          if ((e.p.clients || []).indexOf(id) !== -1) index.procurations.set(e.p.id, entreeProcuration(e.p, nomsIndexes(e.p, index)));
+        });
+      }
     }
-    if (mot.length === 1) return normaliserTexte(p.lettre) === mot;
-    return nomsNormalises.some(function (n) { return n.indexOf(mot) !== -1; }) ||
-      normaliserTexte(p.bureau).indexOf(mot) !== -1 ||
-      normaliserTexte(p.type).indexOf(mot) !== -1;
+  }
+
+  let INDEX = { procurations: new Map(), clients: new Map() };
+  surChangement.push(function (magasin, ancien, nouveau) {
+    if (magasin === 'tout') INDEX = creerIndex(D.procurations, D.clients);
+    else majIndex(INDEX, magasin, ancien, nouveau);
+  });
+
+  function motCorrespond(mot, e) {
+    if (/^\d+$/.test(mot)) return e.numero.indexOf(mot) === 0 || e.annee === mot || e.hafza === mot || e.serie === mot;
+    if (mot.length === 1) return e.lettre === mot;
+    return e.texte.indexOf(mot) !== -1;
   }
 
   // « ٧/٢٣ », « حافظة ٧ رقم ٢٣ », « الحافظة ٧، رقم ٢٣ » → { hafza: '7', serie: '23' }
@@ -2056,29 +2126,38 @@
     return m ? { hafza: String(parseInt(m[1], 10)), serie: String(parseInt(m[2], 10)) } : null;
   }
 
-  // Fonction pure (testée) : { procurations: [...], clients: [...] }
-  function rechercher(requete, procurations, clients) {
+  // Recherche dans un index (fonction pure, testée) : TOUTE la base, pas seulement l'affiché
+  // → { procurations: [...] (triées), clients: [...] }
+  function rechercherIndex(requete, index) {
     // Place exacte dans un classeur (sinon recherche normale, ex. « 1234/2026 »)
     const place = requetePlace(requete);
     if (place) {
-      const exactes = procurations.filter(function (p) { return p.hafza === place.hafza && p.serie === place.serie; });
+      const exactes = [];
+      index.procurations.forEach(function (e) { if (e.hafza === place.hafza && e.serie === place.serie) exactes.push(e.p); });
       if (exactes.length) return { procurations: exactes, clients: [] };
     }
     const mots = motsRecherche(requete);
     if (!mots.length) return { procurations: [], clients: [] };
-    const trouvees = procurations.filter(function (p) {
-      const noms = nomsClients(p, clients).map(normaliserTexte);
-      return mots.every(function (m) { return motCorrespond(m, p, noms); });
+    const trouvees = [];
+    index.procurations.forEach(function (e) {
+      if (mots.every(function (m) { return motCorrespond(m, e); })) trouvees.push(e.p);
     });
-    const clientsTrouves = clients.filter(function (c) {
-      const nom = normaliserTexte(c.nom);
-      return mots.every(function (m) {
-        if (/^\d+$/.test(m)) return false;
-        if (m.length === 1) return nom.split(' ').some(function (w) { return w.indexOf(m) === 0; });
-        return nom.indexOf(m) !== -1;
+    // Clients : nom ; un nombre d'au moins 4 chiffres = début de la carte ou du téléphone
+    const clientsTrouves = [];
+    index.clients.forEach(function (e) {
+      const ok = mots.every(function (m) {
+        if (/^\d+$/.test(m)) return m.length >= 4 && (e.carte.indexOf(m) === 0 || e.mobile.indexOf(m) === 0 || e.nom.indexOf(m) !== -1);
+        if (m.length === 1) return e.nom === m || e.nom.indexOf(m) === 0 || e.nom.indexOf(' ' + m) !== -1;
+        return e.nom.indexOf(m) !== -1;
       });
+      if (ok) clientsTrouves.push(e.c);
     });
     return { procurations: trierProcurations(trouvees), clients: clientsTrouves };
+  }
+
+  // Même recherche sur des listes (tests) : index construit pour l'occasion
+  function rechercher(requete, procurations, clients) {
+    return rechercherIndex(requete, creerIndex(procurations, clients));
   }
 
   // « توكيل رقم ١٢٣٤ حرف أ لسنة ٢٠٢٦، في الحافظة رقم ٧ »
@@ -2090,7 +2169,8 @@
     champ: document.getElementById('recherche'),
     bloc: document.getElementById('resultats'),
     resume: document.getElementById('resultats-resume'),
-    liste: document.getElementById('liste-resultats')
+    liste: document.getElementById('liste-resultats'),
+    pied: document.getElementById('pied-resultats')
   };
 
   // Ouvre l'onglet des procurations et montre la carte
@@ -2109,49 +2189,87 @@
     if (bouton) bouton.focus({ preventScroll: true });
   }
 
+  // Résultats (clients puis procurations), affichés par lots de 50
+  let resultats = [];
+  let derniereRequete = '';
+
+  function htmlResultat(r, comptes, clients) {
+    if (r.type === 'client') {
+      const c = r.el;
+      const n = comptes.get(c.id) || 0;
+      return '<li><button type="button" class="resultat" data-type="client" data-id="' + echapper(c.id) + '">' +
+        '<strong>' + echapper('موكل: ' + libelleClient(c)) + '</strong>' +
+        echapper([c.adresse, enChiffresArabes(n) + (n === 1 ? ' توكيل' : ' توكيلات')].filter(Boolean).join(' · ')) + '</button></li>';
+    }
+    const p = r.el;
+    return '<li><button type="button" class="resultat' + (p.annule ? ' is-annule' : '') + '" data-type="procuration" data-id="' + echapper(p.id) + '">' +
+      '<strong>' + echapper(phraseResultat(p)) + (p.annule ? '<span class="badge badge-annule">ملغي</span>' : '') + '</strong>' +
+      echapper([libellesClients(p, clients).join('، '), libelleBureau(p.bureau)].filter(Boolean).join(' · ')) + '</button></li>';
+  }
+
+  function lotResultats(debut, fin) {
+    const comptes = comptesParClient(lireProcurations());
+    const clients = lireClients();
+    return resultats.slice(debut, fin).map(function (r) { return htmlResultat(r, comptes, clients); }).join('');
+  }
+
   function afficherRecherche() {
     const requete = er.champ.value.trim();
-    er.liste.textContent = '';
-    if (!requete) { er.bloc.hidden = true; return; }
-    const clients = lireClients();
-    const r = rechercher(requete, lireProcurations(), clients);
-
-    r.clients.forEach(function (c) {
-      const li = document.createElement('li');
-      const b = creer('button', 'resultat');
-      b.type = 'button';
-      b.appendChild(creer('strong', null, 'موكل: ' + libelleClient(c)));
-      const n = procurationsDuClient(c.id, lireProcurations()).length;
-      b.appendChild(document.createTextNode([c.adresse, enChiffresArabes(n) + (n === 1 ? ' توكيل' : ' توكيلات')].filter(Boolean).join(' · ')));
-      b.addEventListener('click', function () { ouvrirFiche(c.id); });
-      li.appendChild(b);
-      er.liste.appendChild(li);
-    });
-
-    r.procurations.forEach(function (p) {
-      const li = document.createElement('li');
-      const b = creer('button', 'resultat' + (p.annule ? ' is-annule' : ''));
-      b.type = 'button';
-      const titre = creer('strong', null, phraseResultat(p));
-      if (p.annule) titre.appendChild(creer('span', 'badge badge-annule', 'ملغي'));
-      b.appendChild(titre);
-      const noms = libellesClients(p, clients);
-      b.appendChild(document.createTextNode([noms.join('، '), libelleBureau(p.bureau)].filter(Boolean).join(' · ')));
-      b.addEventListener('click', function () { montrerProcuration(p.id); });
-      li.appendChild(b);
-      er.liste.appendChild(li);
-    });
-
-    const total = r.procurations.length + r.clients.length;
+    if (!requete) { er.bloc.hidden = true; er.liste.textContent = ''; resultats = []; derniereRequete = ''; return; }
+    const r = rechercherIndex(requete, INDEX);
+    resultats = r.clients.map(function (c) { return { type: 'client', el: c }; })
+      .concat(r.procurations.map(function (p) { return { type: 'procuration', el: p }; }));
+    // Nouvelle recherche : premier lot ; même recherche (données modifiées) : on garde ce qui était affiché
+    if (requete !== derniereRequete) affiches.recherche = TAILLE_LOT;
+    derniereRequete = requete;
+    const n = Math.min(affiches.recherche, resultats.length);
+    er.liste.innerHTML = lotResultats(0, n);
+    majPied(er.pied, n, resultats.length);
+    const total = resultats.length;
     er.resume.textContent = total
-      ? enChiffresArabes(r.procurations.length) + ' توكيل' + (r.clients.length ? ' و' + enChiffresArabes(r.clients.length) + ' موكل' : '')
+      ? (total === 1 ? 'لقينا نتيجة واحدة' : 'لقينا ' + nombreLisible(total) + ' نتيجة' +
+        ' (' + [r.clients.length ? nombreLisible(r.clients.length) + ' موكل' : '', r.procurations.length ? nombreLisible(r.procurations.length) + ' توكيل' : ''].filter(Boolean).join(' و') + ')')
       : 'مفيش نتيجة لـ «' + requete + '».';
     er.bloc.hidden = false;
   }
 
-  er.champ.addEventListener('input', afficherRecherche);
+  function lotSuivantResultats() {
+    const debut = er.liste.children.length;
+    const fin = Math.min(debut + TAILLE_LOT, resultats.length);
+    er.liste.insertAdjacentHTML('beforeend', lotResultats(debut, fin));
+    affiches.recherche = fin;
+    majPied(er.pied, fin, resultats.length);
+  }
+
+  // Délégation : un seul écouteur pour tous les résultats
+  er.liste.addEventListener('click', function (e) {
+    const b = e.target.closest('.resultat');
+    if (!b) return;
+    if (b.dataset.type === 'client') ouvrirFiche(b.dataset.id);
+    else montrerProcuration(b.dataset.id);
+  });
+  er.pied.querySelector('.lot-plus').addEventListener('click', lotSuivantResultats);
+
+  // Recherche lancée 300 ms après la dernière frappe (fonction testée)
+  const DELAI_RECHERCHE = 300;
+  function retarder(fonction, delai) {
+    let minuteur = null;
+    const f = function () {
+      clearTimeout(minuteur);
+      minuteur = setTimeout(function () { minuteur = null; fonction(); }, delai);
+    };
+    f.annuler = function () { clearTimeout(minuteur); minuteur = null; };
+    return f;
+  }
+  const rechercheRetardee = retarder(afficherRecherche, DELAI_RECHERCHE);
+
+  er.champ.addEventListener('input', function () {
+    // Champ vidé : on efface tout de suite
+    if (!er.champ.value.trim()) { rechercheRetardee.annuler(); afficherRecherche(); }
+    else rechercheRetardee();
+  });
   er.champ.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') { er.champ.value = ''; afficherRecherche(); }
+    if (e.key === 'Escape') { er.champ.value = ''; rechercheRetardee.annuler(); afficherRecherche(); }
   });
 
 
