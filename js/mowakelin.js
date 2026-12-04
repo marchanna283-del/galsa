@@ -10,7 +10,7 @@
    5. Liste des procurations : filtre الكل / ساري / ملغي, boutons
       تعديل, « علّم كملغي » / « رجّعه ساري », suppression confirmée
       dans la page (jamais de confirm()).
-   6. Clients : fiche (الاسم، العنوان، الموبايل، رقم البطاقة) avec ses
+   6. Clients : fiche (الاسم، العنوان، الموبايل، الرقم القومي) avec ses
       procurations et ses audiences de l'agenda de la démo (champ الموكل).
       Homonymes permis (client = id interne) : nom suivi de la carte ou du
       téléphone partout, choix « ده نفس الموكل » / « موكل تاني ».
@@ -28,6 +28,13 @@
   12. Coller une liste (tabulations, CSV, « - », « , », « ، »).
   13. Grande échelle : listes par lots de 50, index de recherche et tables
       de correspondance en mémoire ; mesure cachée : mowakelin.html?perf.
+  14. Champs du registre Access du cabinet : الوكيل (plusieurs, liste
+      mémorisée), الصفة (عن نفسه / بصفته / أخرى…, précisable par موكل),
+      عدد النسخ ; choix du موكل par recherche (10 000 clients).
+  15. Pièces jointes (section 6 bis) : PDF / photos en Blob dans IndexedDB
+      (magasins « pieces » et « fichiers »), photos > 1 Mo réduites.
+  16. Import Access (.accdb / .mdb) : mdb-reader (esm.sh, sinon jsDelivr),
+      choix de la table, fichier « front-end » détecté ; guide Excel.
 
    Aucune donnée ne quitte le téléphone. Le dépôt est public :
    uniquement des données FICTIVES dans ce fichier.
@@ -62,14 +69,19 @@
   };
 
   const NOM_BASE = 'galsa';
-  const VERSION_BASE = 1;
+  const VERSION_BASE = 2;   // v2 : magasins des pièces jointes
   const MAGASINS = ['clients', 'procurations', 'hawafez'];   // un élément = un enregistrement (clé : id)
-  // + magasin « reglages » : { cle: 'types' | 'bureaux' | 'capacite', valeur }
+  // + magasin « reglages » : { cle: 'types' | 'bureaux' | 'wokala' | 'sifat' | 'capacite', valeur }
+  // + pièces jointes, à part pour ne pas alourdir les listes :
+  //   « pieces »   { id, cible: 'p:<id procuration>' | 'c:<id client>', nom, type, taille, date } (chargé en mémoire)
+  //   « fichiers » { id, blob } (lu seulement à l'ouverture d'un fichier)
+  const MAGASINS_PIECES = ['pieces', 'fichiers'];
 
   // Mémoire : listes dans l'ordre d'ajout + accès par id
   const D = {
     clients: [], procurations: [], hawafez: [],
-    types: [], bureaux: [], capacite: null,
+    types: [], bureaux: [], wokala: [], sifat: [], capacite: null,
+    pieces: [],          // métadonnées des pièces jointes (pas les fichiers)
     parId: { clients: new Map(), procurations: new Map(), hawafez: new Map() },
     base: null,          // IDBDatabase (null : pas d'IndexedDB, mémoire seule)
     erreurEcriture: false
@@ -100,6 +112,7 @@
         const db = req.result;
         MAGASINS.forEach(function (m) { if (!db.objectStoreNames.contains(m)) db.createObjectStore(m, { keyPath: 'id' }); });
         if (!db.objectStoreNames.contains('reglages')) db.createObjectStore('reglages', { keyPath: 'cle' });
+        MAGASINS_PIECES.forEach(function (m) { if (!db.objectStoreNames.contains(m)) db.createObjectStore(m, { keyPath: 'id' }); });
       };
       req.onsuccess = function () {
         const db = req.result;
@@ -231,6 +244,8 @@
     });
     D.types = donnees.types || [];
     D.bureaux = donnees.bureaux || [];
+    D.wokala = donnees.wokala || [];
+    D.sifat = donnees.sifat || [];
     D.capacite = donnees.capacite == null ? null : donnees.capacite;
     signaler('tout', null, null);
   }
@@ -239,6 +254,7 @@
   function viderRegistre() {
     MAGASINS.concat('reglages').forEach(function (m) { planifier({ type: 'vider', magasin: m }); });
     chargerMemoire({});
+    viderPieces();
   }
 
   /* --- Migration localStorage → IndexedDB (testée, aucune perte) ---
@@ -301,7 +317,8 @@
       }).then(function (r) {
         const reglages = {};
         r[3].forEach(function (x) { reglages[x.cle] = x.valeur; });
-        chargerMemoire({ clients: r[0], procurations: r[1], hawafez: r[2], types: reglages.types, bureaux: reglages.bureaux, capacite: reglages.capacite });
+        chargerMemoire({ clients: r[0], procurations: r[1], hawafez: r[2], types: reglages.types, bureaux: reglages.bureaux, wokala: reglages.wokala, sifat: reglages.sifat, capacite: reglages.capacite });
+        return lireMagasin(db, 'pieces').then(chargerPieces, function () { chargerPieces([]); });
       });
     }).catch(function () {
       // Pas d'IndexedDB : on montre les anciennes données sans rien effacer
@@ -320,6 +337,68 @@
     compteurId = (compteurId + 1) % 1679616;
     return prefixe + Date.now().toString(36) + compteurId.toString(36).padStart(4, '0') + Math.random().toString(36).slice(2, 5);
   }
+
+  /* --- Pièces jointes : stockage (métadonnées en mémoire, fichiers à la demande) --- */
+
+  const PIECES_PAR_CIBLE = new Map();   // 'p:id' | 'c:id' → [métadonnées]
+
+  function chargerPieces(liste) {
+    D.pieces = (liste || []).slice().sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
+    PIECES_PAR_CIBLE.clear();
+    D.pieces.forEach(function (m) {
+      if (!PIECES_PAR_CIBLE.has(m.cible)) PIECES_PAR_CIBLE.set(m.cible, []);
+      PIECES_PAR_CIBLE.get(m.cible).push(m);
+    });
+  }
+
+  function piecesDe(cible) { return PIECES_PAR_CIBLE.get(cible) || []; }
+
+  // Une pièce = sa fiche + son fichier, écrits dans la même transaction
+  function ecrirePiece(meta, blob) {
+    if (!D.base) return Promise.reject(new Error('stockage'));
+    const tx = D.base.transaction(MAGASINS_PIECES, 'readwrite');
+    tx.objectStore('pieces').put(meta);
+    tx.objectStore('fichiers').put({ id: meta.id, blob: blob });
+    return finTransaction(tx).then(function () {
+      chargerPieces(D.pieces.concat(meta));
+      return meta;
+    });
+  }
+
+  function supprimerPieces(ids) {
+    if (!ids.length) return Promise.resolve();
+    const garder = new Set(ids);
+    chargerPieces(D.pieces.filter(function (m) { return !garder.has(m.id); }));
+    if (!D.base) return Promise.resolve();
+    const tx = D.base.transaction(MAGASINS_PIECES, 'readwrite');
+    ids.forEach(function (id) { tx.objectStore('pieces').delete(id); tx.objectStore('fichiers').delete(id); });
+    return finTransaction(tx).catch(function () { /* déjà absent */ });
+  }
+
+  function lireFichierPiece(id) {
+    return new Promise(function (ok, ko) {
+      if (!D.base) { ko(new Error('stockage')); return; }
+      const req = D.base.transaction('fichiers', 'readonly').objectStore('fichiers').get(id);
+      req.onsuccess = function () { req.result && req.result.blob ? ok(req.result.blob) : ko(new Error('absent')); };
+      req.onerror = function () { ko(req.error); };
+    });
+  }
+
+  function viderPieces() {
+    chargerPieces([]);
+    if (!D.base) return;
+    try {
+      const tx = D.base.transaction(MAGASINS_PIECES, 'readwrite');
+      MAGASINS_PIECES.forEach(function (m) { tx.objectStore(m).clear(); });
+    } catch (e) { /* base fermée */ }
+  }
+
+  // Procuration ou client supprimé : ses pièces jointes partent avec
+  surChangement.push(function (magasin, ancien, nouveau) {
+    if (!ancien || nouveau || (magasin !== 'procurations' && magasin !== 'clients')) return;
+    const cible = (magasin === 'procurations' ? 'p:' : 'c:') + ancien.id;
+    supprimerPieces(piecesDe(cible).map(function (m) { return m.id; }));
+  });
 
   /* ---------------------------------------------------------
      2. Outils : chiffres et libellés
@@ -414,9 +493,10 @@
     return enChiffresArabes(String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '٬'));
   }
 
-  // « فلان الفلاني · بطاقة ٢٩٠… » ou « فلان الفلاني · ٠١٠… » : distingue les homonymes
+  // « فلان الفلاني · الرقم القومي ٢٩٠… » ou « فلان الفلاني · ٠١٠… » : distingue les homonymes
+  // (le champ s'appelle toujours « carte » dans les données : compatibilité)
   function libelleClient(c) {
-    if (c.carte) return c.nom + ' · بطاقة ' + enChiffresArabes(c.carte);
+    if (c.carte) return c.nom + ' · الرقم القومي ' + enChiffresArabes(c.carte);
     if (c.mobile) return c.nom + ' · ' + enChiffresArabes(c.mobile);
     return c.nom;
   }
@@ -481,6 +561,7 @@
      --------------------------------------------------------- */
 
   const TYPES_DE_BASE = ['عام قضايا', 'خاص', 'عام'];
+  const SIFAT_DE_BASE = ['عن نفسه', 'بصفته'];
   const LETTRES = 'أ ب ت ث ج ح خ د ذ ر ز س ش ص ض ط ظ ع غ ف ق ك ل م ن ه و ي'.split(' ');
 
   const el = {
@@ -492,6 +573,10 @@
     type: document.getElementById('t-type'),
     choixClients: document.getElementById('choix-clients'),
     choixClientsVide: document.getElementById('choix-clients-vide'),
+    rechercheClient: document.getElementById('recherche-client'),
+    resultatsClients: document.getElementById('resultats-clients'),
+    wokala: document.getElementById('t-wokala'),
+    nosakh: document.getElementById('t-nosakh'),
     btnNouveauClient: document.getElementById('btn-nouveau-client'),
     nouveauClient: document.getElementById('nouveau-client'),
     ncNom: document.getElementById('nc-nom'),
@@ -579,13 +664,21 @@
     const ajouts = [];
     const vues = new Set();   // chaque valeur brute n'est examinée qu'une fois
     procurations.forEach(function (p) {
-      if (vues.has(p[champ])) return;
-      vues.add(p[champ]);
-      if (!textePropre(p[champ])) return;
-      const r = ajouterSansDoublon(tout, p[champ], cleFn);
-      if (r.ajoute) { tout = r.liste; ajouts.push(r.valeur); }
+      valeursDe(p, champ).forEach(function (v) {
+        if (vues.has(v)) return;
+        vues.add(v);
+        if (!textePropre(v)) return;
+        const r = ajouterSansDoublon(tout, v, cleFn);
+        if (r.ajoute) { tout = r.liste; ajouts.push(r.valeur); }
+      });
     });
     return { liste: perso.concat(ajouts), ajoutes: ajouts.length };
+  }
+
+  // Valeurs d'un champ de liste : une valeur (type, bureau, صفة) ou plusieurs (وكلاء)
+  function valeursDe(p, champ) {
+    const v = p[champ];
+    return Array.isArray(v) ? v : [v];
   }
 
   // Nombre de procurations qui utilisent une valeur
@@ -597,7 +690,9 @@
   // (chaque valeur brute n'est normalisée qu'une fois)
   function usagesListe(procurations, champ, cleFn) {
     const brutes = new Map();
-    procurations.forEach(function (p) { const v = p[champ]; brutes.set(v, (brutes.get(v) || 0) + 1); });
+    procurations.forEach(function (p) {
+      valeursDe(p, champ).forEach(function (v) { brutes.set(v, (brutes.get(v) || 0) + 1); });
+    });
     const usages = new Map();
     brutes.forEach(function (n, v) {
       if (!textePropre(v)) return;
@@ -611,7 +706,11 @@
   const LISTES = {
     type: { cle: 'types', base: TYPES_DE_BASE, champ: 'type', cleFn: cleComparaison, vide: null },
     // « سيدي جابر » = « مكتب توثيق سيدي جابر » (comparés avec le libellé complet)
-    bureau: { cle: 'bureaux', base: [], champ: 'bureau', cleFn: cleBureau, vide: 'اختار المكتب' }
+    bureau: { cle: 'bureaux', base: [], champ: 'bureau', cleFn: cleBureau, vide: 'اختار المكتب' },
+    // الوكيل : plusieurs par procuration (p.wokala = [noms]) ; liste vide au départ
+    wakil: { cle: 'wokala', base: [], champ: 'wokala', cleFn: cleComparaison, vide: 'اختار الوكيل', multiple: true },
+    // الصفة : « عن نفسه » / « بصفته » + valeurs ajoutées (p.sifa)
+    sifa: { cle: 'sifat', base: SIFAT_DE_BASE, champ: 'sifa', cleFn: cleComparaison, vide: null }
   };
 
   const cacheCleBureau = new Map();   // peu de bureaux différents : clé calculée une fois
@@ -656,7 +755,8 @@
   }
 
   // Liste déroulante + champ « أخرى… » d'une liste de choix
-  function controleListe(nom, prefixe) {
+  // surChoix (listes à plusieurs valeurs) : appelé avec la valeur choisie, la liste revient au début
+  function controleListe(nom, prefixe, surChoix) {
     const L = LISTES[nom];
     const c = {
       select: document.getElementById(prefixe),
@@ -708,7 +808,8 @@
       if (!v) { message('اكتب الاسم الأول.', true); c.champ.focus(); return; }
       const avant = valeursListe(nom).length;
       const enregistree = memoriser(nom, v);
-      c.remplir(enregistree);
+      c.remplir(surChoix ? null : enregistree);
+      if (surChoix) surChoix(enregistree);
       message(valeursListe(nom).length > avant
         ? 'اتضاف «' + enregistree + '» للقايمة ✓'
         : '«' + enregistree + '» موجود في القايمة، اخترناه.');
@@ -719,6 +820,10 @@
     c.select.addEventListener('change', function () {
       message('');
       basculerZone(c.select.value === AUTRE);
+      if (surChoix && c.select.value && c.select.value !== AUTRE) {
+        surChoix(c.select.value);
+        c.select.value = '';
+      }
     });
     c.bouton.addEventListener('click', c.ajouter);
     c.champ.addEventListener('keydown', function (e) {
@@ -729,7 +834,28 @@
 
   const choixType = controleListe('type', 't-type');
   const choixBureau = controleListe('bureau', 't-bureau');
-  const CONTROLES = { type: choixType, bureau: choixBureau };
+  const choixSifa = controleListe('sifa', 't-sifa');
+
+  // الوكيل : plusieurs par procuration (puces avec « × »)
+  let wokalaChoisis = [];
+  const choixWakil = controleListe('wakil', 't-wakil', function (v) {
+    const k = cleComparaison(v);
+    if (!wokalaChoisis.some(function (w) { return cleComparaison(w) === k; })) wokalaChoisis.push(v);
+    afficherWokala();
+  });
+  function afficherWokala() {
+    el.wokala.innerHTML = wokalaChoisis.map(function (w, i) {
+      return '<li><span>' + echapper(w) + '</span><button type="button" class="btn-retirer" data-index="' + i + '" aria-label="' + echapper('شيل ' + w) + '">×</button></li>';
+    }).join('');
+  }
+  el.wokala.addEventListener('click', function (e) {
+    const b = e.target.closest('[data-index]');
+    if (!b) return;
+    wokalaChoisis.splice(+b.dataset.index, 1);
+    afficherWokala();
+    choixWakil.select.focus();
+  });
+  const CONTROLES = { type: choixType, bureau: choixBureau, wakil: choixWakil, sifa: choixSifa };
 
   /* Réglage des listes : supprimer une valeur ajoutée par erreur,
      seulement si aucune procuration ne l'utilise (valeurs de base gardées) */
@@ -789,28 +915,116 @@
     });
   }
 
-  // Cases à cocher des clients (ceux déjà cochés restent cochés)
-  function remplirChoixClients(cochés) {
-    const clients = lireClients().slice().sort(function (a, b) { return a.nom.localeCompare(b.nom, 'ar'); });
-    el.choixClients.textContent = '';
-    clients.forEach(function (c) {
-      const label = creer('label', 'case');
-      const box = document.createElement('input');
-      box.type = 'checkbox';
-      box.name = 'clients';
-      box.value = c.id;
-      box.checked = cochés.indexOf(c.id) !== -1;
-      label.appendChild(box);
-      const texte = creer('span', null, libelleClient(c));
-      if (c.adresse) { texte.appendChild(document.createTextNode(' ')); texte.appendChild(creer('small', null, c.adresse)); }
-      label.appendChild(texte);
-      el.choixClients.appendChild(label);
-    });
-    el.choixClientsVide.hidden = clients.length > 0;
+  /* --- Clients du formulaire : choisis + recherche (rapide avec 10 000 clients) ---
+     Un client existant se choisit par la recherche (même recherche normalisée que
+     l'index : nom, الرقم القومي, موبايل) ; seuls 30 résultats sont affichés.
+     Chaque client choisi a un champ libre pour préciser sa صفة (p.sifatClients). */
+  let clientsChoisis = [];   // [{ id, sifa }]
+  const LIMITE_CHOIX = 30;
+
+  // Détails d'un client pour distinguer les homonymes : الرقم القومي, موبايل, عنوان
+  function detailsClient(c) {
+    return [c.carte ? 'الرقم القومي ' + enChiffresArabes(c.carte) : '', c.mobile ? 'موبايل ' + enChiffresArabes(c.mobile) : '', c.adresse]
+      .filter(Boolean).join(' · ');
+  }
+
+  function remplirChoixClients(ids, sifatClients) {
+    clientsChoisis = ids.map(function (id) { return { id: id, sifa: (sifatClients && sifatClients[id]) || '' }; });
+    afficherClientsChoisis();
+  }
+
+  function afficherClientsChoisis() {
+    el.choixClients.innerHTML = clientsChoisis.map(function (x) {
+      const c = trouverParId('clients', x.id);
+      if (!c) return '';
+      const id = echapper(c.id);
+      return '<li class="client-choisi" data-id="' + id + '">' +
+        '<div class="client-choisi-ligne"><span><span class="client-choisi-nom">' + echapper(c.nom) + '</span>' +
+        (detailsClient(c) ? '<small class="form-hint">' + echapper(detailsClient(c)) + '</small>' : '') + '</span>' +
+        '<button type="button" class="btn-retirer" data-retirer aria-label="' + echapper('شيل ' + c.nom + ' من التوكيل') + '">×</button></div>' +
+        '<input class="form-control" data-sifa value="' + echapper(x.sifa) + '" autocomplete="off" placeholder="صفته (اختياري)، مثال: وصي على قاصر" aria-label="' + echapper('صفة ' + c.nom + ' في التوكيل (اختياري)') + '">' +
+        '</li>';
+    }).join('');
+    el.choixClientsVide.hidden = lireClients().length > 0;
   }
 
   function clientsCoches() {
-    return Array.prototype.slice.call(el.choixClients.querySelectorAll('input:checked')).map(function (b) { return b.value; });
+    return clientsChoisis.map(function (x) { return x.id; });
+  }
+
+  // { idClient: 'وصي على قاصر' } (seulement les صفات remplies)
+  function sifatCochees() {
+    const r = {};
+    clientsChoisis.forEach(function (x) { const t = textePropre(x.sifa); if (t) r[x.id] = t; });
+    return r;
+  }
+
+  // Un seul écouteur pour les clients choisis (retirer, صفة)
+  el.choixClients.addEventListener('click', function (e) {
+    const b = e.target.closest('[data-retirer]');
+    if (!b) return;
+    const id = b.closest('li').dataset.id;
+    clientsChoisis = clientsChoisis.filter(function (x) { return x.id !== id; });
+    afficherClientsChoisis();
+    afficherResultatsClients();
+    el.rechercheClient.focus();
+  });
+  el.choixClients.addEventListener('input', function (e) {
+    if (!e.target.hasAttribute('data-sifa')) return;
+    const id = e.target.closest('li').dataset.id;
+    const x = clientsChoisis.find(function (y) { return y.id === id; });
+    if (x) x.sifa = e.target.value;
+  });
+
+  // Recherche de clients (fonction pure, testée) : { liste (triée, limitée), total }
+  function chercherClients(requete, index, limite, exclus) {
+    const mots = motsRecherche(requete);
+    if (!mots.length) return { liste: [], total: 0 };
+    const trouves = [];
+    index.clients.forEach(function (e) {
+      if (exclus && exclus.indexOf(e.c.id) !== -1) return;
+      if (clientCorrespond(e, mots)) trouves.push(e.c);
+    });
+    trouves.sort(function (a, b) { return triArabe(a.nom, b.nom); });
+    return { liste: trouves.slice(0, limite || LIMITE_CHOIX), total: trouves.length };
+  }
+
+  function afficherResultatsClients() {
+    const requete = el.rechercheClient.value.trim();
+    if (!requete) { el.resultatsClients.hidden = true; el.resultatsClients.textContent = ''; return; }
+    const r = chercherClients(requete, indexRecherche(), LIMITE_CHOIX, clientsCoches());
+    let h = r.liste.map(function (c) {
+      return '<li><button type="button" class="resultat-client" data-id="' + echapper(c.id) + '"><strong>' + echapper(c.nom) + '</strong>' +
+        (detailsClient(c) ? '<small>' + echapper(detailsClient(c)) + '</small>' : '') + '</button></li>';
+    }).join('');
+    if (!r.total) h = '<li class="resultats-info">مفيش موكل بالاسم ده. ضيفه من «+ موكل جديد».</li>';
+    else if (r.total > r.liste.length) h += '<li class="resultats-info">' + echapper('فيه ' + nombreLisible(r.total) + ' نتيجة. كمّل الكتابة عشان تلاقيه أسرع.') + '</li>';
+    el.resultatsClients.innerHTML = h;
+    el.resultatsClients.hidden = false;
+  }
+  const resultatsClientsRetardes = retarder(afficherResultatsClients, 150);
+  el.rechercheClient.addEventListener('input', resultatsClientsRetardes);
+  el.rechercheClient.addEventListener('keydown', function (e) {
+    // Entrée : pas d'envoi du formulaire ; choisit le premier résultat
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      afficherResultatsClients();
+      const premier = el.resultatsClients.querySelector('.resultat-client');
+      if (premier) premier.click();
+    }
+  });
+  el.resultatsClients.addEventListener('click', function (e) {
+    const b = e.target.closest('.resultat-client');
+    if (!b) return;
+    ajouterClientChoisi(b.dataset.id);
+    el.rechercheClient.value = '';
+    afficherResultatsClients();
+    el.rechercheClient.focus();
+  });
+
+  function ajouterClientChoisi(id) {
+    if (clientsCoches().indexOf(id) === -1) clientsChoisis.push({ id: id, sifa: '' });
+    afficherClientsChoisis();
   }
 
   // Création rapide d'un client depuis le formulaire
@@ -838,7 +1052,7 @@
 
   // Coche un client (nouveau ou existant) et referme la création rapide
   function cocherClient(id) {
-    remplirChoixClients(clientsCoches().concat(id));
+    ajouterClientChoisi(id);
     [el.ncNom, el.ncAdresse, el.ncMobile, el.ncCarte].forEach(function (c) { c.value = ''; });
     basculerNouveauClient(false);
     el.btnNouveauClient.focus();
@@ -893,7 +1107,14 @@
     }
     choixType.remplir(p ? p.type : null);
     choixBureau.remplir(p ? p.bureau : null);
-    remplirChoixClients(p ? p.clients || [] : []);
+    remplirChoixClients(p ? p.clients || [] : [], p ? p.sifatClients : null);
+    el.rechercheClient.value = '';
+    afficherResultatsClients();
+    choixSifa.remplir(p ? p.sifa : null);
+    choixWakil.remplir(null);
+    wokalaChoisis = p && Array.isArray(p.wokala) ? p.wokala.slice() : [];
+    afficherWokala();
+    el.nosakh.value = enChiffresArabes(p && p.nosakh ? p.nosakh : 1);
     remplirSelectHafza(p ? p.hafza : undefined);
     verifierHafza();
     el.carte.hidden = false;
@@ -931,6 +1152,10 @@
       type: choixType.valeur(),
       bureau: choixBureau.valeur(),
       clients: clientsCoches(),
+      sifatClients: sifatCochees(),
+      wokala: wokalaChoisis.slice(),
+      sifa: choixSifa.valeur(),
+      nosakh: nombreSaisi(el.nosakh.value),
       hafza: el.hafza.value === NOUVELLE_HAFZA ? '' : el.hafza.value,
       serie: nombreSaisi(f.serie.value),
       notes: f.notes.value.trim()
@@ -942,7 +1167,9 @@
     if (!p.date) return { erreur: 'اختار تاريخ التوكيل.', champ: f.date };
     if (!p.type) return { erreur: 'اكتب نوع التوكيل.', champ: choixType.select.value === AUTRE ? choixType.champ : el.type };
     if (!p.bureau) return { erreur: 'اختار مكتب التوثيق، أو اختار «أخرى…» واكتبه.', champ: choixBureau.select.value === AUTRE ? choixBureau.champ : choixBureau.select };
-    if (!p.clients.length) return { erreur: 'اختار موكل واحد على الأقل، أو ضيف موكل جديد.', champ: el.choixClients.querySelector('input') || el.btnNouveauClient };
+    if (!p.clients.length) return { erreur: 'اختار موكل واحد على الأقل (دوّر عليه)، أو ضيف موكل جديد.', champ: el.rechercheClient };
+    if (!/^\d+$/.test(p.nosakh) || +p.nosakh < 1 || +p.nosakh > 999) return { erreur: 'اكتب عدد النسخ بالأرقام (١ أو أكتر).', champ: el.nosakh };
+    p.nosakh = +p.nosakh;
     if (!p.hafza) return { erreur: 'اختار الحافظة، أو اعمل حافظة جديدة.', champ: el.hafza };
     if (f.serie.value.trim() && !/^[0-9٠-٩۰-۹\s]+$/.test(f.serie.value.trim())) return { erreur: 'اكتب الرقم جوه الحافظة بالأرقام بس.', champ: f.serie };
     const erreurPlace = erreurSerie(p.serie, p.hafza, lireProcurations(), capaciteDe(trouverHafza(p.hafza, lireHawafez()), lireCapacite()), idEdition);
@@ -968,6 +1195,8 @@
     // Nouveau type saisi dans « أخرى… » : ajouté à la liste (orthographe existante si doublon)
     r.procuration.type = memoriserType(r.procuration.type);
     r.procuration.bureau = memoriserBureau(r.procuration.bureau);
+    r.procuration.wokala = r.procuration.wokala.map(function (w) { return memoriser('wakil', w); });
+    r.procuration.sifa = memoriser('sifa', r.procuration.sifa);
 
     // Une seule procuration écrite (ajout ou modification)
     const ancienne = idEdition ? trouverParId('procurations', idEdition) : null;
@@ -978,6 +1207,8 @@
     fermerFormulaire();
     // Le filtre doit laisser voir la procuration enregistrée
     if (filtre === 'malghi' && !enregistree.annule) filtre = 'tous';
+    filtresChamps.wakil = '';
+    filtresChamps.sifa = '';
     rafraichir(id);
   });
 
@@ -994,6 +1225,47 @@
   function trierProcurations(liste) {
     return liste.slice().sort(comparerProcurations);
   }
+
+  // Filtres par الوكيل et الصفة ('' = tous), combinés avec الكل / ساري / ملغي
+  const filtresChamps = { wakil: '', sifa: '' };
+  const selectFiltre = { wakil: document.getElementById('filtre-wakil'), sifa: document.getElementById('filtre-sifa') };
+
+  // Fonction pure (testée)
+  function filtrerChamps(liste, fc) {
+    const kW = fc.wakil ? cleComparaison(fc.wakil) : '';
+    const kS = fc.sifa ? cleComparaison(fc.sifa) : '';
+    if (!kW && !kS) return liste;
+    return liste.filter(function (p) {
+      if (kW && !(p.wokala || []).some(function (w) { return cleComparaison(w) === kW; })) return false;
+      // صفة générale du توكيل, ou précisée sur un lien موكل ↔ توكيل
+      if (kS && cleComparaison(p.sifa) !== kS && !Object.keys(p.sifatClients || {}).some(function (id) {
+        return cleComparaison(p.sifatClients[id]) === kS;
+      })) return false;
+      return true;
+    });
+  }
+
+  function remplirFiltresChamps() {
+    [['wakil', 'كل الوكلاء'], ['sifa', 'كل الصفات']].forEach(function (x) {
+      const sel = selectFiltre[x[0]];
+      const valeurs = valeursListe(x[0]);
+      if (filtresChamps[x[0]] && valeurs.indexOf(filtresChamps[x[0]]) === -1) filtresChamps[x[0]] = '';
+      sel.innerHTML = '<option value="">' + x[1] + '</option>' + valeurs.map(function (v) {
+        return '<option value="' + echapper(v) + '">' + echapper(v) + '</option>';
+      }).join('');
+      sel.value = filtresChamps[x[0]];
+    });
+    // Rien à filtrer tant qu'aucun وكيل n'est enregistré
+    selectFiltre.wakil.hidden = !valeursListe('wakil').length;
+  }
+  Object.keys(selectFiltre).forEach(function (k) {
+    selectFiltre[k].addEventListener('change', function () {
+      filtresChamps[k] = selectFiltre[k].value;
+      affiches.tawkilat = TAILLE_LOT;
+      epingle = null;
+      afficherProcurations();
+    });
+  });
 
   function filtrer(liste, f) {
     if (f === 'sari') return liste.filter(function (p) { return !p.annule; });
@@ -1014,14 +1286,34 @@
   // Carte d'une procuration en HTML (données échappées).
   // options.actions = false : lecture seule (fiche client, classeur) ; les boutons
   // portent data-action, gérés par UN écouteur sur la liste (délégation)
+  // « الوكيل: … · الصفة: … · عدد النسخ: ٢ »
+  function ligneWakala(p) {
+    return [
+      p.wokala && p.wokala.length ? 'الوكيل: ' + p.wokala.join('، ') : '',
+      p.sifa ? 'الصفة: ' + p.sifa : '',
+      'عدد النسخ: ' + enChiffresArabes(p.nosakh || 1)
+    ].filter(Boolean).join(' · ');
+  }
+
+  // Clients avec la صفة précisée sur leur lien : « فلان · الرقم القومي … (وصي على قاصر) »
+  function libellesClientsSifa(p, clients) {
+    return (p.clients || []).map(function (id) {
+      const c = clientParId(id, clients);
+      if (!c) return null;
+      const sifa = p.sifatClients && p.sifatClients[id];
+      return libelleClient(c) + (sifa ? ' (' + sifa + ')' : '');
+    }).filter(Boolean);
+  }
+
   function htmlProcuration(p, clients, options) {
     options = options || {};
-    const noms = libellesClients(p, clients);
+    const noms = libellesClientsSifa(p, clients);
     let h = '<li class="tawkil' + (p.annule ? ' is-annule' : '') + (options.nouveau ? ' is-new' : '') + '"' +
       (options.prefixeId ? ' id="' + options.prefixeId + echapper(p.id) + '"' : '') + ' data-id="' + echapper(p.id) + '">' +
       '<div class="tawkil-entete"><h3 class="tawkil-titre">' + echapper(titreProcuration(p)) + '</h3>' +
       (p.annule ? '<span class="badge badge-annule">ملغي</span>' : '<span class="badge">ساري</span>') + '</div>' +
       '<p class="tawkil-meta">' + echapper(ligneMeta(p)) + '</p>' +
+      '<p class="tawkil-meta">' + echapper(ligneWakala(p)) + '</p>' +
       '<p class="tawkil-clients">' + ICONE_PERSONNES + '<span>' + echapper(noms.length ? noms.join('، ') : 'من غير موكل') + '</span></p>' +
       (p.notes ? '<p class="tawkil-notes">' + echapper(p.notes) + '</p>' : '');
     if (options.actions !== false) {
@@ -1029,7 +1321,9 @@
       h += '<div class="tawkil-actions">' +
         '<button type="button" class="btn-link" data-action="modifier">تعديل</button>' +
         '<button type="button" class="btn-link" data-action="annuler">' + (p.annule ? 'رجّعه ساري' : 'علّم كملغي') + '</button>' +
+        boutonPieces('p:' + p.id) +
         '<button type="button" class="btn-link btn-link-danger" data-action="supprimer" aria-expanded="false" aria-controls="' + idConfirm + '">حذف</button></div>' +
+        htmlPanneauPieces('p:' + p.id) +
         '<div class="confirm" id="' + idConfirm + '" hidden><p><strong>متأكد؟ </strong>' +
         echapper('هيتمسح ' + titreProcuration(p) + ' نهائيًا. لو اتلغى، الأحسن تعلّمه كملغي.') + '</p>' +
         '<div class="confirm-boutons"><button type="button" class="btn btn-danger" data-action="oui">أيوه، امسح</button>' +
@@ -1092,7 +1386,7 @@
 
   function listeProcurationsAffichee() {
     if (!LIENS.triProcurations) { LIENS.triProcurations = trierProcurations(lireProcurations()); LIENS.retouchesTri = 0; }
-    const triees = filtrer(LIENS.triProcurations, filtre);
+    const triees = filtrerChamps(filtrer(LIENS.triProcurations, filtre), filtresChamps);
     if (!epingle) return triees;
     const p = trouverParId('procurations', epingle);
     if (!p || triees.indexOf(p) === -1) return triees;
@@ -1120,7 +1414,7 @@
     majPied(el.pied, n, ordreProcurations.length);
     el.vide.hidden = ordreProcurations.length > 0;
     el.vide.textContent = toutes.length
-      ? (filtre === 'malghi' ? 'مفيش توكيلات ملغية.' : 'مفيش توكيلات سارية.')
+      ? (filtresChamps.wakil || filtresChamps.sifa ? 'مفيش توكيلات بالاختيار ده.' : (filtre === 'malghi' ? 'مفيش توكيلات ملغية.' : 'مفيش توكيلات سارية.'))
       : 'لسه مفيش توكيلات. اضغط «إضافة توكيل».';
 
     if (idNouveau) {
@@ -1171,6 +1465,8 @@
     pied: document.getElementById('pied-mowakelin'),
     vide: document.getElementById('vide-mowakelin'),
     fiche: document.getElementById('fiche-client'),
+    pieces: document.getElementById('fiche-pieces'),
+    nbPieces: document.getElementById('fiche-nb-pieces'),
     retour: document.getElementById('btn-retour-clients'),
     nom: document.getElementById('fiche-nom'),
     infos: document.getElementById('fiche-infos'),
@@ -1403,7 +1699,7 @@
     if (!c) { fermerFiche(); return; }
     ec.nom.textContent = c.nom;
     ec.infos.textContent = '';
-    [['العنوان', c.adresse], ['الموبايل', c.mobile], ['رقم البطاقة', c.carte]].forEach(function (ligne) {
+    [['العنوان', c.adresse], ['الموبايل', c.mobile], ['الرقم القومي', c.carte]].forEach(function (ligne) {
       if (!ligne[1]) return;
       ec.infos.appendChild(creer('dt', null, ligne[0]));
       const dd = creer('dd');
@@ -1418,6 +1714,12 @@
     ec.tawkilat.innerHTML = siens.map(function (p) { return htmlProcuration(p, clients, { actions: false }); }).join('');
     ec.nbTawkilat.textContent = '(' + enChiffresArabes(siens.length) + ')';
     ec.videTawkilat.hidden = siens.length > 0;
+
+    // Pièces jointes du client (panneau toujours ouvert dans la fiche)
+    piecesOuvertes.add('c:' + c.id);
+    ec.pieces.innerHTML = htmlPanneauPieces('c:' + c.id);
+    ec.nbPieces.dataset.piecesCompte = 'c:' + c.id;
+    ec.nbPieces.textContent = '(' + enChiffresArabes(piecesDe('c:' + c.id).length) + ')';
 
     const audiences = audiencesDuNom(c.nom).sort(function (x, y) { return String(y.date).localeCompare(String(x.date)); });
     ec.jalasat.textContent = '';
@@ -1478,6 +1780,332 @@
     ec.btnAjout.focus();
   });
 
+
+  /* ---------------------------------------------------------
+     6 bis. Pièces jointes (إرفاق ملف) : PDF ou photo
+     ---------------------------------------------------------
+     Sur une procuration (cible « p:id ») ou un client (« c:id »).
+     Fichiers gardés en Blob dans IndexedDB, sur l'appareil seulement.
+     Photos de plus de 1 Mo réduites (2000 px max, JPEG 0,8) ;
+     limite de 10 Mo par fichier (après réduction).
+     --------------------------------------------------------- */
+
+  const LIMITE_PIECE = 10 * 1024 * 1024;
+  const SEUIL_COMPRESSION = 1024 * 1024;
+  const COTE_MAX_PHOTO = 2000;
+  const EXTENSIONS_PIECES = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'heif'];
+
+  // « ٣٫٢ ميجا », « ٤٥٠ كيلو »
+  function tailleLisible(octets) {
+    if (octets >= 1024 * 1024 * 1024) {
+      const go = Math.round(octets / 1024 / 1024 / 1024 * 10) / 10;
+      return enChiffresArabes(String(go).replace('.', '٫')) + ' جيجا';
+    }
+    if (octets >= 1024 * 1024) {
+      const mo = Math.round(octets / 1024 / 1024 * 10) / 10;
+      return enChiffresArabes(String(mo).replace('.', '٫')) + ' ميجا';
+    }
+    return enChiffresArabes(Math.max(1, Math.round(octets / 1024))) + ' كيلو';
+  }
+
+  function estPdf(type, nom) {
+    return type === 'application/pdf' || /\.pdf$/i.test(nom || '');
+  }
+
+  // Type accepté ? (fonction pure, testée) → '' si OK, sinon le message
+  function erreurTypePiece(nom, type) {
+    const ext = (String(nom || '').split('.').pop() || '').toLowerCase();
+    if (estPdf(type, nom) || /^image\//.test(type || '') || EXTENSIONS_PIECES.indexOf(ext) !== -1) return '';
+    return '«' + nom + '»: لازم يكون PDF أو صورة.';
+  }
+
+  // Taille acceptée ? (après réduction des photos)
+  function erreurTaillePiece(nom, taille) {
+    return taille > LIMITE_PIECE
+      ? '«' + nom + '» حجمه ' + tailleLisible(taille) + '، والحد ' + tailleLisible(LIMITE_PIECE) + ' للملف.'
+      : '';
+  }
+
+  // Dimensions réduites en gardant les proportions (fonction pure, testée)
+  function dimensionsReduites(l, h, max) {
+    const r = Math.min(1, max / Math.max(l, h));
+    return { l: Math.round(l * r), h: Math.round(h * r) };
+  }
+
+  // Photo > 1 Mo → JPEG réduit (gardé seulement s'il est plus léger) ; sinon le fichier tel quel
+  function compresserImage(fichier) {
+    if (!/^image\/(jpeg|png|webp)$/.test(fichier.type) || fichier.size <= SEUIL_COMPRESSION) return Promise.resolve(fichier);
+    return new Promise(function (ok) {
+      const url = URL.createObjectURL(fichier);
+      const img = new Image();
+      const fin = function (resultat) { URL.revokeObjectURL(url); ok(resultat); };
+      img.onerror = function () { fin(fichier); };
+      img.onload = function () {
+        try {
+          const d = dimensionsReduites(img.naturalWidth, img.naturalHeight, COTE_MAX_PHOTO);
+          const canvas = document.createElement('canvas');
+          canvas.width = d.l;
+          canvas.height = d.h;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';   // fond blanc pour les PNG transparents (pixels, pas du CSS)
+          ctx.fillRect(0, 0, d.l, d.h);
+          ctx.drawImage(img, 0, 0, d.l, d.h);
+          canvas.toBlob(function (blob) {
+            if (!blob || blob.size >= fichier.size) { fin(fichier); return; }
+            fin(new File([blob], String(fichier.name || 'صورة').replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' }));
+          }, 'image/jpeg', 0.8);
+        } catch (e) { fin(fichier); }
+      };
+      img.src = url;
+    });
+  }
+
+  // Ajoute des fichiers à une cible ; → { ajoutes, erreurs: [messages] }
+  function ajouterPieces(cible, fichiers) {
+    const bilan = { ajoutes: 0, erreurs: [] };
+    return fichiers.reduce(function (suite, f) {
+      return suite.then(function () {
+        const nom = f.name || 'ملف';
+        const erreurType = erreurTypePiece(nom, f.type);
+        if (erreurType) { bilan.erreurs.push(erreurType); return; }
+        return compresserImage(f).then(function (pret) {
+          const erreurTaille = erreurTaillePiece(nom, pret.size);
+          if (erreurTaille) { bilan.erreurs.push(erreurTaille); return; }
+          const meta = {
+            id: nouvelId('f'), cible: cible, nom: pret.name || nom,
+            type: pret.type || (estPdf('', nom) ? 'application/pdf' : 'image/jpeg'),
+            taille: pret.size, date: new Date().toISOString(), reduite: pret !== f
+          };
+          return ecrirePiece(meta, pret).then(function () { bilan.ajoutes++; });
+        }).catch(function () {
+          bilan.erreurs.push('«' + nom + '»: ما قدرناش نحفظه على الجهاز (ممكن المساحة خلصت).');
+        });
+      });
+    }, Promise.resolve()).then(function () { return bilan; });
+  }
+
+  function espaceUtilise() {
+    return D.pieces.reduce(function (t, m) { return t + (m.taille || 0); }, 0);
+  }
+
+  const ICONE_TROMBONE = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5l-7.8 7.8a5 5 0 0 1-7-7L13 4.5a3.3 3.3 0 0 1 4.7 4.7l-7.9 7.9a1.7 1.7 0 0 1-2.4-2.4l7.3-7.3"/></svg>';
+  const ICONE_PDF = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>';
+  const ICONE_PHOTO = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 8.5"/></svg>';
+
+  const piecesOuvertes = new Set();   // panneaux ouverts (gardés quand une liste est reconstruite)
+
+  // Libellé du bouton de la carte : « إرفاق ملف » ou « الملفات (٢) »
+  function libelleBoutonPieces(cible) {
+    const n = piecesDe(cible).length;
+    return n ? 'الملفات (' + enChiffresArabes(n) + ')' : 'إرفاق ملف';
+  }
+
+  // Contenu d'un panneau de pièces jointes
+  function htmlContenuPieces(cible) {
+    const liste = piecesDe(cible);
+    let h = liste.length
+      ? '<ul class="pieces-liste">' + liste.map(function (m) {
+        const idc = 'confirm-piece-' + echapper(m.id);
+        return '<li class="piece" data-piece="' + echapper(m.id) + '">' +
+          '<div class="piece-ligne"><span class="piece-icone">' + (estPdf(m.type, m.nom) ? ICONE_PDF : ICONE_PHOTO) + '</span>' +
+          '<span class="piece-nom" dir="auto">' + echapper(m.nom) + '</span>' +
+          '<span class="piece-taille">' + tailleLisible(m.taille) + '</span></div>' +
+          '<div class="piece-actions">' +
+          '<button type="button" class="btn-link" data-piece-action="ouvrir">افتح</button>' +
+          '<button type="button" class="btn-link" data-piece-action="imprimer">اطبع</button>' +
+          '<button type="button" class="btn-link btn-link-danger" data-piece-action="supprimer" aria-expanded="false" aria-controls="' + idc + '">امسح</button></div>' +
+          '<div class="confirm" id="' + idc + '" hidden><p><strong>متأكد؟ </strong>' + echapper('الملف «' + m.nom + '» هيتمسح من الجهاز ده نهائيًا.') + '</p>' +
+          '<div class="confirm-boutons"><button type="button" class="btn btn-danger" data-piece-action="oui">أيوه، امسح</button>' +
+          '<button type="button" class="btn btn-outline" data-piece-action="non">لأ، رجوع</button></div></div></li>';
+      }).join('') + '</ul>'
+      : '<p class="pieces-vide">مفيش ملفات مرفقة لسه.</p>';
+    h += '<button type="button" class="btn btn-outline btn-sm" data-piece-action="ajouter">' + ICONE_TROMBONE + 'إرفاق ملف</button>' +
+      '<small class="form-hint">PDF أو صورة، كذا ملف مرة واحدة. الحد ' + tailleLisible(LIMITE_PIECE) +
+      ' للملف، والصور الكبيرة بتتصغّر لوحدها. الملفات بتفضل على جهازك بس. المساحة المستخدمة لكل الملفات: ' + tailleLisible(espaceUtilise()) + '.</small>' +
+      '<p class="pieces-statut" role="status" aria-live="polite"></p>';
+    return h;
+  }
+
+  // Panneau complet (dans une carte de procuration ou la fiche d'un client)
+  function htmlPanneauPieces(cible) {
+    const ouvert = piecesOuvertes.has(cible);
+    return '<div class="pieces" id="pieces-' + echapper(cible.replace(':', '-')) + '" data-cible="' + echapper(cible) + '"' + (ouvert ? '' : ' hidden') + '>' +
+      (ouvert ? htmlContenuPieces(cible) : '') + '</div>';
+  }
+
+  function boutonPieces(cible) {
+    return '<button type="button" class="btn-link" data-piece-action="basculer" data-cible="' + echapper(cible) + '" aria-expanded="' +
+      piecesOuvertes.has(cible) + '" aria-controls="pieces-' + echapper(cible.replace(':', '-')) + '">' + ICONE_TROMBONE +
+      '<span>' + libelleBoutonPieces(cible) + '</span></button>';
+  }
+
+  // Remet à jour un panneau et les boutons qui le montrent
+  function rafraichirPieces(cible, message, erreur) {
+    document.querySelectorAll('.pieces[data-cible="' + CSS.escape(cible) + '"]').forEach(function (panneau) {
+      if (!panneau.hidden) panneau.innerHTML = htmlContenuPieces(cible);
+      if (message) {
+        const statut = panneau.querySelector('.pieces-statut');
+        if (statut) { statut.textContent = message; statut.classList.toggle('is-erreur', !!erreur); }
+      }
+    });
+    document.querySelectorAll('[data-piece-action="basculer"][data-cible="' + CSS.escape(cible) + '"] span').forEach(function (s) {
+      s.textContent = libelleBoutonPieces(cible);
+    });
+    document.querySelectorAll('[data-pieces-compte="' + CSS.escape(cible) + '"]').forEach(function (s) {
+      s.textContent = '(' + enChiffresArabes(piecesDe(cible).length) + ')';
+    });
+    majEspaceFichiers();
+  }
+
+  // Ligne « الملفات المرفقة » de la section des outils (+ estimation de l'espace libre)
+  function majEspaceFichiers() {
+    const ligne = document.getElementById('espace-fichiers');
+    if (!ligne) return;
+    const n = D.pieces.length;
+    ligne.hidden = n === 0;
+    if (!n) return;
+    const base = 'الملفات المرفقة: ' + compteFichiers(n) + ' · ' + tailleLisible(espaceUtilise()) + ' على الجهاز ده';
+    ligne.textContent = base + '.';
+    if (navigator.storage && navigator.storage.estimate) {
+      navigator.storage.estimate().then(function (e) {
+        if (e && e.quota && e.usage != null) ligne.textContent = base + ' (المساحة الفاضية للموقع تقريبًا ' + tailleLisible(Math.max(0, e.quota - e.usage)) + ').';
+      }).catch(function () { /* estimation indisponible */ });
+    }
+  }
+
+  const entreePiece = document.getElementById('fichier-piece');
+
+  function ecranTactile() {
+    return !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  }
+
+  // « ملف واحد »، « ملفين »، « ٣ ملفات »، « ١١ ملف »
+  function compteFichiers(n) {
+    if (n === 1) return 'ملف';
+    if (n === 2) return 'ملفين';
+    return nombreLisible(n) + (n % 100 >= 3 && n % 100 <= 10 ? ' ملفات' : ' ملف');
+  }
+  let cibleEnCours = null;
+
+  // Ouvre un fichier dans un nouvel onglet ; la fenêtre est ouverte tout de suite
+  // (avant la lecture asynchrone) pour ne pas être bloquée comme « popup »
+  // Sur téléphone, un PDF est donné à l'appareil (téléchargé sous son vrai nom, ouvert par
+  // l'application PDF) : Chrome Android n'affiche pas les PDF dans un onglet
+  function ouvrirPiece(meta, panneau, pourImprimer) {
+    const telecharger = estPdf(meta.type, meta.nom) && ecranTactile();
+    const fenetre = telecharger ? null : window.open('', '_blank');
+    lireFichierPiece(meta.id).then(function (blob) {
+      const url = URL.createObjectURL(blob);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 120000);
+      if (telecharger) {
+        const a = creer('a');
+        a.href = url;
+        a.download = meta.nom;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        rafraichirPieces(meta.cible, pourImprimer ? 'الملف اتنزّل: افتحه واطبعه من برنامج الـ PDF.' : 'الملف اتنزّل على الموبايل ✓');
+        return;
+      }
+      if (fenetre) {
+        fenetre.location.href = url;
+      } else {
+        // Fenêtre refusée : lien à toucher dans la page
+        const statut = panneau.querySelector('.pieces-statut');
+        statut.textContent = '';
+        const a = creer('a', null, 'افتح «' + meta.nom + '»');
+        a.href = url; a.target = '_blank'; a.rel = 'noopener';
+        statut.appendChild(a);
+      }
+      if (pourImprimer) rafraichirPieces(meta.cible, 'الملف اتفتح: اطبعه من قايمة المتصفح (مشاركة ثم طباعة على الموبايل).');
+    }).catch(function () {
+      if (fenetre) fenetre.close();
+      rafraichirPieces(meta.cible, 'ما قدرناش نفتح الملف ده.', true);
+    });
+  }
+
+  // Impression : cadre caché (ordinateur) ; sur téléphone, le fichier s'ouvre et on imprime de là
+  function imprimerPiece(meta, panneau) {
+    if (ecranTactile()) { ouvrirPiece(meta, panneau, true); return; }
+    lireFichierPiece(meta.id).then(function (blob) {
+      const url = URL.createObjectURL(blob);
+      const cadre = document.createElement('iframe');
+      cadre.className = 'cadre-impression';
+      cadre.setAttribute('aria-hidden', 'true');
+      cadre.tabIndex = -1;
+      const nettoyer = function () { setTimeout(function () { cadre.remove(); URL.revokeObjectURL(url); }, 60000); };
+      cadre.onload = function () {
+        try { cadre.contentWindow.focus(); cadre.contentWindow.print(); } catch (e) { ouvrirPiece(meta, panneau, true); }
+        nettoyer();
+      };
+      if (estPdf(meta.type, meta.nom)) cadre.src = url;
+      else cadre.srcdoc = '<!doctype html><html><head><style>@page{margin:1cm}body{margin:0}img{display:block;max-width:100%;max-height:100vh;margin:auto}</style></head>' +
+        '<body><img src="' + url + '" alt=""></body></html>';
+      document.body.appendChild(cadre);
+    }).catch(function () {
+      rafraichirPieces(meta.cible, 'ما قدرناش نطبع الملف ده.', true);
+    });
+  }
+
+  // Un seul écouteur pour tous les panneaux (cartes, fiche du client)
+  document.addEventListener('click', function (e) {
+    const bouton = e.target.closest('[data-piece-action]');
+    if (!bouton) return;
+    const action = bouton.dataset.pieceAction;
+    if (action === 'basculer') {
+      const cible = bouton.dataset.cible;
+      const panneau = document.getElementById(bouton.getAttribute('aria-controls'));
+      if (!panneau) return;
+      const ouvrir = panneau.hidden;
+      if (ouvrir) { piecesOuvertes.add(cible); panneau.innerHTML = htmlContenuPieces(cible); }
+      else piecesOuvertes.delete(cible);
+      panneau.hidden = !ouvrir;
+      bouton.setAttribute('aria-expanded', String(ouvrir));
+      if (ouvrir) panneau.querySelector('[data-piece-action="ajouter"]').focus();
+      return;
+    }
+    const panneau = bouton.closest('.pieces');
+    if (!panneau) return;
+    const cible = panneau.dataset.cible;
+    if (action === 'ajouter') {
+      if (!D.base) { rafraichirPieces(cible, 'الجهاز ده مش بيسمح نحفظ ملفات عليه.', true); return; }
+      cibleEnCours = cible;
+      entreePiece.value = '';
+      entreePiece.click();
+      return;
+    }
+    const li = bouton.closest('[data-piece]');
+    const meta = li && D.pieces.find(function (m) { return m.id === li.dataset.piece; });
+    if (!meta) return;
+    const confirmation = li.querySelector('.confirm');
+    const suppr = li.querySelector('[data-piece-action="supprimer"]');
+    if (action === 'ouvrir') ouvrirPiece(meta, panneau, false);
+    else if (action === 'imprimer') imprimerPiece(meta, panneau);
+    else if (action === 'supprimer' || action === 'non') {
+      const ouvrir = action === 'supprimer' && confirmation.hidden;
+      confirmation.hidden = !ouvrir;
+      suppr.setAttribute('aria-expanded', String(ouvrir));
+      if (ouvrir) li.querySelector('[data-piece-action="non"]').focus();
+      else suppr.focus();
+    } else if (action === 'oui') {
+      supprimerPieces([meta.id]).then(function () {
+        rafraichirPieces(cible, 'اتمسح الملف ✓');
+        const ajouter = panneau.querySelector('[data-piece-action="ajouter"]');
+        if (ajouter) ajouter.focus();
+      });
+    }
+  });
+
+  entreePiece.addEventListener('change', function () {
+    const fichiers = Array.from(entreePiece.files || []);
+    const cible = cibleEnCours;
+    if (!fichiers.length || !cible) return;
+    rafraichirPieces(cible, 'بنحفظ ' + (fichiers.length === 1 ? 'الملف' : compteFichiers(fichiers.length)) + '…');
+    ajouterPieces(cible, fichiers).then(function (bilan) {
+      const ok = bilan.ajoutes ? 'اتحفظ ' + (bilan.ajoutes === 1 ? 'الملف' : compteFichiers(bilan.ajoutes)) + ' ✓ ' : '';
+      rafraichirPieces(cible, ok + bilan.erreurs.join(' '), bilan.erreurs.length > 0);
+    });
+  });
 
   /* ---------------------------------------------------------
      7. Classeurs (الحوافظ)
@@ -2245,8 +2873,11 @@
       p: p,
       numero: String(p.numero || ''), annee: String(p.annee || ''), hafza: String(p.hafza || ''), serie: String(p.serie || ''),
       lettre: normaliseCache(p.lettre),
-      // noms des clients | bureau | type (le séparateur n'apparaît jamais dans un mot cherché)
-      texte: nomsN.join('|') + '|' + normaliseCache(p.bureau) + '|' + normaliseCache(p.type)
+      // noms des clients | bureau | type | وكلاء | صفة(s) (le séparateur n'apparaît jamais dans un mot cherché)
+      texte: nomsN.join('|') + '|' + normaliseCache(p.bureau) + '|' + normaliseCache(p.type) +
+        (p.wokala && p.wokala.length ? '|' + p.wokala.map(normaliseCache).join('|') : '') +
+        (p.sifa ? '|' + normaliseCache(p.sifa) : '') +
+        (p.sifatClients ? '|' + Object.keys(p.sifatClients).map(function (k) { return normaliseCache(p.sifatClients[k]); }).join('|') : '')
     };
   }
 
@@ -2339,14 +2970,19 @@
     // Clients : nom ; un nombre d'au moins 4 chiffres peut aussi être le début de la carte ou du téléphone
     const clientsTrouves = [];
     index.clients.forEach(function (e) {
-      const ok = mots.every(function (m) {
-        if (/^\d+$/.test(m)) return e.nom.indexOf(m) !== -1 || (m.length >= 4 && (e.carte.indexOf(m) === 0 || e.mobile.indexOf(m) === 0));
-        if (m.length === 1) return e.nom === m || e.nom.indexOf(m) === 0 || e.nom.indexOf(' ' + m) !== -1;
-        return e.nom.indexOf(m) !== -1;
-      });
-      if (ok) clientsTrouves.push(e.c);
+      if (clientCorrespond(e, mots)) clientsTrouves.push(e.c);
     });
     return { procurations: trierProcurations(trouvees), clients: clientsTrouves };
+  }
+
+  // Un client correspond si chaque mot est dans son nom (ou, nombre d'au moins
+  // 4 chiffres, au début de son الرقم القومي ou de son موبايل)
+  function clientCorrespond(e, mots) {
+    return mots.every(function (m) {
+      if (/^\d+$/.test(m)) return e.nom.indexOf(m) !== -1 || (m.length >= 4 && (e.carte.indexOf(m) === 0 || e.mobile.indexOf(m) === 0));
+      if (m.length === 1) return e.nom === m || e.nom.indexOf(m) === 0 || e.nom.indexOf(' ' + m) !== -1;
+      return e.nom.indexOf(m) !== -1;
+    });
   }
 
   // Même recherche sur des listes (tests) : index construit pour l'occasion
@@ -2477,14 +3113,14 @@
     { cle: 'a', nom: 'علان العلاني', adresse: 'شارع ٢٥، ميامي، الإسكندرية' },
     { cle: 't', nom: 'ترتان الترتاني', adresse: 'شارع ٧، محرم بك، الإسكندرية' }
   ];
-  // 6 procurations dans 2 classeurs (1 et 2) : une annulée, une à 2 clients
+  // 6 procurations dans 2 classeurs (1 et 2) : une annulée, une à 2 clients (صفة propre au 2e) ; وكلاء inventés
   const EXEMPLES_PROCURATIONS = [
-    { numero: '1001', lettre: 'أ', annee: '2026', date: '2026-01-12', type: 'عام قضايا', bureau: 'سيدي جابر', clients: ['f'], hafza: '1', notes: '', annule: false },
-    { numero: '1002', lettre: 'أ', annee: '2026', date: '2026-01-12', type: 'عام قضايا', bureau: 'سيدي جابر', clients: ['f', 'a'], hafza: '1', notes: 'توكيل مشترك (مثال)', annule: false },
-    { numero: '457', lettre: 'ب', annee: '2025', date: '2025-06-03', type: 'خاص', bureau: 'المنشية', clients: ['a'], hafza: '1', notes: '', annule: false },
-    { numero: '2310', lettre: 'ج', annee: '2026', date: '2026-03-22', type: 'عام', bureau: 'محرم بك', clients: ['t'], hafza: '2', notes: '', annule: false },
-    { numero: '88', lettre: 'د', annee: '2024', date: '2024-11-30', type: 'عام قضايا', bureau: 'المنشية', clients: ['t'], hafza: '2', notes: 'اتلغى (مثال)', annule: true },
-    { numero: '3105', lettre: 'أ', annee: '2026', date: '2026-05-18', type: 'عام قضايا', bureau: 'سيدي جابر', clients: ['a'], hafza: '2', notes: '', annule: false }
+    { numero: '1001', lettre: 'أ', annee: '2026', date: '2026-01-12', type: 'عام قضايا', bureau: 'سيدي جابر', wokala: ['الأستاذ سعيد تجربة'], sifa: 'عن نفسه', nosakh: 2, clients: ['f'], hafza: '1', notes: '', annule: false },
+    { numero: '1002', lettre: 'أ', annee: '2026', date: '2026-01-12', type: 'عام قضايا', bureau: 'سيدي جابر', wokala: ['الأستاذ سعيد تجربة', 'الأستاذة منى تجربة'], sifa: 'عن نفسه', sifatClients: { a: 'وصي على قاصر' }, nosakh: 1, clients: ['f', 'a'], hafza: '1', notes: 'توكيل مشترك (مثال)', annule: false },
+    { numero: '457', lettre: 'ب', annee: '2025', date: '2025-06-03', type: 'خاص', bureau: 'المنشية', wokala: ['الأستاذ سعيد تجربة'], sifa: 'بصفته', nosakh: 1, clients: ['a'], hafza: '1', notes: '', annule: false },
+    { numero: '2310', lettre: 'ج', annee: '2026', date: '2026-03-22', type: 'عام', bureau: 'محرم بك', wokala: ['الأستاذة منى تجربة'], sifa: 'عن نفسه', nosakh: 3, clients: ['t'], hafza: '2', notes: '', annule: false },
+    { numero: '88', lettre: 'د', annee: '2024', date: '2024-11-30', type: 'عام قضايا', bureau: 'المنشية', wokala: ['الأستاذ سعيد تجربة'], sifa: 'عن نفسه', nosakh: 1, clients: ['t'], hafza: '2', notes: 'اتلغى (مثال)', annule: true },
+    { numero: '3105', lettre: 'أ', annee: '2026', date: '2026-05-18', type: 'عام قضايا', bureau: 'سيدي جابر', wokala: ['الأستاذ سعيد تجربة'], sifa: 'بصفته', nosakh: 1, clients: ['a'], hafza: '2', notes: '', annule: false }
   ];
 
   // Ajoute les exemples sans doublon (client de même nom réutilisé, procuration déjà là ignorée)
@@ -2504,7 +3140,12 @@
     });
     EXEMPLES_PROCURATIONS.forEach(function (ex) {
       if (procurationDoublon(ex, null)) return;
-      mettreElement('procurations', Object.assign({}, ex, { id: nouvelId('p'), clients: ex.clients.map(function (k) { return ids[k]; }) }));
+      const sifatClients = {};
+      Object.keys(ex.sifatClients || {}).forEach(function (k) { sifatClients[ids[k]] = ex.sifatClients[k]; });
+      mettreElement('procurations', Object.assign({}, ex, {
+        id: nouvelId('p'), clients: ex.clients.map(function (k) { return ids[k]; }),
+        wokala: (ex.wokala || []).slice(), sifatClients: sifatClients
+      }));
       nbProcurations++;
     });
     assurerCoherence();
@@ -2522,8 +3163,19 @@
       procurations: lireProcurations(),
       types_procuration: D.types,
       bureaux: D.bureaux,
+      wokala: D.wokala,
+      sifat: D.sifat,
       capacite_classeur: lireCapacite(),
-      classeurs: lireHawafez()
+      classeurs: lireHawafez(),
+      // Signification des champs (« carte » garde son nom technique : الرقم القومي)
+      champs: {
+        clients: { nom: 'الاسم', adresse: 'العنوان', mobile: 'الموبايل', carte: 'الرقم القومي' },
+        procurations: {
+          numero: 'رقم التوكيل', lettre: 'الحرف', annee: 'السنة', date: 'التاريخ', type: 'النوع', bureau: 'مكتب التوثيق',
+          wokala: 'الوكيل', sifa: 'الصفة', sifatClients: 'صفة كل موكل (اختياري)', nosakh: 'عدد النسخ',
+          hafza: 'رقم الحافظة', serie: 'الرقم جوه الحافظة', clients: 'الموكلين', annule: 'ملغي', notes: 'ملاحظات'
+        }
+      }
     };
   }
 
@@ -2619,25 +3271,28 @@
     { cle: 'nom', libelle: 'اسم الموكل' },
     { cle: 'adresse', libelle: 'العنوان' },
     { cle: 'mobile', libelle: 'الموبايل' },
-    { cle: 'carte', libelle: 'رقم البطاقة' },
+    { cle: 'carte', libelle: 'الرقم القومي' },
     { cle: 'numero', libelle: 'رقم التوكيل' },
     { cle: 'lettre', libelle: 'الحرف' },
     { cle: 'annee', libelle: 'السنة' },
     { cle: 'date', libelle: 'تاريخ التوكيل' },
     { cle: 'type', libelle: 'نوع التوكيل' },
     { cle: 'bureau', libelle: 'مكتب التوثيق' },
+    { cle: 'wokala', libelle: 'الوكيل' },
+    { cle: 'sifa', libelle: 'الصفة' },
+    { cle: 'nosakh', libelle: 'عدد النسخ' },
     { cle: 'hafza', libelle: 'رقم الحافظة' },
     { cle: 'serie', libelle: 'الرقم جوه الحافظة' },
     { cle: 'notes', libelle: 'ملاحظات' }
   ];
-  const CHAMPS_PROCURATION = ['numero', 'lettre', 'annee', 'date', 'type', 'bureau', 'hafza', 'serie'];
+  const CHAMPS_PROCURATION = ['numero', 'lettre', 'annee', 'date', 'type', 'bureau', 'wokala', 'sifa', 'nosakh', 'hafza', 'serie'];
 
   // En-têtes connus (arabe, variantes, anglais) : comparés après normaliserTexte
   const SYNONYMES = {
     nom: ['اسم', 'الاسم', 'اسم الموكل', 'الموكل', 'موكل', 'الموكلين', 'اسم العميل', 'العميل', 'name', 'client', 'client name', 'full name'],
     adresse: ['العنوان', 'عنوان', 'عنوان الموكل', 'address'],
     mobile: ['موبايل', 'الموبايل', 'تليفون', 'التليفون', 'الهاتف', 'هاتف', 'محمول', 'المحمول', 'رقم الموبايل', 'رقم التليفون', 'رقم الهاتف', 'phone', 'mobile', 'tel', 'telephone', 'phone number'],
-    carte: ['رقم البطاقة', 'البطاقة', 'بطاقة', 'الرقم القومي', 'رقم قومي', 'national id', 'id', 'id number', 'id card'],
+    carte: ['الرقم القومي', 'رقم قومي', 'القومي', 'رقم البطاقة', 'البطاقة', 'بطاقة', 'رقم البطاقه القومي', 'national id', 'id', 'id number', 'id card'],
     numero: ['رقم التوكيل', 'التوكيل', 'توكيل', 'poa', 'poa number', 'number', 'no'],
     lettre: ['الحرف', 'حرف', 'حرف التوكيل', 'letter'],
     annee: ['السنة', 'سنة', 'سنة التوكيل', 'year'],
@@ -2646,7 +3301,11 @@
     bureau: ['مكتب التوثيق', 'المكتب', 'مكتب', 'الشهر العقاري', 'شهر عقاري', 'مكتب الشهر العقاري', 'office', 'notary', 'notary office'],
     hafza: ['الحافظة', 'رقم الحافظة', 'حافظة', 'الملف', 'ملف', 'رقم الملف', 'folder', 'binder', 'file'],
     serie: ['الرقم جوه الحافظة', 'رقم جوه الحافظة', 'الرقم داخل الحافظة', 'الرقم في الحافظة', 'مسلسل', 'المسلسل', 'رقم مسلسل', 'رقم المسلسل', 'م', 'serial', 'serial number'],
-    notes: ['ملاحظات', 'ملاحظة', 'notes', 'note', 'remarks']
+    notes: ['ملاحظات', 'ملاحظة', 'notes', 'note', 'remarks'],
+    // En-têtes du registre Microsoft Access du cabinet (« الوكيل », « النسخ », « عن نفسه/بصفته »)
+    wokala: ['الوكيل', 'وكيل', 'الوكلاء', 'اسم الوكيل', 'الوكيل عنه', 'agent', 'attorney', 'lawyer'],
+    sifa: ['الصفة', 'صفة', 'صفة الموكل', 'عن نفسه/بصفته', 'عن نفسه / بصفته', 'عن نفسه او بصفته', 'عن نفسه بصفته', 'بصفته', 'عن نفسه', 'capacity'],
+    nosakh: ['النسخ', 'نسخ', 'عدد النسخ', 'نسخة', 'عدد النسخة', 'copies']
   };
   // Si l'en-tête n'est pas exact : mots-clés, testés dans cet ordre
   // (ex. « نوع التوكيل » doit donner le type avant « توكيل » → numéro)
@@ -2662,17 +3321,23 @@
     ['lettre', ['حرف', 'letter']],
     ['annee', ['سنه', 'year']],
     ['notes', ['ملاحظ', 'note', 'remark']],
+    ['nosakh', ['نسخ', 'copies']],
+    ['sifa', ['صفه', 'صفته', 'نفسه', 'capacity']],
     ['numero', ['توكيل', 'poa']],
+    // après « توكيل » (qui contient « وكيل ») : « الوكيل », « اسم الوكيل »
+    ['wokala', ['وكيل', 'وكلاء', 'agent', 'attorney', 'lawyer']],
     ['nom', ['اسم', 'موكل', 'عميل', 'name', 'client']]
   ];
   const SYNONYMES_NORMALISES = {};
   Object.keys(SYNONYMES).forEach(function (cle) {
-    SYNONYMES[cle].forEach(function (s) { SYNONYMES_NORMALISES[normaliserTexte(s)] = cle; });
+    SYNONYMES[cle].forEach(function (s) {
+      SYNONYMES_NORMALISES[normaliserTexte(s).replace(/[_\-.:#*()\[\]\/\\]/g, ' ').replace(/\s+/g, ' ').trim()] = cle;
+    });
   });
 
   // « اسم الموكل » → 'nom' ; inconnu → null (fonction pure, testée)
   function reconnaitreColonne(entete) {
-    const n = normaliserTexte(entete).replace(/[_\-.:#*()\[\]]/g, ' ').replace(/\s+/g, ' ').trim();
+    const n = normaliserTexte(entete).replace(/[_\-.:#*()\[\]\/\\]/g, ' ').replace(/\s+/g, ' ').trim();
     if (!n) return null;
     if (SYNONYMES_NORMALISES[n]) return SYNONYMES_NORMALISES[n];
     for (let i = 0; i < MOTS_CLES.length; i++) {
@@ -2830,13 +3495,15 @@
       clientsParNom.get(n).push(x);
     });
     const hawafezParNumero = new Map(hawafez.map(function (h) { return [String(h.numero), h]; }));
-    const resultat = { lignes: [], nbClients: 0, nbProcurations: 0, nbErreurs: 0, nbDoublons: 0 };
+    const resultat = { lignes: [], nbClients: 0, nbProcurations: 0, nbErreurs: 0, nbDoublons: 0, nbSansHafza: 0 };
 
     function ligne(ligne, index) {
       const v = {};
       correspondance.forEach(function (champ, col) {
         if (!champ) return;
         const brut = ligne[col];
+        // Case à cocher Access « عن نفسه/بصفته » : cochée = عن نفسه, sinon بصفته
+        if (champ === 'sifa' && typeof brut === 'boolean') { v.sifa = brut ? 'عن نفسه' : 'بصفته'; return; }
         v[champ] = champ === 'date' && typeof brut === 'number' ? brut : String(brut == null ? '' : brut).replace(/\s+/g, ' ').trim();
       });
       const vide = Object.keys(v).every(function (k) { return v[k] === ''; });
@@ -2847,7 +3514,7 @@
       // Client
       const client = { nom: v.nom || '', adresse: v.adresse || '', mobile: mobileImporte(v.mobile || ''), carte: chiffresSeuls(v.carte || '') };
       if (!client.nom) r.erreurs.push('اسم الموكل ناقص');
-      if (v.carte && client.carte.length !== 14) r.erreurs.push('رقم البطاقة لازم ١٤ رقم');
+      if (v.carte && client.carte.length !== 14) r.erreurs.push('الرقم القومي لازم ١٤ رقم');
       if (v.mobile && (client.mobile.length < 7 || client.mobile.length > 15)) r.erreurs.push('رقم الموبايل مش مظبوط');
 
       // Procuration (si au moins une colonne de procuration est remplie)
@@ -2860,14 +3527,24 @@
           date: date || '',
           type: v.type || '',
           bureau: v.bureau || '',
+          wokala: decouperWokala(v.wokala),
+          sifa: textePropre(v.sifa),
+          nosakh: v.nosakh ? +nombreSaisi(v.nosakh) : 1,
           hafza: nombreSaisi(v.hafza || ''),
           serie: nombreSaisi(v.serie || ''),
           notes: v.notes || ''
         };
+        if (v.nosakh && (!/^[0-9٠-٩\s]+$/.test(String(v.nosakh)) || p.nosakh < 1)) r.erreurs.push('عدد النسخ لازم رقم (١ أو أكتر)');
+        // Sans classeur (ex. registre Access) : placé automatiquement dans les classeurs ;
+        // un « مسلسل » sans classeur est gardé dans les ملاحظات
+        if (!p.hafza || p.hafza === '0') {
+          p.hafza = '';
+          if (p.serie) { p.notes = [p.notes, 'مسلسل: ' + p.serie].filter(Boolean).join(' · '); p.serie = ''; }
+          r.sansHafza = true;
+        }
         if (!p.numero || !/^[0-9٠-٩\s]+$/.test(String(v.numero))) r.erreurs.push('رقم التوكيل ناقص أو مش أرقام');
         if (!lettreValide(p.lettre)) r.erreurs.push('الحرف لازم حرف عربي واحد');
         if (!/^\d{4}$/.test(p.annee) || +p.annee < 1950 || +p.annee > anneeMax) r.erreurs.push('السنة لازم ٤ أرقام');
-        if (!p.hafza || p.hafza === '0') r.erreurs.push('رقم الحافظة ناقص');
         if (date === false) r.erreurs.push('التاريخ مش مفهوم');
         if (v.serie && (!/^[0-9٠-٩\s]+$/.test(String(v.serie)) || p.serie === '0')) r.erreurs.push('الرقم جوه الحافظة لازم أرقام');
         else if (p.serie && p.hafza) {
@@ -2913,11 +3590,44 @@
             resultat.nbDoublons++;
           } else {
             resultat.nbProcurations++;
+            if (r.sansHafza) resultat.nbSansHafza++;
           }
         }
       }
     }
     return { ligne: ligne, resultat: resultat };
+  }
+
+  // « الأستاذ أ، الأستاذ ب » → ['الأستاذ أ', 'الأستاذ ب'] (séparateurs ، , ; +)
+  function decouperWokala(texte) {
+    return String(texte == null ? '' : texte).split(/[،,;+]/).map(textePropre).filter(Boolean);
+  }
+
+  // Procurations sans classeur (fonction pure, testée) : rangées dans l'ordre,
+  // à partir du dernier classeur existant, en respectant la capacité de chacun
+  // (un classeur plein → le numéro suivant, créé ensuite par assurerHawafez)
+  function placerSansHafza(nouvelles, existants) {
+    const hawafez = existants.hawafez || [];
+    const globale = existants.capacite || CAPACITE_PAR_DEFAUT;
+    const parNumero = new Map(hawafez.map(function (h) { return [String(h.numero), h]; }));
+    const comptes = {};
+    let max = 0;
+    existants.procurations.concat(nouvelles).forEach(function (p) {
+      if (!p.hafza) return;
+      comptes[p.hafza] = (comptes[p.hafza] || 0) + 1;
+      max = Math.max(max, parseInt(p.hafza, 10) || 0);
+    });
+    hawafez.forEach(function (h) { max = Math.max(max, parseInt(h.numero, 10) || 0); });
+    let h = Math.max(max, 1);
+    let places = 0;
+    nouvelles.forEach(function (p) {
+      if (p.hafza) return;
+      while ((comptes[h] || 0) >= capaciteDe(parNumero.get(String(h)) || null, globale)) h++;
+      p.hafza = String(h);
+      comptes[h] = (comptes[h] || 0) + 1;
+      places++;
+    });
+    return places;
   }
 
   // Applique l'analyse (fonction pure, testée) → nouvelles listes + compteurs.
@@ -2949,11 +3659,18 @@
       if (!r.procuration) return;
       const cle = cleProcuration(r.procuration);
       if (parCle[cle]) {
-        if (parCle[cle].clients.indexOf(idClient) === -1) parCle[cle].clients.push(idClient);
+        // Même procuration sur une autre ligne : un client de plus (avec sa صفة si différente), وكلاء réunis
+        const q = parCle[cle];
+        if (q.clients.indexOf(idClient) === -1) q.clients.push(idClient);
+        if (r.procuration.sifa && r.procuration.sifa !== q.sifa) {
+          q.sifatClients = Object.assign({}, q.sifatClients);
+          q.sifatClients[idClient] = r.procuration.sifa;
+        }
+        (r.procuration.wokala || []).forEach(function (w) { if (q.wokala.indexOf(w) === -1) q.wokala.push(w); });
         return;
       }
       if (r.doublonProcuration && choix === 'ignorer') return;
-      const p = Object.assign({ id: nouvelId('p'), annule: false }, r.procuration, { clients: [idClient] });
+      const p = Object.assign({ id: nouvelId('p'), annule: false }, r.procuration, { clients: [idClient], wokala: (r.procuration.wokala || []).slice() });
       // Numéro déjà pris dans le classeur (doublon ajouté quand même) : un numéro libre sera donné
       if (p.serie && places.has(p.hafza + '|' + p.serie)) p.serie = '';
       if (p.serie) places.add(p.hafza + '|' + p.serie);
@@ -2961,7 +3678,9 @@
       parCle[cle] = p;
       ajoutProcurations++;
     });
+    const nbPlaces = placerSansHafza(procurations, existants);
     return {
+      places: nbPlaces,
       clients: existants.clients.concat(clients), procurations: existants.procurations.concat(procurations),
       nouveauxClients: clients, nouvellesProcurations: procurations,
       ajoutClients: ajoutClients, ajoutProcurations: ajoutProcurations
@@ -3070,6 +3789,169 @@
     return promesseSheetJS;
   }
 
+  /* --- Fichiers Microsoft Access (.accdb / .mdb) ---------------------
+     Lus 100 % dans le navigateur par la librairie mdb-reader (rien n'est
+     envoyé). mdb-reader a besoin de « Buffer » (polyfill « buffer »),
+     posé en global avant de la charger. Deux sources essayées dans l'ordre. */
+  const SOURCES_MDB = [
+    { buffer: 'https://esm.sh/buffer@6.0.3', mdb: 'https://esm.sh/mdb-reader@3.2.2' },
+    { buffer: 'https://cdn.jsdelivr.net/npm/buffer@6.0.3/+esm', mdb: 'https://cdn.jsdelivr.net/npm/mdb-reader@3.2.2/+esm' }
+  ];
+  let promesseMdb = null;
+
+  function chargerMdbReader() {
+    if (promesseMdb) return promesseMdb;
+    function essayer(i) {
+      const src = SOURCES_MDB[i];
+      return import(src.buffer).then(function (mb) {
+        const B = mb.Buffer || (mb.default && mb.default.Buffer);
+        if (!globalThis.Buffer && B) globalThis.Buffer = B;
+        return import(src.mdb);
+      }).then(function (m) {
+        let Lecteur = m.default;
+        if (Lecteur && typeof Lecteur !== 'function') Lecteur = Lecteur.default;
+        if (typeof Lecteur !== 'function' || !globalThis.Buffer) throw new Error('mdb');
+        return { Lecteur: Lecteur, Buffer: globalThis.Buffer };
+      }).catch(function (e) {
+        if (i + 1 < SOURCES_MDB.length) return essayer(i + 1);
+        throw new Error('mdb');
+      });
+    }
+    promesseMdb = essayer(0).catch(function (e) { promesseMdb = null; throw e; });
+    return promesseMdb;
+  }
+
+  // Valeur Access → cellule (dates en AAAA-MM-JJ, Oui/Non gardés en booléens)
+  function celluleAccess(v) {
+    if (v == null) return '';
+    if (v instanceof Date) {
+      if (isNaN(v)) return '';
+      const deux = function (n) { return String(n).padStart(2, '0'); };
+      // mdb-reader donne la date « murale » en UTC
+      return v.getUTCFullYear() + '-' + deux(v.getUTCMonth() + 1) + '-' + deux(v.getUTCDate());
+    }
+    if (typeof v === 'boolean' || typeof v === 'number' || typeof v === 'string') return v;
+    if (typeof v === 'bigint') return Number(v);
+    return '';   // pièces jointes, objets OLE… ignorés
+  }
+
+  // Tables d'une base Access (fonction pure sur un lecteur, testée avec un faux lecteur)
+  // → { tables: [{ nom, colonnes, nbLignes, score }], liees: [{ nom, fichier }] }
+  function decrireBaseAccess(lecteur) {
+    const tables = lecteur.getTableNames().map(function (nom) {
+      const t = lecteur.getTable(nom);
+      const colonnes = t.getColumnNames();
+      const reconnues = colonnes.filter(function (c) { return reconnaitreColonne(c); }).length;
+      return { nom: nom, colonnes: colonnes, nbLignes: t.rowCount, score: reconnues };
+    });
+    let liees = [];
+    try {
+      liees = lecteur.getTableNames({ normalTables: false, systemTables: false, linkedTables: true })
+        .map(function (nom) { return { nom: nom, fichier: '' }; });
+    } catch (e) { liees = []; }
+    if (liees.length) {
+      // Chemin du fichier de données : table système MSysObjects (Type 6 = table liée Access)
+      try {
+        lecteur.getTable('MSysObjects').getData().forEach(function (o) {
+          if (o.Type !== 6 && o.Type !== 4) return;
+          liees.forEach(function (l) { if (l.nom === o.Name && o.Database) l.fichier = String(o.Database); });
+        });
+      } catch (e) { /* sans MSysObjects : pas de nom de fichier */ }
+    }
+    return { tables: tables, liees: liees };
+  }
+
+  // Meilleure table : la plus de colonnes reconnues, puis la plus de lignes
+  function meilleureTableAccess(tables) {
+    let meilleure = 0;
+    tables.forEach(function (t, i) {
+      const m = tables[meilleure];
+      if (t.score > m.score || (t.score === m.score && t.nbLignes > m.nbLignes)) meilleure = i;
+    });
+    return meilleure;
+  }
+
+  // Nom du fichier de données à partir de son chemin « C:\Cabinet\registre_be.accdb »
+  function nomFichierDonnees(liees) {
+    const chemin = (liees.find(function (l) { return l.fichier; }) || {}).fichier || '';
+    return chemin.split(/[\\\/]/).pop();
+  }
+
+  // Une table Access → lignes brutes (en-têtes + valeurs), comme une feuille Excel
+  function lignesTableAccess(table) {
+    const colonnes = table.getColumnNames();
+    return [colonnes].concat(table.getData().map(function (r) {
+      return colonnes.map(function (c) { return celluleAccess(r[c]); });
+    }));
+  }
+
+  const ea = {
+    zone: document.getElementById('choix-table-access'),
+    liste: document.getElementById('table-access'),
+    ok: document.getElementById('btn-table-access'),
+    annuler: document.getElementById('btn-annuler-table-access')
+  };
+  let accessEnCours = null;   // { lecteur, tables, nom }
+
+  function fermerChoixTable() {
+    accessEnCours = null;
+    ea.zone.hidden = true;
+  }
+
+  function importerTableAccess(index) {
+    const a = accessEnCours;
+    const t = a.tables[index];
+    fermerChoixTable();
+    preparerVerification(lignesTableAccess(a.lecteur.getTable(t.nom)), a.nom + ' · جدول «' + t.nom + '»');
+  }
+
+  function lireFichierAccess(fichier, nom) {
+    statutImport('بنقرا ملف Access على جهازك…');
+    return Promise.all([chargerMdbReader(), fichier.arrayBuffer()]).catch(function () {
+      throw new Error('mdb-reseau');
+    }).then(function (r) {
+      let lecteur, base;
+      try {
+        lecteur = new r[0].Lecteur(r[0].Buffer.from(r[1]));
+        base = decrireBaseAccess(lecteur);
+      } catch (e) {
+        throw new Error('mdb-lecture');
+      }
+      const tables = base.tables.filter(function (t) { return t.nbLignes > 0; });
+      if (!tables.length) {
+        if (base.liees.length) {
+          // Fichier « front-end » : formulaires + tables liées vers un fichier de données
+          const donnees = nomFichierDonnees(base.liees);
+          statutImport('الملف ده فيه الشاشات بس، والبيانات نفسها محفوظة في ملف تاني' +
+            (donnees ? ' اسمه «' + donnees + '»' : ' (غالبًا اسمه بينتهي بـ _be)') +
+            '. اختار ملف البيانات ده بدل ده، أو صدّر الجدول Excel (شوف الشرح تحت).', true);
+        } else {
+          statutImport('مفيش جداول فيها بيانات في الملف ده.', true);
+        }
+        return;
+      }
+      accessEnCours = { lecteur: lecteur, tables: tables, nom: nom };
+      if (tables.length === 1) { importerTableAccess(0); return; }
+      // Plusieurs tables : choix (la plus probable présélectionnée)
+      ea.liste.textContent = '';
+      tables.forEach(function (t, i) {
+        ea.liste.appendChild(new Option(t.nom + ' (' + nombreLisible(t.nbLignes) + ' سطر)', String(i)));
+      });
+      ea.liste.value = String(meilleureTableAccess(tables));
+      ei.statut.hidden = true;
+      ea.zone.hidden = false;
+      ea.liste.focus();
+    });
+  }
+
+  ea.ok.addEventListener('click', function () {
+    if (accessEnCours) importerTableAccess(+ea.liste.value || 0);
+  });
+  ea.annuler.addEventListener('click', function () {
+    fermerChoixTable();
+    ei.btnImporter.focus();
+  });
+
   // Prépare l'écran de vérification à partir de lignes brutes
   function preparerVerification(lignesBrutes, source) {
     const lignes = lignesNonVides(lignesBrutes);
@@ -3140,6 +4022,7 @@
     puce(nombreLisible(a.nbClients) + ' موكل جديد');
     puce(nombreLisible(a.nbProcurations) + ' توكيل جديد');
     if (a.nbDoublons) puce(nombreLisible(a.nbDoublons) + ' مكرر', 'is-neutre');
+    if (a.nbSansHafza) puce(nombreLisible(a.nbSansHafza) + ' توكيل من غير حافظة: هيتحطوا لوحدهم في الحوافظ', 'is-neutre');
     if (a.nbErreurs) puce(nombreLisible(a.nbErreurs) + ' سطر فيه أخطاء', 'is-erreur');
 
     // Tableau d'aperçu : une liste déroulante par colonne + 10 premières lignes
@@ -3250,6 +4133,11 @@
       if (e[0] === 'procurations') {
         if (e[1].type) e[1].type = memoriserType(e[1].type);
         if (e[1].bureau) e[1].bureau = memoriserBureau(e[1].bureau);
+        if (e[1].sifa) e[1].sifa = memoriser('sifa', e[1].sifa);
+        if (e[1].sifatClients) {
+          Object.keys(e[1].sifatClients).forEach(function (id) { e[1].sifatClients[id] = memoriser('sifa', e[1].sifatClients[id]); });
+        }
+        e[1].wokala = (e[1].wokala || []).map(function (w) { return memoriser('wakil', w); });
       }
       mettreElement(e[0], e[1]);
     }, function (fait, total) {
@@ -3283,8 +4171,9 @@
         preparerVerification(decouperDelimite(texte, sep), nom);
       });
     }
+    if (extension === 'accdb' || extension === 'mdb') return lireFichierAccess(fichier, nom);
     if (extension !== 'xlsx' && extension !== 'xls') {
-      statutImport('الملف لازم يكون Excel (xlsx أو xls) أو CSV.', true);
+      statutImport('الملف لازم يكون Excel (xlsx أو xls) أو CSV أو Access (accdb أو mdb).', true);
       return Promise.resolve();
     }
     statutImport('بنقرا الملف…');
@@ -3306,10 +4195,16 @@
   ei.fichier.addEventListener('change', function () {
     const fichier = ei.fichier.files && ei.fichier.files[0];
     if (!fichier) return;
+    fermerChoixTable();
     lireFichier(fichier).catch(function (e) {
-      statutImport(e && e.message === 'réseau'
+      const m = e && e.message;
+      statutImport(m === 'réseau'
         ? 'محتاجين نت أول مرة عشان نقرا ملفات Excel. جرّب تاني، أو احفظ الملف CSV.'
-        : 'ما قدرناش نقرا الملف ده. اتأكد إنه Excel أو CSV.', true);
+        : m === 'mdb-reseau'
+          ? 'ما قدرناش نحمّل أداة قراية ملفات Access (محتاجة نت). جرّب تاني، أو صدّر الجدول Excel (شوف الشرح تحت).'
+          : m === 'mdb-lecture'
+            ? 'ما قدرناش نقرا ملف Access ده (ممكن يكون عليه باسورد أو تالف). صدّر الجدول Excel (شوف الشرح تحت) واستورده.'
+            : 'ما قدرناش نقرا الملف ده. اتأكد إنه Excel أو CSV أو Access.', true);
     });
   });
 
@@ -3317,11 +4212,18 @@
   ei.btnModele.addEventListener('click', function () {
     statutImport('بنجهّز النموذج…');
     chargerSheetJS().then(function (XLSX) {
-      const lignes = [
-        CHAMPS_IMPORT.map(function (c) { return c.libelle; }),
-        ['فلان الفلاني', 'شارع ١٠، سموحة، الإسكندرية', '01000000000', '', '1001', 'أ', '2026', '12/01/2026', 'عام قضايا', 'سيدي جابر', '1', '1', 'مثال، امسح السطر ده'],
-        ['علان العلاني', 'شارع ٢٥، ميامي، الإسكندرية', '', '', '457', 'ب', '2025', '03/06/2025', 'خاص', 'المنشية', '1', '2', 'مثال، امسح السطر ده']
+      // Lignes construites par clé de champ (l'ordre suit CHAMPS_IMPORT) ; noms inventés
+      const exemples = [
+        { nom: 'فلان الفلاني', adresse: 'شارع ١٠، سموحة، الإسكندرية', mobile: '01000000000', numero: '1001', lettre: 'أ', annee: '2026',
+          date: '12/01/2026', type: 'عام قضايا', bureau: 'سيدي جابر', wokala: 'الأستاذ ترتان الترتاني', sifa: 'عن نفسه', nosakh: '1',
+          hafza: '1', serie: '1', notes: 'مثال، امسح السطر ده' },
+        { nom: 'علان العلاني', adresse: 'شارع ٢٥، ميامي، الإسكندرية', numero: '457', lettre: 'ب', annee: '2025',
+          date: '03/06/2025', type: 'خاص', bureau: 'المنشية', wokala: 'الأستاذ ترتان الترتاني، الأستاذة فلانة', sifa: 'بصفته', nosakh: '2',
+          hafza: '1', serie: '2', notes: 'مثال، امسح السطر ده' }
       ];
+      const lignes = [CHAMPS_IMPORT.map(function (c) { return c.libelle; })].concat(exemples.map(function (e) {
+        return CHAMPS_IMPORT.map(function (c) { return e[c.cle] || ''; });
+      }));
       const feuille = XLSX.utils.aoa_to_sheet(lignes);
       feuille['!cols'] = CHAMPS_IMPORT.map(function (c) { return { wch: c.cle === 'adresse' || c.cle === 'notes' ? 28 : 16 }; });
       const classeur = XLSX.utils.book_new();
@@ -3481,7 +4383,7 @@
     // Homonymes
     const C2 = C.concat([{ id: 'c4', nom: 'فلان الفلانى', adresse: 'العطارين', carte: '29001010123456', mobile: '' }]);
     verifier('Homonymes trouvés malgré ى / ي', clientsDuMemeNom('فلان الفلاني', C2, 'c1').map(function (c) { return c.id; }), ['c4']);
-    verifier('Libellé : nom + carte', libelleClient(C2[3]), 'فلان الفلانى · بطاقة ٢٩٠٠١٠١٠١٢٣٤٥٦');
+    verifier('Libellé : nom + carte', libelleClient(C2[3]), 'فلان الفلانى · الرقم القومي ٢٩٠٠١٠١٠١٢٣٤٥٦');
     verifier('Libellé : nom + téléphone', libelleClient({ nom: 'علان', mobile: '01000000001' }), 'علان · ٠١٠٠٠٠٠٠٠٠١');
 
     // Reconnaissance des colonnes (arabe, variantes, anglais)
@@ -3507,7 +4409,7 @@
     verifier('Date impossible refusée', lireDate('31/02/2026'), false);
     verifier('Téléphone lu comme nombre : 0 rajouté', mobileImporte(1000000001), '01000000001');
     const a2 = analyserImport([['', '', '', '', '77', 'ج', '2026', '', '', '', '3', ''], ['زيد', '', '', '123', '', '', '', '', '', '', '', '']], corr, vide);
-    verifier('Import : lignes en erreur avec la raison', a2.lignes.map(function (r) { return r.erreurs; }), [['اسم الموكل ناقص'], ['رقم البطاقة لازم ١٤ رقم']]);
+    verifier('Import : lignes en erreur avec la raison', a2.lignes.map(function (r) { return r.erreurs; }), [['اسم الموكل ناقص'], ['الرقم القومي لازم ١٤ رقم']]);
 
     // Doublons
     const existants = { clients: C2, procurations: P };
@@ -3639,6 +4541,95 @@
     verifier('Index : client supprimé plus trouvé', rechercherIndex('عمراوي', IM).clients.length, 0);
     verifier('Import par tables : doublon détecté sur 300 procurations', analyserImport([['زيد', '', '', '', '70005', 'م', '2020', '', '', 'محطة الرمل', '40', '']], corr, { clients: CG, procurations: PG }).nbDoublons, 1);
 
+    // --- Mission 12 : الرقم القومي, الوكيل / الصفة / عدد النسخ, Access, pièces jointes ---
+    verifier('Libellé client : « الرقم القومي »', libelleClient({ nom: 'فلان', carte: '29001011234567' }), 'فلان · الرقم القومي ٢٩٠٠١٠١١٢٣٤٥٦٧');
+    verifier('Ancien en-tête « رقم البطاقة » → الرقم القومي', reconnaitreColonne('رقم البطاقة'), 'carte');
+    verifier('En-tête « الرقم القومي »', reconnaitreColonne('الرقم القومي'), 'carte');
+    const ENTETES_ACCESS = ['مسلسل', 'الموكل', 'الوكيل', 'رقم التوكيل', 'حرف', 'السنة', 'مكتب التوثيق', 'نوع التوكيل', 'النسخ', 'عن نفسه/بصفته'];
+    const corrAccess = correspondanceEntetes(ENTETES_ACCESS);
+    verifier('En-têtes Access reconnus automatiquement', corrAccess, ['serie', 'nom', 'wokala', 'numero', 'lettre', 'annee', 'bureau', 'type', 'nosakh', 'sifa']);
+    verifier('Case Oui/Non « عن نفسه » → الصفة', reconnaitreColonne('عن نفسه'), 'sifa');
+    verifier('Découpage des وكلاء', decouperWokala(' الأستاذ أ، الأستاذ ب ,  ; الأستاذة ج + '), ['الأستاذ أ', 'الأستاذ ب', 'الأستاذة ج']);
+    const lignesAccess = [
+      ['1', 'فلان تجربة', 'الأستاذ تجربة', '1501', 'أ', '2019', 'سيدي جابر', 'عام قضايا', '2', 'عن نفسه'],
+      ['2', 'علان تجربة', 'الأستاذ تجربة، الأستاذة تانية', '1502', 'ب', '2020', 'المنشية', 'خاص', '', true],
+      ['3', 'فلان تجربة', 'الأستاذ تجربة', '1503', 'ج', '2021', 'محرم بك', 'عام', '0', false],
+      ['4', 'ترتان تجربة', '', '1502', 'ب', '2020', 'المنشية', 'خاص', '', 'وصي على قاصر']
+    ];
+    const aAcc = analyserImport(lignesAccess, corrAccess, { clients: [], procurations: [], hawafez: [], capacite: 100 });
+    verifier('Access : ligne 1 (وكيل، نسخ، صفة)', [aAcc.lignes[0].procuration.wokala, aAcc.lignes[0].procuration.nosakh, aAcc.lignes[0].procuration.sifa], [['الأستاذ تجربة'], 2, 'عن نفسه']);
+    verifier('Access : sans حافظة = pas une erreur, مسلسل gardé en note', [aAcc.lignes[0].erreurs, aAcc.lignes[0].procuration.hafza, aAcc.lignes[0].procuration.notes], [[], '', 'مسلسل: 1']);
+    verifier('Access : عدد النسخ vide → ١, Oui → عن نفسه', [aAcc.lignes[1].procuration.nosakh, aAcc.lignes[1].procuration.sifa], [1, 'عن نفسه']);
+    verifier('Access : عدد النسخ ٠ refusé, Non → بصفته', [aAcc.lignes[2].erreurs.length > 0, aAcc.lignes[2].procuration ? aAcc.lignes[2].procuration.sifa : 'بصفته'], [true, 'بصفته']);
+    verifier('Access : compteurs (même توكيل compté une fois)', [aAcc.nbProcurations, aAcc.nbSansHafza, aAcc.nbErreurs], [2, 2, 1]);
+    const rAcc = appliquerImport(aAcc, 'ignorer', { clients: [], procurations: [], hawafez: [], capacite: 100 });
+    const pAcc = rAcc.nouvellesProcurations;
+    verifier('Access : même توكيل sur 2 lignes = 2 موكلين', pAcc.filter(function (p) { return p.numero === '1502'; })[0].clients.length, 2);
+    verifier('Access : صفة propre au 2e موكل', Object.keys(pAcc[1].sifatClients || {}).map(function (id) { return pAcc[1].sifatClients[id]; }), ['وصي على قاصر']);
+    verifier('Access : rangées automatiquement dans la حافظة ١', pAcc.map(function (p) { return p.hafza; }), ['1', '1']);
+    verifier('Access : nombre rangé', rAcc.places, 2);
+    // Rangement : un classeur plein → le suivant, en partant du dernier classeur existant
+    const pleins = [];
+    for (let i = 0; i < 5; i++) pleins.push({ id: 'x' + i, hafza: '3', serie: String(i + 1) });
+    const aRanger = [{ hafza: '' }, { hafza: '' }, { hafza: '' }, { hafza: '' }];
+    placerSansHafza(aRanger, { procurations: pleins, hawafez: [{ id: 'h3', numero: '3', capacite: 6 }], capacite: 2 });
+    verifier('Rangement : capacité propre puis capacité globale', aRanger.map(function (p) { return p.hafza; }), ['3', '4', '4', '5']);
+    // Liste des وكلاء : champ tableau, migration sans doublon
+    verifier('Liste الوكيل : valeurs d\'un champ tableau, sans doublon', migrerListe([], [], [{ wokala: ['الأستاذ أ', 'الاستاذ أ'] }, { wokala: ['الأستاذ ب'] }], 'wokala', cleComparaison).liste, ['الأستاذ أ', 'الأستاذ ب']);
+    // Recherche de موكل dans le formulaire : homonymes distingués, début du الرقم القومي
+    const CH = [
+      { id: 'k1', nom: 'زيد تجربة', adresse: '', carte: '29001011234567', mobile: '' },
+      { id: 'k2', nom: 'زيد تجربه', adresse: '', carte: '', mobile: '01011112222' },
+      { id: 'k3', nom: 'عمرو تجربة', adresse: '', carte: '29105050000000', mobile: '' }
+    ];
+    const IH = creerIndex([], CH);
+    verifier('Choix du موكل : homonymes trouvés (ة = ه)', chercherClients('زيد تجربة', IH).liste.map(function (c) { return c.id; }).sort(), ['k1', 'k2']);
+    verifier('Choix du موكل : par le début du الرقم القومي', chercherClients('٢٩١٠٥', IH).liste.map(function (c) { return c.id; }), ['k3']);
+    verifier('Choix du موكل : déjà choisis exclus', chercherClients('زيد', IH, 30, ['k1']).liste.map(function (c) { return c.id; }), ['k2']);
+    verifier('Choix du موكل : limite et total', [chercherClients('تجربة', IH, 1).liste.length, chercherClients('تجربة', IH, 1).total], [1, 3]);
+    verifier('Choix du موكل : détails (الرقم القومي / موبايل)', [detailsClient(CH[0]), detailsClient(CH[1])], ['الرقم القومي ٢٩٠٠١٠١١٢٣٤٥٦٧', 'موبايل ٠١٠١١١١٢٢٢٢']);
+    // Filtres الوكيل / الصفة
+    const PF = [
+      { id: 'f1', wokala: ['الأستاذ أ'], sifa: 'عن نفسه' },
+      { id: 'f2', wokala: ['الاستاذ أ', 'الأستاذ ب'], sifa: 'بصفته' },
+      { id: 'f3', wokala: [], sifa: 'عن نفسه', sifatClients: { c1: 'وصي على قاصر' } }
+    ];
+    const idsF = function (l) { return l.map(function (p) { return p.id; }); };
+    verifier('Filtre الوكيل (أ = ا)', idsF(filtrerChamps(PF, { wakil: 'الأستاذ أ', sifa: '' })), ['f1', 'f2']);
+    verifier('Filtre الصفة', idsF(filtrerChamps(PF, { wakil: '', sifa: 'بصفته' })), ['f2']);
+    verifier('Filtre الصفة précisée sur un lien', idsF(filtrerChamps(PF, { wakil: '', sifa: 'وصي على قاصر' })), ['f3']);
+    verifier('Filtres combinés', idsF(filtrerChamps(PF, { wakil: 'الأستاذ أ', sifa: 'عن نفسه' })), ['f1']);
+    verifier('Carte : ligne الوكيل / الصفة / النسخ', ligneWakala({ wokala: ['الأستاذ أ', 'الأستاذ ب'], sifa: 'بصفته', nosakh: 3 }), 'الوكيل: الأستاذ أ، الأستاذ ب · الصفة: بصفته · عدد النسخ: ٣');
+    // Pièces jointes : type, taille, réduction des photos
+    verifier('Pièce : PDF accepté', erreurTypePiece('توكيل.pdf', 'application/pdf'), '');
+    verifier('Pièce : photo acceptée (type vide, extension)', erreurTypePiece('IMG_1.HEIC', ''), '');
+    verifier('Pièce : Word refusé', erreurTypePiece('ملف.docx', 'application/msword') !== '', true);
+    verifier('Pièce : 10 Mo acceptés, au-delà refusé', [erreurTaillePiece('a', LIMITE_PIECE), erreurTaillePiece('a', LIMITE_PIECE + 1) !== ''], ['', true]);
+    verifier('Pièce : tailles lisibles', [tailleLisible(500), tailleLisible(1536 * 1024), tailleLisible(3 * 1024 * 1024 * 1024)], ['١ كيلو', '١٫٥ ميجا', '٣ جيجا']);
+    verifier('Photo réduite : proportions gardées', [dimensionsReduites(4000, 3000, 2000), dimensionsReduites(1000, 3000, 2000), dimensionsReduites(800, 600, 2000)], [{ l: 2000, h: 1500 }, { l: 667, h: 2000 }, { l: 800, h: 600 }]);
+    verifier('Compte de fichiers', [compteFichiers(1), compteFichiers(2), compteFichiers(5), compteFichiers(11)], ['ملف', 'ملفين', '٥ ملفات', '١١ ملف']);
+    // Lecture Access : faux lecteur (même interface que mdb-reader)
+    function fauxLecteur(tables, liees, sys) {
+      return {
+        getTableNames: function (o) { return o && o.linkedTables ? liees : Object.keys(tables); },
+        getTable: function (n) {
+          if (n === 'MSysObjects') return { getData: function () { return sys; } };
+          const t = tables[n];
+          return { rowCount: t.length, getColumnNames: function () { return t.length ? Object.keys(t[0]) : []; }, getData: function () { return t; } };
+        }
+      };
+    }
+    const lecteur = fauxLecteur({
+      'ملاحظات': [{ 'نص': 'أ' }, { 'نص': 'ب' }, { 'نص': 'ج' }],
+      'التوكيلات': [{ 'الموكل': 'فلان تجربة', 'رقم التوكيل': 12, 'التاريخ': new Date(Date.UTC(2018, 2, 15)), 'عن نفسه': true, 'صورة': { x: 1 } }]
+    }, [], []);
+    const baseAcc = decrireBaseAccess(lecteur);
+    verifier('Access : tables et lignes', baseAcc.tables.map(function (t) { return t.nom + ':' + t.nbLignes; }), ['ملاحظات:3', 'التوكيلات:1']);
+    verifier('Access : table la plus probable choisie', baseAcc.tables[meilleureTableAccess(baseAcc.tables)].nom, 'التوكيلات');
+    verifier('Access : conversion (date, Oui/Non, objet ignoré)', lignesTableAccess(lecteur.getTable('التوكيلات')), [['الموكل', 'رقم التوكيل', 'التاريخ', 'عن نفسه', 'صورة'], ['فلان تجربة', 12, '2018-03-15', true, '']]);
+    const front = decrireBaseAccess(fauxLecteur({}, ['التوكيلات'], [{ Name: 'التوكيلات', Type: 6, Database: 'C:\\Cabinet\\registre_be.accdb' }]));
+    verifier('Access : fichier « front-end » détecté', [front.tables.length, front.liees.length, nomFichierDonnees(front.liees)], [0, 1, 'registre_be.accdb']);
+
     // --- Tests asynchrones : debounce, migration localStorage → IndexedDB ---
     function attendre(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
     let appels = 0;
@@ -3704,7 +4695,33 @@
       verifier('Migration : IndexedDB disponible', String(e), 'ok');
     });
 
-    return Promise.all([testDebounce, testMigration]).then(function () {
+    // Photo de plus de 1 Mo (bruit, peu compressible en PNG) → JPEG plus léger, 2000 px max
+    const testPhoto = new Promise(function (ok) {
+      const c = document.createElement('canvas');
+      c.width = 2600; c.height = 1200;
+      const ctx = c.getContext('2d');
+      const img = ctx.createImageData(c.width, c.height);
+      for (let i = 0; i < img.data.length; i++) img.data[i] = (i * 2654435761 >>> 0) % 251;
+      ctx.putImageData(img, 0, 0);
+      c.toBlob(ok, 'image/png');
+    }).then(function (png) {
+      const f = new File([png], 'صورة توكيل.png', { type: 'image/png' });
+      return compresserImage(f).then(function (r) {
+        return new Promise(function (ok) {
+          const im = new Image();
+          im.onload = function () { ok([f.size > SEUIL_COMPRESSION, r.type, r.name, r.size < f.size, im.naturalWidth]); };
+          im.onerror = function () { ok(['image illisible']); };
+          im.src = URL.createObjectURL(r);
+        });
+      });
+    }).then(function (v) {
+      verifier('Photo > 1 Mo réduite (JPEG, 2000 px, plus légère)', v, [true, 'image/jpeg', 'صورة توكيل.jpg', true, 2000]);
+      return compresserImage(new File(['x'], 'petite.png', { type: 'image/png' }));
+    }).then(function (r) {
+      verifier('Petite photo gardée telle quelle', r.name, 'petite.png');
+    });
+
+    return Promise.all([testDebounce, testMigration, testPhoto]).then(function () {
       let echecs = 0;
       cas.forEach(function (c) {
         if (c.ok) console.log('✓ ' + c.nom);
@@ -3741,6 +4758,7 @@
   function rafraichir(idNouveau) {
     compter('compte-tawkilat', lireProcurations().length);
     compter('compte-mowakelin', lireClients().length);
+    remplirFiltresChamps();
     afficherProcurations(idNouveau);
     afficherClients();
     if (idFiche) remplirFiche();
