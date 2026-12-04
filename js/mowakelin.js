@@ -202,6 +202,7 @@
       document.getElementById(o.getAttribute('aria-controls')).hidden = !actif;
     });
     if (donnerFocus) onglet.focus();
+    majDefile();
   }
 
   onglets.forEach(function (onglet, i) {
@@ -2917,7 +2918,77 @@
     afficherRecherche();
   }
 
+  /* ---------------------------------------------------------
+     Défilement rapide : « روح لآخر القايمة » / « ارجع لفوق »
+     ---------------------------------------------------------
+     Affichés seulement si la liste de l'onglet actif est plus haute
+     que l'écran ; la flèche du bas disparaît en bas de la liste,
+     celle du haut quand la barre de recherche est déjà visible.
+     --------------------------------------------------------- */
+
+  const ed = {
+    haut: document.getElementById('defile-haut'),
+    bas: document.getElementById('defile-bas'),
+    recherche: document.querySelector('.recherche')
+  };
+  const MARGE_BAS = 96;   // la fin de la liste reste au-dessus des boutons flottants
+
+  // Liste de l'onglet actif (fiche du client si elle est ouverte)
+  function listeActive() {
+    const panneau = document.querySelector('[role="tabpanel"]:not([hidden])');
+    if (!panneau) return null;
+    if (panneau.id === 'panneau-mowakelin') {
+      const fiche = document.getElementById('fiche-client');
+      return fiche.hidden ? document.getElementById('liste-mowakelin') : fiche;
+    }
+    return panneau.id === 'panneau-hawafez' ? document.getElementById('liste-hawafez') : document.getElementById('liste-tawkilat');
+  }
+
+  function majDefile() {
+    const liste = listeActive();
+    const longue = !!liste && liste.offsetHeight > window.innerHeight;
+    const hauteurEntete = (document.querySelector('.site-header') || {}).offsetHeight || 0;
+    ed.bas.hidden = !longue || liste.getBoundingClientRect().bottom <= window.innerHeight - MARGE_BAS + 8;
+    ed.haut.hidden = !longue || ed.recherche.getBoundingClientRect().top >= hauteurEntete - 2;
+    // Jamais par-dessus le bouton « + إضافة … » de l'onglet actif : la flèche qui le chevauche se cache un instant
+    const panneau = document.querySelector('[role="tabpanel"]:not([hidden])');
+    const ajout = panneau && panneau.querySelector('.panneau-entete .btn');
+    if (!ajout) return;
+    const a = ajout.getBoundingClientRect();
+    [ed.bas, ed.haut].forEach(function (b) {
+      if (b.hidden) return;
+      const r = b.getBoundingClientRect();
+      if (r.left < a.right && r.right > a.left && r.top < a.bottom && r.bottom > a.top) b.hidden = true;
+    });
+  }
+
+  function douceur() {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+  }
+
+  ed.bas.addEventListener('click', function () {
+    const liste = listeActive();
+    if (!liste) return;
+    window.scrollTo({ top: window.scrollY + liste.getBoundingClientRect().bottom - window.innerHeight + MARGE_BAS, behavior: douceur() });
+  });
+  ed.haut.addEventListener('click', function () {
+    // Sous l'en-tête (scroll-padding-top) ; pas de focus sur le champ : le clavier du téléphone s'ouvrirait
+    ed.recherche.scrollIntoView({ behavior: douceur(), block: 'start' });
+  });
+
+  let majPrevue = false;
+  function majDefilePlusTard() {
+    if (majPrevue) return;
+    majPrevue = true;
+    requestAnimationFrame(function () { majPrevue = false; majDefile(); });
+  }
+  window.addEventListener('scroll', majDefilePlusTard, { passive: true });
+  window.addEventListener('resize', majDefilePlusTard);
+  // Formulaires ouverts, classeurs dépliés, fiche client… : la hauteur change
+  if (window.ResizeObserver) new ResizeObserver(majDefilePlusTard).observe(document.querySelector('main'));
+
   rafraichir();
+  majDefile();
 
   // mowakelin.html?tests : lance les tests (résultat dans la console)
   if (/(?:^\?|&)tests(?:&|=|$)/.test(location.search)) tester();

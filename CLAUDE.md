@@ -63,7 +63,7 @@ puis les 3 favicons, `<link rel="manifest">`, `apple-mobile-web-app-capable`, `m
 ce bloc, le bouton `.install-btn` de l'en-tête et le lien « الخصوصية » du pied de page, et s'ajoute à `FICHIERS` dans sw.js.
 
 **Service worker** : à CHAQUE modification d'un fichier du site, incrémenter `VERSION` dans `sw.js`
-(actuellement `galsa-v4` → `galsa-v5`…), sinon les téléphones gardent l'ancienne version des CSS/JS en cache.
+(actuellement `galsa-v5` → `galsa-v6`…), sinon les téléphones gardent l'ancienne version des CSS/JS en cache.
 Les envois Formspree (POST) ne passent jamais par le cache. Les service workers ne marchent pas en `file://` :
 tester avec un petit serveur local dans un sous-dossier `/galsa/`.
 

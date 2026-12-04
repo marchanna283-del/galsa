@@ -336,6 +336,37 @@
       .grille-2 { grid-template-columns: 1fr 1fr; }
       .outils-boutons { flex-direction: row; flex-wrap: wrap; }
     }
+    /* Boutons flottants de défilement rapide : bas de l'écran, côté gauche (fin de ligne en RTL) */
+    .defile {
+      position: fixed;
+      inset-inline-end: var(--space-4);
+      inset-block-end: calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
+      z-index: 40;
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2);
+      pointer-events: none;
+    }
+    .defile-btn {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 48px;
+      height: 48px;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background-color: var(--color-primary);
+      color: var(--color-on-primary);
+      box-shadow: var(--shadow-accent), var(--shadow-md);
+      cursor: pointer;
+      transition: background-color var(--transition);
+    }
+    .defile-btn[hidden] { display: none; }
+    .defile-btn:hover { background-color: var(--color-primary-hover); }
+    .defile-btn:focus-visible { outline: none; box-shadow: var(--ring), var(--shadow-md); }
+    .defile-btn .icon { width: 1.4rem; height: 1.4rem; }
   </style>
 </head>
 <body>
@@ -777,6 +808,17 @@
     </section>
 
   </main>
+
+  <!-- Défilement rapide (côté gauche en RTL, loin du pouce droit) : affiché par mowakelin.js
+       seulement si la liste de l'onglet actif dépasse la hauteur de l'écran -->
+  <div class="defile" id="defile">
+    <button type="button" class="defile-btn" id="defile-haut" aria-label="ارجع لفوق" title="ارجع لفوق" hidden>
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+    </button>
+    <button type="button" class="defile-btn" id="defile-bas" aria-label="روح لآخر القايمة" title="روح لآخر القايمة" hidden>
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg>
+    </button>
+  </div>
 
   <!-- Pied de page fin (styles communs dans style.css) -->
   <footer class="site-footer">
