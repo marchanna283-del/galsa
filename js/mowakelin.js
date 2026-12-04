@@ -26,6 +26,8 @@
   11. Import Excel / CSV (SheetJS depuis cdnjs) : colonnes reconnues,
       écran de vérification, doublons, modèle .xlsx à télécharger.
   12. Coller une liste (tabulations, CSV, « - », « , », « ، »).
+  13. Grande échelle : listes par lots de 50, index de recherche et tables
+      de correspondance en mémoire ; mesure cachée : mowakelin.html?perf.
 
    Aucune donnée ne quitte le téléphone. Le dépôt est public :
    uniquement des données FICTIVES dans ce fichier.
@@ -986,10 +988,11 @@
   let filtre = 'tous';   // 'tous' | 'sari' (en vigueur) | 'malghi' (annulées)
 
   // Plus récentes d'abord : année, puis numéro
+  function comparerProcurations(a, b) {
+    return (b.annee - a.annee) || (b.numero - a.numero) || String(a.lettre).localeCompare(String(b.lettre), 'ar');
+  }
   function trierProcurations(liste) {
-    return liste.slice().sort(function (a, b) {
-      return (b.annee - a.annee) || (b.numero - a.numero) || String(a.lettre).localeCompare(String(b.lettre), 'ar');
-    });
+    return liste.slice().sort(comparerProcurations);
   }
 
   function filtrer(liste, f) {
@@ -1088,7 +1091,7 @@
   let ordreProcurations = [];  // liste filtrée et triée en cours d'affichage
 
   function listeProcurationsAffichee() {
-    if (!LIENS.triProcurations) LIENS.triProcurations = trierProcurations(lireProcurations());
+    if (!LIENS.triProcurations) { LIENS.triProcurations = trierProcurations(lireProcurations()); LIENS.retouchesTri = 0; }
     const triees = filtrer(LIENS.triProcurations, filtre);
     if (!epingle) return triees;
     const p = trouverParId('procurations', epingle);
@@ -1355,7 +1358,7 @@
   }
 
   function afficherClients() {
-    if (!LIENS.triClients) LIENS.triClients = lireClients().slice().sort(function (a, b) { return triArabe(a.nom, b.nom); });
+    if (!LIENS.triClients) { LIENS.triClients = lireClients().slice().sort(comparerClients); LIENS.retouchesTri = 0; }
     ordreClients = LIENS.triClients;
     const n = Math.min(affiches.mowakelin, ordreClients.length);
     ec.liste.innerHTML = lotClients(0, n);
@@ -2114,8 +2117,27 @@
      + nombre d'annulées et ordres de tri gardés jusqu'au prochain changement. */
   const LIENS = {
     parClient: new Map(), parHafza: new Map(), parNom: new Map(), parCle: new Map(),
-    audiences: null, annulees: 0, triProcurations: null, triClients: null
+    audiences: null, annulees: 0, triProcurations: null, triClients: null, retouchesTri: 0
   };
+
+  // Ordre de tri gardé : un élément changé est retiré puis réinséré à sa place
+  // (recherche dichotomique) au lieu de tout retrier. Après beaucoup de
+  // changements d'un coup (import), on laisse le prochain affichage retrier.
+  function retoucherTri(cle, comparer, ancien, nouveau) {
+    const t = LIENS[cle];
+    if (!t) return;
+    if (++LIENS.retouchesTri > 300) { LIENS.triProcurations = null; LIENS.triClients = null; return; }
+    if (ancien) { const i = t.indexOf(ancien); if (i !== -1) t.splice(i, 1); }
+    if (!nouveau) return;
+    let bas = 0;
+    let haut = t.length;
+    while (bas < haut) {
+      const milieu = (bas + haut) >> 1;
+      if (comparer(t[milieu], nouveau) <= 0) bas = milieu + 1; else haut = milieu;
+    }
+    t.splice(bas, 0, nouveau);
+  }
+  function comparerClients(a, b) { return triArabe(a.nom, b.nom); }
 
   function ajouterDans(table, cle, id) {
     let e = table.get(cle);
@@ -2169,11 +2191,11 @@
     } else if (magasin === 'procurations') {
       if (ancien) lierProcuration(ancien, false);
       if (nouveau) lierProcuration(nouveau, true);
-      LIENS.triProcurations = null;
+      retoucherTri('triProcurations', comparerProcurations, ancien, nouveau);
     } else if (magasin === 'clients') {
       if (ancien) lierClient(ancien, false);
       if (nouveau) lierClient(nouveau, true);
-      LIENS.triClients = null;
+      retoucherTri('triClients', comparerClients, ancien, nouveau);
     }
   });
 
@@ -2272,10 +2294,16 @@
     }
   }
 
-  let INDEX = { procurations: new Map(), clients: new Map() };
+  // Construit après le premier affichage (ou à la première recherche) pour
+  // ne pas retarder le chargement ; ensuite tenu à jour élément par élément
+  let INDEX = null;
+  function indexRecherche() {
+    if (!INDEX) INDEX = creerIndex(D.procurations, D.clients);
+    return INDEX;
+  }
   surChangement.push(function (magasin, ancien, nouveau) {
-    if (magasin === 'tout') INDEX = creerIndex(D.procurations, D.clients);
-    else majIndex(INDEX, magasin, ancien, nouveau);
+    if (magasin === 'tout') INDEX = null;
+    else if (INDEX) majIndex(INDEX, magasin, ancien, nouveau);
   });
 
   function motCorrespond(mot, e) {
@@ -2308,11 +2336,11 @@
     index.procurations.forEach(function (e) {
       if (mots.every(function (m) { return motCorrespond(m, e); })) trouvees.push(e.p);
     });
-    // Clients : nom ; un nombre d'au moins 4 chiffres = début de la carte ou du téléphone
+    // Clients : nom ; un nombre d'au moins 4 chiffres peut aussi être le début de la carte ou du téléphone
     const clientsTrouves = [];
     index.clients.forEach(function (e) {
       const ok = mots.every(function (m) {
-        if (/^\d+$/.test(m)) return m.length >= 4 && (e.carte.indexOf(m) === 0 || e.mobile.indexOf(m) === 0 || e.nom.indexOf(m) !== -1);
+        if (/^\d+$/.test(m)) return e.nom.indexOf(m) !== -1 || (m.length >= 4 && (e.carte.indexOf(m) === 0 || e.mobile.indexOf(m) === 0));
         if (m.length === 1) return e.nom === m || e.nom.indexOf(m) === 0 || e.nom.indexOf(' ' + m) !== -1;
         return e.nom.indexOf(m) !== -1;
       });
@@ -2381,7 +2409,7 @@
   function afficherRecherche() {
     const requete = er.champ.value.trim();
     if (!requete) { er.bloc.hidden = true; er.liste.textContent = ''; resultats = []; derniereRequete = ''; return; }
-    const r = rechercherIndex(requete, INDEX);
+    const r = rechercherIndex(requete, indexRecherche());
     resultats = r.clients.map(function (c) { return { type: 'client', el: c }; })
       .concat(r.procurations.map(function (p) { return { type: 'procuration', el: p }; }));
     // Nouvelle recherche : premier lot ; même recherche (données modifiées) : on garde ce qui était affiché
@@ -3570,13 +3598,121 @@
     const r5 = appliquerImport(a5, 'ignorer', exS);
     verifier('Import : numéros après migration', migrerSeries(r5.procurations, exS.hawafez, 100).procurations.slice(4).map(function (p) { return p.hafza + '/' + p.serie + '/' + p.clients.length; }), ['7/3/2', '9/1/1']);
 
-    let echecs = 0;
-    cas.forEach(function (c) {
-      if (c.ok) console.log('✓ ' + c.nom);
-      else { echecs++; console.error('✗ ' + c.nom + '\n  obtenu ' + JSON.stringify(c.obtenu) + ', attendu ' + JSON.stringify(c.attendu)); }
+    // --- Grande échelle : recherche hors des 50 affichés, pagination, index ---
+    const CG = [];
+    const PG = [];
+    for (let i = 0; i < 300; i++) {
+      CG.push({ id: 'g' + i, nom: 'زيد تجربة ' + (i === 237 ? 'الأخير' : String(i)), adresse: '' });
+      PG.push({ id: 'q' + i, numero: String(70000 + i), lettre: 'م', annee: '2020', type: 'خاص', bureau: 'محطة الرمل', clients: ['g' + i], hafza: '40', serie: String(i + 1), annule: false });
+    }
+    const IG = creerIndex(PG, CG);
+    verifier('Recherche : client hors des 50 affichés (237e sur 300)', rechercherIndex('الاخير', IG).clients.map(function (c) { return c.id; }), ['g237']);
+    verifier('Recherche : sa procuration aussi', ids(rechercherIndex('الأخير', IG)), 'q237');
+    verifier('Recherche : toute la base (300 résultats, pas 50)', rechercherIndex('محطه الرمل', IG).procurations.length, 300);
+
+    const piedTest = document.createElement('div');
+    piedTest.innerHTML = '<p class="lot-compteur"></p><button class="lot-plus"></button>';
+    majPied(piedTest, 50, 10000);
+    verifier('Pagination : premier lot', [piedTest.querySelector('.lot-compteur').textContent, piedTest.querySelector('.lot-plus').textContent, piedTest.querySelector('.lot-plus').hidden],
+      ['ظاهر ٥٠ من ١٠٬٠٠٠', 'عرض المزيد (٥٠)', false]);
+    majPied(piedTest, 9980, 10000);
+    verifier('Pagination : dernier lot incomplet', piedTest.querySelector('.lot-plus').textContent, 'عرض المزيد (٢٠)');
+    majPied(piedTest, 10000, 10000);
+    verifier('Pagination : tout affiché, bouton caché', piedTest.querySelector('.lot-plus').hidden, true);
+    majPied(piedTest, 0, 0);
+    verifier('Pagination : liste vide, pied caché', piedTest.hidden, true);
+    majPied(piedTest, 50, 320, 'لقينا ');
+    verifier('Pagination : préfixe des résultats', piedTest.querySelector('.lot-compteur').textContent, 'لقينا ٥٠ من ٣٢٠');
+
+    const IM = creerIndex(P, C);
+    majIndex(IM, 'procurations', null, { id: 'p9', numero: '4321', lettre: 'ج', annee: '2026', type: 'خاص', bureau: 'العطارين', clients: ['c2'], hafza: '9', annule: false });
+    verifier('Index : procuration ajoutée trouvée', ids(rechercherIndex('4321', IM)), 'p9');
+    verifier('Index : ajoutée trouvée par le nom de son client (triées)', ids(rechercherIndex('علان', IM)), 'p9,p1');
+    majIndex(IM, 'procurations', IM.procurations.get('p9').p, null);
+    verifier('Index : procuration supprimée plus trouvée', ids(rechercherIndex('4321', IM)), '');
+    majIndex(IM, 'clients', null, { id: 'c7', nom: 'عمرو العمراوي', adresse: '' });
+    verifier('Index : client ajouté trouvé', rechercherIndex('عمراوى', IM).clients.map(function (c) { return c.id; }), ['c7']);
+    majIndex(IM, 'clients', C[2], Object.assign({}, C[2], { nom: 'بكر البكري' }));
+    verifier('Index : client renommé, ses procurations suivent', ids(rechercherIndex('البكري', IM)), 'p2,p3');
+    verifier('Index : ancien nom oublié', ids(rechercherIndex('ترتان', IM)), '');
+    majIndex(IM, 'clients', IM.clients.get('c7').c, null);
+    verifier('Index : client supprimé plus trouvé', rechercherIndex('عمراوي', IM).clients.length, 0);
+    verifier('Import par tables : doublon détecté sur 300 procurations', analyserImport([['زيد', '', '', '', '70005', 'م', '2020', '', '', 'محطة الرمل', '40', '']], corr, { clients: CG, procurations: PG }).nbDoublons, 1);
+
+    // --- Tests asynchrones : debounce, migration localStorage → IndexedDB ---
+    function attendre(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
+    let appels = 0;
+    const f = retarder(function () { appels++; }, 40);
+    f(); f(); f();
+    const testDebounce = attendre(15).then(function () {
+      verifier('Debounce : rien avant le délai', appels, 0);
+      f();   // nouvelle frappe : le délai repart
+      return attendre(25);
+    }).then(function () {
+      verifier('Debounce : le délai repart à chaque frappe', appels, 0);
+      return attendre(60);
+    }).then(function () {
+      verifier('Debounce : une seule recherche après la dernière frappe', appels, 1);
+      verifier('Délai de recherche = 300 ms', DELAI_RECHERCHE, 300);
     });
-    console.log(echecs ? echecs + ' test(s) en échec sur ' + cas.length : 'Tous les tests passent (' + cas.length + ')');
-    return echecs === 0;
+
+    // Faux stockage (anciennes clés), base de test séparée : la vraie base n'est pas touchée
+    function fauxStockage(valeurs) {
+      const m = new Map(Object.keys(valeurs).map(function (k) { return [k, valeurs[k]]; }));
+      return {
+        getItem: function (k) { return m.has(k) ? m.get(k) : null; },
+        setItem: function (k, v) { m.set(k, String(v)); },
+        removeItem: function (k) { m.delete(k); },
+        cles: function () { return Array.from(m.keys()).sort(); }
+      };
+    }
+    const BASE_TEST = 'galsa-test-migration';
+    const anciensClients = [];
+    const anciennesProcurations = [];
+    for (let i = 0; i < 120; i++) anciensClients.push({ id: 'm' + i, nom: 'علان تجربة ' + i, adresse: 'شارع ' + i, mobile: '', carte: '' });
+    for (let i = 0; i < 250; i++) anciennesProcurations.push({ id: 'n' + i, numero: String(900 + i), lettre: 'ر', annee: '2019', type: 'عام', bureau: 'المنشية', clients: ['m' + (i % 120)], hafza: String(1 + Math.floor(i / 100)), serie: String(1 + i % 100), annule: i % 7 === 0 });
+    const faux = fauxStockage({
+      'galsa-clients': JSON.stringify(anciensClients),
+      'galsa-procurations': JSON.stringify(anciennesProcurations),
+      'galsa-hawafez': JSON.stringify([{ id: 'h1', numero: '1', capacite: null, nom: '' }, { id: 'h2', numero: '2', capacite: 150, nom: 'دولاب' }, { id: 'h3', numero: '3', capacite: null, nom: '' }]),
+      'galsa-types-procuration': JSON.stringify(['توكيل بيع']),
+      'galsa-bureaux': JSON.stringify(['المنشية']),
+      'galsa-capacite-classeur': JSON.stringify(120),
+      'galsa_audiences': JSON.stringify([{ client: 'علان تجربة 1' }])
+    });
+    let dbTest = null;
+    const testMigration = supprimerBase(BASE_TEST).then(function () { return ouvrirBase(BASE_TEST); }).then(function (db) {
+      dbTest = db;
+      return migrerDepuisLocalStorage(db, faux);
+    }).then(function (r) {
+      verifier('Migration : nombres vérifiés', [r.migre, r.clients, r.procurations, r.hawafez], [true, 120, 250, 3]);
+      return Promise.all(MAGASINS.concat('reglages').map(function (m) { return lireMagasin(dbTest, m); }));
+    }).then(function (lus) {
+      verifier('Migration : aucun client perdu (contenu identique)', JSON.stringify(lus[0].slice().sort(function (a, b) { return +a.id.slice(1) - +b.id.slice(1); })), JSON.stringify(anciensClients));
+      verifier('Migration : aucune procuration perdue (contenu identique)', JSON.stringify(lus[1].slice().sort(function (a, b) { return +a.id.slice(1) - +b.id.slice(1); })), JSON.stringify(anciennesProcurations));
+      verifier('Migration : classeurs (capacité propre gardée)', lus[2].map(function (h) { return h.numero + ':' + h.capacite; }).sort(), ['1:null', '2:150', '3:null']);
+      const reglages = {};
+      lus[3].forEach(function (x) { reglages[x.cle] = x.valeur; });
+      verifier('Migration : types, bureaux, capacité', [reglages.types, reglages.bureaux, reglages.capacite], [['توكيل بيع'], ['المنشية'], 120]);
+      verifier('Migration : anciennes clés effacées, agenda gardé', faux.cles(), ['galsa_audiences']);
+      return migrerDepuisLocalStorage(dbTest, faux);
+    }).then(function (r) {
+      verifier('Migration : rien à refaire au chargement suivant', r.migre, false);
+      dbTest.close();
+      return supprimerBase(BASE_TEST);
+    }).catch(function (e) {
+      verifier('Migration : IndexedDB disponible', String(e), 'ok');
+    });
+
+    return Promise.all([testDebounce, testMigration]).then(function () {
+      let echecs = 0;
+      cas.forEach(function (c) {
+        if (c.ok) console.log('✓ ' + c.nom);
+        else { echecs++; console.error('✗ ' + c.nom + '\n  obtenu ' + JSON.stringify(c.obtenu) + ', attendu ' + JSON.stringify(c.attendu)); }
+      });
+      console.log(echecs ? echecs + ' test(s) en échec sur ' + cas.length : 'Tous les tests passent (' + cas.length + ')');
+      return echecs === 0;
+    });
   }
 
   window.galsaTesterMowakelin = tester;
@@ -3697,7 +3833,182 @@
   const principal = document.querySelector('main');
   principal.inert = true;
   principal.setAttribute('aria-busy', 'true');
-  window.galsaPret = chargerBase(NOM_BASE).then(function () {
+  /* ---------------------------------------------------------
+     13. Mesure de la vitesse (mowakelin.html?perf, caché)
+     ---------------------------------------------------------
+     « ولّد البيانات وقيس » : 10 000 clients et 30 000 procurations FICTIFS
+     écrits dans une base de test séparée (« galsa-perf »), puis la page est
+     rechargée sur cette base et mesure : chargement, première recherche, ajout
+     d'une procuration, ouverture d'un classeur, import de 10 000 lignes.
+     Résultats dans la page et dans window.galsaPerf. */
+  const MODE_PERF = /(?:^\?|&)perf(?:&|=|$)/.test(location.search);
+  const NOM_BASE_PERF = 'galsa-perf';
+  const CLE_PERF = 'galsa-perf-mesurer';   // sessionStorage : mesurer après le rechargement
+  const CIBLES_PERF = { chargement: 1500, recherche: 200, ajout: 100 };
+  const PRENOMS_PERF = ['فلان', 'علان', 'ترتان', 'زيد', 'عمرو', 'بكر', 'خالد', 'سعيد', 'كريم', 'هاني'];
+
+  // Données fictives écrites directement dans la base de test (une transaction)
+  function genererPerf(db, nbClients, nbProcurations) {
+    const tx = db.transaction(MAGASINS.concat('reglages'), 'readwrite');
+    MAGASINS.concat('reglages').forEach(function (m) { tx.objectStore(m).clear(); });
+    for (let i = 0; i < nbClients; i++) {
+      tx.objectStore('clients').put({ id: 'c' + String(i).padStart(6, '0'), nom: PRENOMS_PERF[i % 10] + ' تجربة ' + i, adresse: 'شارع ' + (i % 90), mobile: '', carte: '' });
+    }
+    for (let i = 0; i < nbProcurations; i++) {
+      tx.objectStore('procurations').put({
+        id: 'p' + String(i).padStart(6, '0'), numero: String(10000 + i), lettre: LETTRES[i % LETTRES.length], annee: String(2010 + i % 16),
+        date: '2025-01-01', type: TYPES_DE_BASE[i % TYPES_DE_BASE.length], bureau: 'مكتب توثيق تجربة ' + (i % 20),
+        clients: ['c' + String(i % nbClients).padStart(6, '0')], hafza: String(1 + Math.floor(i / 100)), serie: String(1 + i % 100),
+        notes: '', annule: i % 50 === 0
+      });
+    }
+    for (let h = 1; h <= Math.ceil(nbProcurations / 100); h++) tx.objectStore('hawafez').put({ id: 'h' + String(h).padStart(5, '0'), numero: String(h), capacite: null, nom: '' });
+    return finTransaction(tx);
+  }
+
+  function lireSession(cle) { try { return sessionStorage.getItem(cle); } catch (e) { return null; } }
+  function ecrireSession(cle, valeur) {
+    try { if (valeur === null) sessionStorage.removeItem(cle); else sessionStorage.setItem(cle, valeur); } catch (e) { /* mode privé */ }
+  }
+
+  const ep = {
+    bloc: document.getElementById('perf'),
+    bouton: document.getElementById('btn-perf'),
+    effacer: document.getElementById('btn-perf-effacer'),
+    statut: document.getElementById('perf-statut'),
+    tableau: document.getElementById('perf-tableau')
+  };
+
+  function statutPerf(texte) {
+    ep.statut.textContent = texte;
+    ep.statut.hidden = !texte;
+  }
+
+  // Une image affichée : le navigateur a fini de dessiner
+  function apresAffichage() {
+    return new Promise(function (ok) { requestAnimationFrame(function () { setTimeout(ok, 0); }); });
+  }
+
+  function chrono(fonction) {
+    const t = performance.now();
+    fonction();
+    return performance.now() - t;
+  }
+
+  // Les cinq mesures, sur la base de test chargée → { cle: millisecondes }
+  function mesurerPerf(chargement) {
+    const temps = { chargement: chargement };
+    // Index de recherche : construit juste après le premier affichage (chronométré à part)
+    INDEX = null;
+    temps.index = chrono(indexRecherche);
+    // Première recherche (sans le délai de frappe de 300 ms) : recherche + premier lot affiché
+    er.champ.value = 'كريم';   // 1 000 clients et 3 000 procurations à trouver
+    temps.recherche = chrono(afficherRecherche);
+    temps.resultats = resultats.length;
+    er.champ.value = '';
+    afficherRecherche();
+    // Ajout d'une procuration (même chemin que le formulaire) + rafraîchissement
+    const hafza = prochaineHafzaLibre('0', lireProcurations(), lireHawafez(), lireCapacite(), null);
+    temps.ajout = chrono(function () {
+      const p = { id: nouvelId('p'), numero: '999001', lettre: 'ق', annee: '2026', date: '2026-01-01', type: memoriserType('خاص'),
+        bureau: memoriserBureau('مكتب توثيق تجربة 1'), clients: ['c000001'], hafza: hafza.numero,
+        serie: prochainSerieLibre(hafza.numero, lireProcurations(), lireCapacite(), null), notes: '', annule: false };
+      if (!procurationDoublon(p, null)) mettreElement('procurations', p);
+      rafraichir(p.id);
+    });
+    // Ouverture d'un classeur plein (100 procurations)
+    activerOnglet(document.getElementById('onglet-hawafez'), false);
+    const bouton = eh.liste.querySelector('.hafza-bouton');
+    temps.classeur = bouton ? chrono(function () { bouton.click(); }) : 0;
+    if (bouton && bouton.getAttribute('aria-expanded') === 'true') bouton.click();
+    activerOnglet(document.getElementById('onglet-tawkilat'), false);
+    // Import de 10 000 lignes : analyse par paquets + écriture par paquets
+    const lignes = [];
+    for (let i = 0; i < 10000; i++) lignes.push(['مستورد تجربة ' + i, 'شارع ' + (i % 40), '', '', String(800000 + i), 'ب', '2024', '', 'خاص', 'مكتب توثيق تجربة 3', String(1000 + Math.floor(i / 100)), '']);
+    const corr = ['nom', 'adresse', 'mobile', 'carte', 'numero', 'lettre', 'annee', 'date', 'type', 'bureau', 'hafza', 'notes'];
+    const t0 = performance.now();
+    const existants = { clients: lireClients(), procurations: lireProcurations(), hawafez: lireHawafez(), capacite: lireCapacite() };
+    return analyserImportParPaquets(lignes, corr, existants, null).then(function (analyse) {
+      temps.importAnalyse = performance.now() - t0;
+      const r = appliquerImport(analyse, 'ignorer', existants);
+      const aEcrire = r.nouveauxClients.map(function (c) { return ['clients', c]; })
+        .concat(r.nouvellesProcurations.map(function (p) { return ['procurations', p]; }));
+      return parPaquets(aEcrire, function (e) { mettreElement(e[0], e[1]); }, null);
+    }).then(function () {
+      assurerCoherence();
+      rafraichir();
+      temps.import = performance.now() - t0;
+      return attendreEcritures();
+    }).then(function () { return temps; });
+  }
+
+  function afficherPerf(temps) {
+    const lignes = [
+      ['تحميل الصفحة (١٠٬٠٠٠ موكل، ٣٠٬٠٠٠ توكيل)', temps.chargement, CIBLES_PERF.chargement],
+      ['تجهيز فهرس البحث (بعد ما الصفحة تظهر)', temps.index, null],
+      ['أول بحث (' + nombreLisible(temps.resultats) + ' نتيجة)', temps.recherche, CIBLES_PERF.recherche],
+      ['إضافة توكيل', temps.ajout, CIBLES_PERF.ajout],
+      ['فتح حافظة (١٠٠ توكيل)', temps.classeur, null],
+      ['استيراد ١٠٬٠٠٠ سطر (منهم مراجعة ' + nombreLisible(Math.round(temps.importAnalyse)) + ' مللي ثانية)', temps.import, null]
+    ];
+    ep.tableau.innerHTML = '<thead><tr><th>القياس</th><th>الوقت</th><th>الهدف</th></tr></thead><tbody>' +
+      lignes.map(function (l) {
+        const ok = l[2] === null || l[1] < l[2];
+        return '<tr><td>' + echapper(l[0]) + '</td><td class="' + (ok ? 'is-ok' : 'is-lent') + '"><bdi>' +
+          echapper(nombreLisible(Math.round(l[1])) + ' مللي ثانية') + '</bdi></td><td>' +
+          echapper(l[2] === null ? '-' : 'أقل من ' + nombreLisible(l[2])) + '</td></tr>';
+      }).join('') + '</tbody>';
+    ep.tableau.hidden = false;
+  }
+
+  function demarrerPerf() {
+    ep.bloc.hidden = false;
+    // Pas d'effacement des vraies données (agenda) depuis la page de mesure
+    const reset = document.getElementById('btn-reset');
+    if (reset) reset.hidden = true;
+    // Chargement : du début de la navigation à la première image affichée
+    return apresAffichage().then(function () {
+      const chargement = performance.now();
+      if (lireSession(CLE_PERF) !== 'oui') {
+        statutPerf(lireProcurations().length ? 'القاعدة التجريبية فيها ' + nombreLisible(lireProcurations().length) + ' توكيل.' : '');
+        return null;
+      }
+      ecrireSession(CLE_PERF, null);
+      statutPerf('بنقيس…');
+      return mesurerPerf(chargement).then(function (temps) {
+        window.galsaPerf = temps;
+        afficherPerf(temps);
+        statutPerf('خلص القياس ✓ (القاعدة التجريبية بقى فيها ' + nombreLisible(lireProcurations().length) + ' توكيل)');
+        console.log('galsaPerf', JSON.stringify(temps));
+        return temps;
+      });
+    });
+  }
+
+  if (MODE_PERF) {
+    ep.bouton.addEventListener('click', function () {
+      ep.bouton.disabled = true;
+      statutPerf('بنولّد ١٠٬٠٠٠ موكل و٣٠٬٠٠٠ توكيل…');
+      attendreEcritures().then(function () {
+        return genererPerf(D.base, 10000, 30000);
+      }).then(function () {
+        ecrireSession(CLE_PERF, 'oui');
+        location.reload();
+      }).catch(function () {
+        ep.bouton.disabled = false;
+        statutPerf('ما قدرناش نعمل القاعدة التجريبية على الجهاز ده.');
+      });
+    });
+    ep.effacer.addEventListener('click', function () {
+      if (D.base) D.base.close();
+      D.base = null;
+      supprimerBase(NOM_BASE_PERF).then(function () { location.reload(); });
+    });
+  }
+
+  // ?perf : base de test séparée (jamais la vraie), sans reprise des anciennes clés
+  const stockageVide = { getItem: function () { return null; }, removeItem: function () {} };
+  window.galsaPret = chargerBase(MODE_PERF ? NOM_BASE_PERF : NOM_BASE, MODE_PERF ? stockageVide : undefined).then(function () {
     assurerCoherence();
     eh.champ.value = enChiffresArabes(lireCapacite());
     principal.inert = false;
@@ -3705,6 +4016,9 @@
     if (D.erreurEcriture) afficherAlerteStockage();
     rafraichir();
     majDefile();
+    // Index de recherche préparé juste après le premier affichage
+    setTimeout(indexRecherche, 50);
+    if (MODE_PERF) return demarrerPerf();
   });
 
   // mowakelin.html?tests : lance les tests (résultat dans la console)
