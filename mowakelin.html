@@ -100,6 +100,11 @@
     .champ-suite { margin-block-start: var(--space-2); }
     .champ-court { max-width: 160px; }
     .alerte-stockage { margin-block-end: var(--space-4); }
+    /* Affichage par lots : « ظاهر ٥٠ من ١٠٬٠٠٠ » + « عرض المزيد » */
+    .lot-pied { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin-block-start: var(--space-4); }
+    .lot-pied[hidden] { display: none; }
+    .lot-compteur { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-muted); }
+    .lot-plus { min-height: 44px; }
     .hafza-libres { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-muted); }
     .hafza-libres strong { color: var(--color-heading); }
     /* Listes de choix (type, bureau) : saisie d'une nouvelle valeur + réglage */
@@ -591,6 +596,7 @@
 
       <p class="vide" id="vide-tawkilat">لسه مفيش توكيلات. اضغط «إضافة توكيل».</p>
       <ul class="liste" id="liste-tawkilat"></ul>
+      <div class="lot-pied" id="pied-tawkilat" hidden><p class="lot-compteur" aria-live="polite"></p><button type="button" class="btn btn-outline btn-sm lot-plus">عرض المزيد (٥٠)</button></div>
 
       <!-- Réglage des listes de choix : supprimer une valeur ajoutée par erreur (si inutilisée) -->
       <div class="listes-reglage">
@@ -650,6 +656,7 @@
       <div id="vue-clients">
         <p class="vide" id="vide-mowakelin">لسه مفيش موكلين. اضغط «إضافة موكل».</p>
         <ul class="liste" id="liste-mowakelin"></ul>
+        <div class="lot-pied" id="pied-mowakelin" hidden><p class="lot-compteur" aria-live="polite"></p><button type="button" class="btn btn-outline btn-sm lot-plus">عرض المزيد (٥٠)</button></div>
       </div>
 
       <!-- Fiche d'un client : ses procurations + ses audiences de l'agenda de la démo -->
@@ -729,6 +736,7 @@
 
       <p class="vide" id="vide-hawafez">لسه مفيش حوافظ. اضغط «حافظة جديدة».</p>
       <ul class="liste" id="liste-hawafez"></ul>
+      <div class="lot-pied" id="pied-hawafez" hidden><p class="lot-compteur" aria-live="polite"></p><button type="button" class="btn btn-outline btn-sm lot-plus">عرض المزيد (٥٠)</button></div>
     </section>
 
     <!-- Import Excel / CSV : lecture 100 % dans le navigateur, vérification avant d'importer -->

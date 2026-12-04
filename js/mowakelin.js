@@ -387,11 +387,29 @@
     return libelleHafza(p.hafza) + (p.serie ? '، رقم ' + enChiffresArabes(p.serie) : '');
   }
 
+  // Client par id : table de la base si on passe la liste de la base, sinon recherche (tests)
+  function clientParId(id, clients) {
+    if (clients === D.clients) return D.parId.clients.get(id) || null;
+    return clients.find(function (x) { return x.id === id; }) || null;
+  }
+
   // Noms des clients d'une procuration, dans l'ordre choisi
   function nomsClients(p, clients) {
     return (p.clients || [])
-      .map(function (id) { const c = clients.find(function (x) { return x.id === id; }); return c ? c.nom : null; })
+      .map(function (id) { const c = clientParId(id, clients); return c ? c.nom : null; })
       .filter(Boolean);
+  }
+
+  // Texte saisi → HTML sûr (les listes sont construites en une chaîne par lot)
+  function echapper(texte) {
+    return String(texte == null ? '' : texte).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  // 10000 → « ١٠٬٠٠٠ » (séparateur de milliers arabe)
+  function nombreLisible(n) {
+    return enChiffresArabes(String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '٬'));
   }
 
   // « فلان الفلاني · بطاقة ٢٩٠… » ou « فلان الفلاني · ٠١٠… » : distingue les homonymes
@@ -404,7 +422,7 @@
   // Libellés des clients d'une procuration (affichage)
   function libellesClients(p, clients) {
     return (p.clients || [])
-      .map(function (id) { return clients.find(function (x) { return x.id === id; }); })
+      .map(function (id) { return clientParId(id, clients); })
       .filter(Boolean)
       .map(libelleClient);
   }
@@ -416,7 +434,7 @@
       .filter(Boolean).join(' · ');
   }
 
-  // Création d'un élément avec classe et texte (jamais d'innerHTML avec des données saisies)
+  // Création d'un élément avec classe et texte (innerHTML seulement avec echapper())
   function creer(tag, classe, texte) {
     const e = document.createElement(tag);
     if (classe) e.className = classe;
@@ -498,6 +516,7 @@
     btnSauver: document.getElementById('btn-sauver-tawkil'),
     btnAnnuler: document.getElementById('btn-annuler-tawkil'),
     liste: document.getElementById('liste-tawkilat'),
+    pied: document.getElementById('pied-tawkilat'),
     vide: document.getElementById('vide-tawkilat'),
     filtres: Array.prototype.slice.call(document.querySelectorAll('[data-filtre]'))
   };
@@ -954,82 +973,98 @@
     if (p) mettreElement('procurations', changement(p));
   }
 
-  // Carte d'une procuration. options.actions = false : carte en lecture seule (fiche client, classeur)
-  function carteProcuration(p, clients, options) {
+  // Carte d'une procuration en HTML (données échappées).
+  // options.actions = false : lecture seule (fiche client, classeur) ; les boutons
+  // portent data-action, gérés par UN écouteur sur la liste (délégation)
+  function htmlProcuration(p, clients, options) {
     options = options || {};
-    const li = creer('li', 'tawkil' + (p.annule ? ' is-annule' : '') + (options.nouveau ? ' is-new' : ''));
-    li.id = options.prefixeId ? options.prefixeId + p.id : '';
-
-    const entete = creer('div', 'tawkil-entete');
-    entete.appendChild(creer('h3', 'tawkil-titre', titreProcuration(p)));
-    entete.appendChild(p.annule ? creer('span', 'badge badge-annule', 'ملغي') : creer('span', 'badge', 'ساري'));
-    li.appendChild(entete);
-
-    li.appendChild(creer('p', 'tawkil-meta', ligneMeta(p)));
-
     const noms = libellesClients(p, clients);
-    const ligneClients = creer('p', 'tawkil-clients');
-    ligneClients.innerHTML = ICONE_PERSONNES;
-    ligneClients.appendChild(creer('span', null, noms.length ? noms.join('، ') : 'من غير موكل'));
-    li.appendChild(ligneClients);
+    let h = '<li class="tawkil' + (p.annule ? ' is-annule' : '') + (options.nouveau ? ' is-new' : '') + '"' +
+      (options.prefixeId ? ' id="' + options.prefixeId + echapper(p.id) + '"' : '') + ' data-id="' + echapper(p.id) + '">' +
+      '<div class="tawkil-entete"><h3 class="tawkil-titre">' + echapper(titreProcuration(p)) + '</h3>' +
+      (p.annule ? '<span class="badge badge-annule">ملغي</span>' : '<span class="badge">ساري</span>') + '</div>' +
+      '<p class="tawkil-meta">' + echapper(ligneMeta(p)) + '</p>' +
+      '<p class="tawkil-clients">' + ICONE_PERSONNES + '<span>' + echapper(noms.length ? noms.join('، ') : 'من غير موكل') + '</span></p>' +
+      (p.notes ? '<p class="tawkil-notes">' + echapper(p.notes) + '</p>' : '');
+    if (options.actions !== false) {
+      const idConfirm = 'confirm-' + echapper(p.id);
+      h += '<div class="tawkil-actions">' +
+        '<button type="button" class="btn-link" data-action="modifier">تعديل</button>' +
+        '<button type="button" class="btn-link" data-action="annuler">' + (p.annule ? 'رجّعه ساري' : 'علّم كملغي') + '</button>' +
+        '<button type="button" class="btn-link btn-link-danger" data-action="supprimer" aria-expanded="false" aria-controls="' + idConfirm + '">حذف</button></div>' +
+        '<div class="confirm" id="' + idConfirm + '" hidden><p><strong>متأكد؟ </strong>' +
+        echapper('هيتمسح ' + titreProcuration(p) + ' نهائيًا. لو اتلغى، الأحسن تعلّمه كملغي.') + '</p>' +
+        '<div class="confirm-boutons"><button type="button" class="btn btn-danger" data-action="oui">أيوه، امسح</button>' +
+        '<button type="button" class="btn btn-outline" data-action="non">لأ، رجوع</button></div></div>';
+    }
+    return h + '</li>';
+  }
 
-    if (p.notes) li.appendChild(creer('p', 'tawkil-notes', p.notes));
-    if (options.actions === false) return li;
-
-    // Actions : تعديل · علّم كملغي / رجّعه ساري · حذف (avec confirmation dans la page)
-    const actions = creer('div', 'tawkil-actions');
-    const modifier = creer('button', 'btn-link', 'تعديل');
-    const annuler = creer('button', 'btn-link', p.annule ? 'رجّعه ساري' : 'علّم كملغي');
-    const suppr = creer('button', 'btn-link btn-link-danger', 'حذف');
-    [modifier, annuler, suppr].forEach(function (b) { b.type = 'button'; actions.appendChild(b); });
-    li.appendChild(actions);
-
-    const confirmation = creer('div', 'confirm');
-    confirmation.hidden = true;
-    confirmation.id = 'confirm-' + p.id;
-    suppr.setAttribute('aria-expanded', 'false');
-    suppr.setAttribute('aria-controls', confirmation.id);
-    const question = creer('p');
-    question.appendChild(creer('strong', null, 'متأكد؟ '));
-    question.appendChild(document.createTextNode('هيتمسح ' + titreProcuration(p) + ' نهائيًا. لو اتلغى، الأحسن تعلّمه كملغي.'));
-    confirmation.appendChild(question);
-    const boutons = creer('div', 'confirm-boutons');
-    const oui = creer('button', 'btn btn-danger', 'أيوه، امسح');
-    const non = creer('button', 'btn btn-outline', 'لأ، رجوع');
-    oui.type = 'button';
-    non.type = 'button';
-    boutons.appendChild(oui);
-    boutons.appendChild(non);
-    confirmation.appendChild(boutons);
-    li.appendChild(confirmation);
-
-    modifier.addEventListener('click', function () { ouvrirFormulaire(p); });
-    annuler.addEventListener('click', function () {
+  // Délégation : un seul écouteur pour toutes les cartes de la liste
+  el.liste.addEventListener('click', function (e) {
+    const bouton = e.target.closest('[data-action]');
+    const carte = bouton && bouton.closest('li[data-id]');
+    if (!carte) return;
+    const p = trouverParId('procurations', carte.dataset.id);
+    if (!p) return;
+    const action = bouton.dataset.action;
+    const confirmation = carte.querySelector('.confirm');
+    const suppr = carte.querySelector('[data-action="supprimer"]');
+    if (action === 'modifier') ouvrirFormulaire(p);
+    else if (action === 'annuler') {
       modifierProcuration(p.id, basculerAnnulation);
       rafraichir();
-      const bouton = document.querySelector('#tawkil-' + p.id + ' .tawkil-actions .btn-link:nth-child(2)');
-      if (bouton) bouton.focus();
-    });
-    function basculer(ouvrir) {
+      const b = document.querySelector('#tawkil-' + CSS.escape(p.id) + ' [data-action="annuler"]');
+      if (b) b.focus();
+    } else if (action === 'supprimer' || action === 'non') {
+      const ouvrir = action === 'supprimer' && confirmation.hidden;
       confirmation.hidden = !ouvrir;
       suppr.setAttribute('aria-expanded', String(ouvrir));
-      if (ouvrir) non.focus();
-    }
-    suppr.addEventListener('click', function () { basculer(confirmation.hidden); });
-    non.addEventListener('click', function () { basculer(false); suppr.focus(); });
-    oui.addEventListener('click', function () {
+      if (ouvrir) carte.querySelector('[data-action="non"]').focus();
+      else if (action === 'non') suppr.focus();
+    } else if (action === 'oui') {
       retirerElement('procurations', p.id);
       if (idEdition === p.id) fermerFormulaire();
+      if (epingle === p.id) epingle = null;
       rafraichir();
       el.btnAjout.focus();
-    });
-    return li;
+    }
+  });
+
+  /* --- Affichage par lots de 50 (les 3 onglets et la recherche) ---
+     Un lot = une chaîne HTML insérée en une fois ; « عرض المزيد » ajoute
+     le lot suivant sans reconstruire ce qui est déjà affiché. */
+  const TAILLE_LOT = 50;
+
+  // Compteur « ظاهر ٥٠ من ١٠٬٠٠٠ » + bouton « عرض المزيد (٥٠) »
+  function majPied(pied, visibles, total, prefixe) {
+    if (!pied) return;
+    pied.hidden = total === 0;
+    pied.querySelector('.lot-compteur').textContent = (prefixe || 'ظاهر ') + nombreLisible(visibles) + ' من ' + nombreLisible(total);
+    const plus = pied.querySelector('.lot-plus');
+    const reste = Math.min(TAILLE_LOT, total - visibles);
+    plus.hidden = reste <= 0;
+    plus.textContent = 'عرض المزيد (' + enChiffresArabes(reste) + ')';
+  }
+
+  // Nombre d'éléments affichés par liste (gardé quand la liste est rafraîchie)
+  const affiches = { tawkilat: TAILLE_LOT, mowakelin: TAILLE_LOT, hawafez: TAILLE_LOT, recherche: TAILLE_LOT };
+  let epingle = null;          // procuration montrée en tête (enregistrée ou choisie dans la recherche)
+  let ordreProcurations = [];  // liste filtrée et triée en cours d'affichage
+
+  function listeProcurationsAffichee() {
+    const triees = trierProcurations(filtrer(lireProcurations(), filtre));
+    if (!epingle) return triees;
+    const p = trouverParId('procurations', epingle);
+    if (!p || triees.indexOf(p) === -1) return triees;
+    return [p].concat(triees.filter(function (x) { return x !== p; }));
   }
 
   function afficherProcurations(idNouveau) {
     const toutes = lireProcurations();
     const clients = lireClients();
-    const visibles = trierProcurations(filtrer(toutes, filtre));
+    if (idNouveau) epingle = idNouveau;
+    ordreProcurations = listeProcurationsAffichee();
 
     el.filtres.forEach(function (b) {
       const f = b.getAttribute('data-filtre');
@@ -1037,11 +1072,12 @@
       b.querySelector('[data-compte]').textContent = '(' + enChiffresArabes(filtrer(toutes, f).length) + ')';
     });
 
-    el.liste.textContent = '';
-    visibles.forEach(function (p) {
-      el.liste.appendChild(carteProcuration(p, clients, { prefixeId: 'tawkil-', nouveau: p.id === idNouveau }));
-    });
-    el.vide.hidden = visibles.length > 0;
+    const n = Math.min(affiches.tawkilat, ordreProcurations.length);
+    el.liste.innerHTML = ordreProcurations.slice(0, n).map(function (p) {
+      return htmlProcuration(p, clients, { prefixeId: 'tawkil-', nouveau: p.id === idNouveau });
+    }).join('');
+    majPied(el.pied, n, ordreProcurations.length);
+    el.vide.hidden = ordreProcurations.length > 0;
     el.vide.textContent = toutes.length
       ? (filtre === 'malghi' ? 'مفيش توكيلات ملغية.' : 'مفيش توكيلات سارية.')
       : 'لسه مفيش توكيلات. اضغط «إضافة توكيل».';
@@ -1052,9 +1088,23 @@
     }
   }
 
+  // « عرض المزيد » : le lot suivant, ajouté en une fois
+  function lotSuivantProcurations() {
+    const clients = lireClients();
+    const debut = el.liste.children.length;
+    const fin = Math.min(debut + TAILLE_LOT, ordreProcurations.length);
+    el.liste.insertAdjacentHTML('beforeend', ordreProcurations.slice(debut, fin).map(function (p) {
+      return htmlProcuration(p, clients, { prefixeId: 'tawkil-' });
+    }).join(''));
+    affiches.tawkilat = fin;
+    majPied(el.pied, fin, ordreProcurations.length);
+  }
+
   el.filtres.forEach(function (b) {
     b.addEventListener('click', function () {
       filtre = b.getAttribute('data-filtre');
+      affiches.tawkilat = TAILLE_LOT;
+      epingle = null;
       afficherProcurations();
     });
   });
@@ -1077,6 +1127,7 @@
     btnAnnuler: document.getElementById('btn-annuler-client'),
     vue: document.getElementById('vue-clients'),
     liste: document.getElementById('liste-mowakelin'),
+    pied: document.getElementById('pied-mowakelin'),
     vide: document.getElementById('vide-mowakelin'),
     fiche: document.getElementById('fiche-client'),
     retour: document.getElementById('btn-retour-clients'),
@@ -1233,29 +1284,53 @@
     ouvrirFiche(id);
   });
 
-  /* Liste des clients */
-  function afficherClients() {
-    const clients = lireClients().slice().sort(function (a, b) { return a.nom.localeCompare(b.nom, 'ar'); });
-    const procurations = lireProcurations();
-    ec.liste.textContent = '';
-    clients.forEach(function (c) {
-      const li = document.createElement('li');
-      const b = creer('button', 'client-item');
-      b.type = 'button';
-      b.dataset.id = c.id;
-      b.appendChild(creer('span', 'client-initiale', c.nom.charAt(0))).setAttribute('aria-hidden', 'true');
-      const texte = creer('span', 'client-texte');
-      texte.appendChild(creer('strong', null, libelleClient(c)));
-      const n = procurationsDuClient(c.id, procurations).length;
-      texte.appendChild(creer('small', null, [c.adresse, n ? enChiffresArabes(n) + (n === 1 ? ' توكيل' : ' توكيلات') : 'من غير توكيلات'].filter(Boolean).join(' · ')));
-      b.appendChild(texte);
-      b.appendChild(creer('span', 'client-chevron', '‹')).setAttribute('aria-hidden', 'true');
-      b.addEventListener('click', function () { ouvrirFiche(c.id); });
-      li.appendChild(b);
-      ec.liste.appendChild(li);
+  /* Liste des clients : triée par nom (Intl.Collator, rapide), par lots de 50 */
+  const triArabe = new Intl.Collator('ar').compare;
+  let ordreClients = [];
+
+  // Nombre de procurations par client, calculé en un passage
+  function comptesParClient(procurations) {
+    const comptes = new Map();
+    procurations.forEach(function (p) {
+      (p.clients || []).forEach(function (id) { comptes.set(id, (comptes.get(id) || 0) + 1); });
     });
-    ec.vide.hidden = clients.length > 0;
+    return comptes;
   }
+
+  function htmlClient(c, n) {
+    const infos = [c.adresse, n ? enChiffresArabes(n) + (n === 1 ? ' توكيل' : ' توكيلات') : 'من غير توكيلات'].filter(Boolean).join(' · ');
+    return '<li><button type="button" class="client-item" data-id="' + echapper(c.id) + '">' +
+      '<span class="client-initiale" aria-hidden="true">' + echapper(c.nom.charAt(0)) + '</span>' +
+      '<span class="client-texte"><strong>' + echapper(libelleClient(c)) + '</strong><small>' + echapper(infos) + '</small></span>' +
+      '<span class="client-chevron" aria-hidden="true">‹</span></button></li>';
+  }
+
+  function lotClients(debut, fin) {
+    const comptes = comptesParClient(lireProcurations());
+    return ordreClients.slice(debut, fin).map(function (c) { return htmlClient(c, comptes.get(c.id) || 0); }).join('');
+  }
+
+  function afficherClients() {
+    ordreClients = lireClients().slice().sort(function (a, b) { return triArabe(a.nom, b.nom); });
+    const n = Math.min(affiches.mowakelin, ordreClients.length);
+    ec.liste.innerHTML = lotClients(0, n);
+    majPied(ec.pied, n, ordreClients.length);
+    ec.vide.hidden = ordreClients.length > 0;
+  }
+
+  function lotSuivantClients() {
+    const debut = ec.liste.children.length;
+    const fin = Math.min(debut + TAILLE_LOT, ordreClients.length);
+    ec.liste.insertAdjacentHTML('beforeend', lotClients(debut, fin));
+    affiches.mowakelin = fin;
+    majPied(ec.pied, fin, ordreClients.length);
+  }
+
+  // Délégation : un seul écouteur pour toute la liste
+  ec.liste.addEventListener('click', function (e) {
+    const b = e.target.closest('.client-item');
+    if (b) ouvrirFiche(b.dataset.id);
+  });
 
   /* Fiche client */
   function ligneAudience(a, homonyme) {
@@ -1292,7 +1367,7 @@
     const clients = lireClients();
     const siens = trierProcurations(procurationsDuClient(c.id, lireProcurations()));
     ec.tawkilat.textContent = '';
-    siens.forEach(function (p) { ec.tawkilat.appendChild(carteProcuration(p, clients, { actions: false })); });
+    ec.tawkilat.innerHTML = siens.map(function (p) { return htmlProcuration(p, clients, { actions: false }); }).join('');
     ec.nbTawkilat.textContent = '(' + enChiffresArabes(siens.length) + ')';
     ec.videTawkilat.hidden = siens.length > 0;
 
@@ -1705,6 +1780,7 @@
     erreur: document.getElementById('erreur-capacite'),
     ok: document.getElementById('capacite-ok'),
     liste: document.getElementById('liste-hawafez'),
+    pied: document.getElementById('pied-hawafez'),
     vide: document.getElementById('vide-hawafez'),
     btnAjout: document.getElementById('btn-ajout-hafza'),
     carte: document.getElementById('carte-hafza'),
@@ -1838,117 +1914,108 @@
     if (bouton) { bouton.scrollIntoView({ behavior: 'smooth', block: 'center' }); bouton.focus({ preventScroll: true }); }
   });
 
-  /* Liste de tous les classeurs (vides compris), triés par numéro */
-  function afficherHawafez() {
-    const procurations = lireProcurations();
-    const clients = lireClients();
-    const globale = lireCapacite();
-    const comptes = compterParHafza(procurations, null);
-    const hawafez = trierHawafez(lireHawafez());
+  /* Liste de tous les classeurs (vides compris), triés par numéro, par lots de 50.
+     Le contenu d'un classeur (ses procurations) n'est construit qu'à l'ouverture. */
+  let ordreHawafez = [];
 
-    eh.liste.textContent = '';
-    hawafez.forEach(function (h) {
-      const numero = h.numero;
-      const nombre = comptes[numero] || 0;
-      const capacite = capaciteDe(h, globale);
-      const etat = etatHafza(nombre, capacite);
-      const li = creer('li', 'hafza is-' + etat.niveau);
-      const bouton = creer('button', 'hafza-bouton');
-      bouton.type = 'button';
-      bouton.dataset.numero = numero;
-      bouton.setAttribute('aria-expanded', String(!!ouverts[numero]));
-      bouton.setAttribute('aria-controls', 'hafza-' + h.id);
-
-      const ligne = creer('span', 'hafza-ligne');
-      const titre = creer('span', 'hafza-titre', libelleHafza(numero));
-      titre.appendChild(creer('span', 'hafza-chevron', '‹')).setAttribute('aria-hidden', 'true');
-      ligne.appendChild(titre);
+  function htmlHafza(h, nombre, globale) {
+    const numero = h.numero;
+    const capacite = capaciteDe(h, globale);
+    const etat = etatHafza(nombre, capacite);
+    const id = echapper(h.id);
+    const ouvert = !!ouverts[numero];
+    return '<li class="hafza is-' + etat.niveau + '" data-id="' + id + '">' +
+      '<button type="button" class="hafza-bouton" data-action="basculer" data-numero="' + echapper(numero) + '" aria-expanded="' + ouvert + '" aria-controls="hafza-' + id + '">' +
+      '<span class="hafza-ligne"><span class="hafza-titre">' + echapper(libelleHafza(numero)) + '<span class="hafza-chevron" aria-hidden="true">‹</span></span>' +
       // « ٨٧ / ١٢٠ » : nombre de procurations / capacité du classeur
-      ligne.appendChild(creer('bdi', 'hafza-compte', texteRemplissage(nombre, capacite)));
-      bouton.appendChild(ligne);
-      if (h.nom) bouton.appendChild(creer('span', 'hafza-nom', h.nom));
-
-      const barre = creer('span', 'barre');
-      barre.setAttribute('aria-hidden', 'true');
-      const remplissage = creer('span');
-      remplissage.style.width = etat.pourcent + '%';
-      barre.appendChild(remplissage);
-      bouton.appendChild(barre);
-      bouton.appendChild(creer('span', 'hafza-etat',
-        (texteEtat(etat.niveau) || (nombre ? 'مليانة ' + enChiffresArabes(etat.pourcent) + '٪' : 'فاضية')) +
-        (h.capacite ? ' · سعة خاصة' : '')));
-      li.appendChild(bouton);
-
-      // Actions : modifier, supprimer (seulement si vide)
-      const actions = creer('div', 'tawkil-actions hafza-actions');
-      const modifier = creer('button', 'btn-link', 'تعديل');
-      const suppr = creer('button', 'btn-link btn-link-danger', 'حذف');
-      [modifier, suppr].forEach(function (b) { b.type = 'button'; actions.appendChild(b); });
-      li.appendChild(actions);
-      const message = creer('p', 'hafza-message');
-      message.setAttribute('role', 'status');
-      message.hidden = true;
-      li.appendChild(message);
-      const confirmation = creer('div', 'confirm');
-      confirmation.hidden = true;
-      const question = creer('p');
-      question.appendChild(creer('strong', null, 'متأكد؟ '));
-      question.appendChild(document.createTextNode('هتتمسح ' + libelleHafza(numero) + ' (فاضية).'));
-      confirmation.appendChild(question);
-      const boutons = creer('div', 'confirm-boutons');
-      const oui = creer('button', 'btn btn-danger', 'أيوه، امسح');
-      const non = creer('button', 'btn btn-outline', 'لأ، رجوع');
-      oui.type = 'button';
-      non.type = 'button';
-      boutons.appendChild(oui);
-      boutons.appendChild(non);
-      confirmation.appendChild(boutons);
-      li.appendChild(confirmation);
-
-      // Contenu : les procurations du classeur (au clic)
-      const contenu = creer('ul', 'liste hafza-contenu');
-      contenu.id = 'hafza-' + h.id;
-      contenu.hidden = !ouverts[numero];
-      // Numéros libres, puis les procurations dans l'ordre de leur numéro
-      const libres = numerosLibres(numero, procurations, capacite, null);
-      const ligneLibres = creer('li', 'hafza-libres');
-      ligneLibres.appendChild(creer('strong', null, 'الأرقام الفاضية: '));
-      ligneLibres.appendChild(document.createTextNode(libres.length ? texteNumeros(libres) : 'مفيش، الحافظة اتملت.'));
-      contenu.appendChild(ligneLibres);
-      procurations.filter(function (p) { return p.hafza === numero; })
-        .sort(function (a, b) { return (parseInt(a.serie, 10) || 0) - (parseInt(b.serie, 10) || 0); })
-        .forEach(function (p) { contenu.appendChild(carteProcuration(p, clients, { actions: false })); });
-      li.appendChild(contenu);
-
-      bouton.addEventListener('click', function () {
-        ouverts[numero] = !ouverts[numero];
-        bouton.setAttribute('aria-expanded', String(ouverts[numero]));
-        contenu.hidden = !ouverts[numero];
-      });
-      modifier.addEventListener('click', function () { ouvrirFormulaireHafza(h); });
-      suppr.addEventListener('click', function () {
-        if (nombre) {
-          // Classeur non vide : pas de suppression, explication dans la page
-          message.textContent = 'مينفعش تمسح ' + libelleHafza(numero) + ' وفيها ' + enChiffresArabes(nombre) +
-            (nombre === 1 ? ' توكيل' : ' توكيلات') + '. انقلهم لحافظة تانية الأول.';
-          message.hidden = false;
-          return;
-        }
-        confirmation.hidden = !confirmation.hidden;
-        if (!confirmation.hidden) non.focus();
-      });
-      non.addEventListener('click', function () { confirmation.hidden = true; suppr.focus(); });
-      oui.addEventListener('click', function () {
-        retirerElement('hawafez', h.id);
-        if (idHafzaEdition === h.id) fermerFormulaireHafza();
-        rafraichir();
-        eh.btnAjout.focus();
-      });
-      eh.liste.appendChild(li);
-    });
-    eh.vide.hidden = hawafez.length > 0;
-    compter('compte-hawafez', hawafez.length);
+      '<bdi class="hafza-compte">' + echapper(texteRemplissage(nombre, capacite)) + '</bdi></span>' +
+      (h.nom ? '<span class="hafza-nom">' + echapper(h.nom) + '</span>' : '') +
+      '<span class="barre" aria-hidden="true"><span style="width:' + etat.pourcent + '%"></span></span>' +
+      '<span class="hafza-etat">' + echapper((texteEtat(etat.niveau) || (nombre ? 'مليانة ' + enChiffresArabes(etat.pourcent) + '٪' : 'فاضية')) +
+        (h.capacite ? ' · سعة خاصة' : '')) + '</span></button>' +
+      '<div class="tawkil-actions hafza-actions"><button type="button" class="btn-link" data-action="modifier">تعديل</button>' +
+      '<button type="button" class="btn-link btn-link-danger" data-action="supprimer">حذف</button></div>' +
+      '<p class="hafza-message" role="status" hidden></p>' +
+      '<div class="confirm" hidden><p><strong>متأكد؟ </strong>' + echapper('هتتمسح ' + libelleHafza(numero) + ' (فاضية).') + '</p>' +
+      '<div class="confirm-boutons"><button type="button" class="btn btn-danger" data-action="oui">أيوه، امسح</button>' +
+      '<button type="button" class="btn btn-outline" data-action="non">لأ، رجوع</button></div></div>' +
+      '<ul class="liste hafza-contenu" id="hafza-' + id + '"' + (ouvert ? '>' + htmlContenuHafza(h) : ' hidden>') + '</ul></li>';
   }
+
+  // Numéros libres, puis les procurations du classeur dans l'ordre de leur numéro
+  function htmlContenuHafza(h) {
+    const procurations = lireProcurations();
+    const capacite = capaciteDe(h, lireCapacite());
+    const libres = numerosLibres(h.numero, procurations, capacite, null);
+    const clients = lireClients();
+    return '<li class="hafza-libres"><strong>الأرقام الفاضية: </strong>' + echapper(libres.length ? texteNumeros(libres) : 'مفيش، الحافظة اتملت.') + '</li>' +
+      procurations.filter(function (p) { return p.hafza === h.numero; })
+        .sort(function (a, b) { return (parseInt(a.serie, 10) || 0) - (parseInt(b.serie, 10) || 0); })
+        .map(function (p) { return htmlProcuration(p, clients, { actions: false }); }).join('');
+  }
+
+  function lotHawafez(debut, fin) {
+    const comptes = compterParHafza(lireProcurations(), null);
+    const globale = lireCapacite();
+    return ordreHawafez.slice(debut, fin).map(function (h) { return htmlHafza(h, comptes[h.numero] || 0, globale); }).join('');
+  }
+
+  function afficherHawafez() {
+    ordreHawafez = trierHawafez(lireHawafez());
+    const n = Math.min(affiches.hawafez, ordreHawafez.length);
+    eh.liste.innerHTML = lotHawafez(0, n);
+    majPied(eh.pied, n, ordreHawafez.length);
+    eh.vide.hidden = ordreHawafez.length > 0;
+    compter('compte-hawafez', ordreHawafez.length);
+  }
+
+  function lotSuivantHawafez() {
+    const debut = eh.liste.children.length;
+    const fin = Math.min(debut + TAILLE_LOT, ordreHawafez.length);
+    eh.liste.insertAdjacentHTML('beforeend', lotHawafez(debut, fin));
+    affiches.hawafez = fin;
+    majPied(eh.pied, fin, ordreHawafez.length);
+  }
+
+  // Délégation : un seul écouteur pour tous les classeurs
+  eh.liste.addEventListener('click', function (e) {
+    const bouton = e.target.closest('[data-action]');
+    const li = bouton && bouton.closest('li.hafza');
+    if (!li) return;
+    const h = trouverParId('hawafez', li.dataset.id);
+    if (!h) return;
+    const action = bouton.dataset.action;
+    const contenu = li.querySelector('.hafza-contenu');
+    const confirmation = li.querySelector('.confirm');
+    const message = li.querySelector('.hafza-message');
+    if (action === 'basculer') {
+      ouverts[h.numero] = !ouverts[h.numero];
+      bouton.setAttribute('aria-expanded', String(ouverts[h.numero]));
+      if (ouverts[h.numero]) contenu.innerHTML = htmlContenuHafza(h);   // construit à l'ouverture
+      contenu.hidden = !ouverts[h.numero];
+    } else if (action === 'modifier') {
+      ouvrirFormulaireHafza(h);
+    } else if (action === 'supprimer') {
+      const nombre = compterParHafza(lireProcurations(), null)[h.numero] || 0;
+      if (nombre) {
+        // Classeur non vide : pas de suppression, explication dans la page
+        message.textContent = 'مينفعش تمسح ' + libelleHafza(h.numero) + ' وفيها ' + enChiffresArabes(nombre) +
+          (nombre === 1 ? ' توكيل' : ' توكيلات') + '. انقلهم لحافظة تانية الأول.';
+        message.hidden = false;
+        return;
+      }
+      confirmation.hidden = !confirmation.hidden;
+      if (!confirmation.hidden) li.querySelector('[data-action="non"]').focus();
+    } else if (action === 'non') {
+      confirmation.hidden = true;
+      li.querySelector('[data-action="supprimer"]').focus();
+    } else if (action === 'oui') {
+      retirerElement('hawafez', h.id);
+      if (idHafzaEdition === h.id) fermerFormulaireHafza();
+      rafraichir();
+      eh.btnAjout.focus();
+    }
+  });
 
 
   /* ---------------------------------------------------------
@@ -2030,6 +2097,7 @@
   function montrerProcuration(id) {
     activerOnglet(document.getElementById('onglet-tawkilat'), false);
     filtre = 'tous';
+    epingle = id;   // montrée en tête, même si elle est loin dans la liste
     afficherProcurations();
     const carte = document.getElementById('tawkil-' + id);
     if (!carte) return;
@@ -3191,11 +3259,17 @@
     return panneau.id === 'panneau-hawafez' ? document.getElementById('liste-hawafez') : document.getElementById('liste-tawkilat');
   }
 
+  // Bas de ce qui est affiché : le pied « عرض المزيد » s'il est visible, sinon la liste
+  function basAffiche(liste) {
+    const pied = liste.nextElementSibling;
+    return pied && pied.classList.contains('lot-pied') && !pied.hidden ? pied : liste;
+  }
+
   function majDefile() {
     const liste = listeActive();
     const longue = !!liste && liste.offsetHeight > window.innerHeight;
     const hauteurEntete = (document.querySelector('.site-header') || {}).offsetHeight || 0;
-    ed.bas.hidden = !longue || liste.getBoundingClientRect().bottom <= window.innerHeight - MARGE_BAS + 8;
+    ed.bas.hidden = !longue || basAffiche(liste).getBoundingClientRect().bottom <= window.innerHeight - MARGE_BAS + 8;
     ed.haut.hidden = !longue || ed.recherche.getBoundingClientRect().top >= hauteurEntete - 2;
     // Jamais par-dessus le bouton « + إضافة … » de l'onglet actif : la flèche qui le chevauche se cache un instant
     const panneau = document.querySelector('[role="tabpanel"]:not([hidden])');
@@ -3216,7 +3290,7 @@
   ed.bas.addEventListener('click', function () {
     const liste = listeActive();
     if (!liste) return;
-    window.scrollTo({ top: window.scrollY + liste.getBoundingClientRect().bottom - window.innerHeight + MARGE_BAS, behavior: douceur() });
+    window.scrollTo({ top: window.scrollY + basAffiche(liste).getBoundingClientRect().bottom - window.innerHeight + MARGE_BAS, behavior: douceur() });
   });
   ed.haut.addEventListener('click', function () {
     // Sous l'en-tête (scroll-padding-top) ; pas de focus sur le champ : le clavier du téléphone s'ouvrirait
@@ -3233,6 +3307,11 @@
   window.addEventListener('resize', majDefilePlusTard);
   // Formulaires ouverts, classeurs dépliés, fiche client… : la hauteur change
   if (window.ResizeObserver) new ResizeObserver(majDefilePlusTard).observe(document.querySelector('main'));
+
+  // « عرض المزيد (٥٠) » des 3 onglets
+  el.pied.querySelector('.lot-plus').addEventListener('click', lotSuivantProcurations);
+  ec.pied.querySelector('.lot-plus').addEventListener('click', lotSuivantClients);
+  eh.pied.querySelector('.lot-plus').addEventListener('click', lotSuivantHawafez);
 
   // Chargement : la page reste inactive (inert) le temps de lire la base
   const principal = document.querySelector('main');
