@@ -131,8 +131,27 @@
     .liste-valeurs .valeur-info { font-size: var(--font-size-sm); color: var(--color-text-muted); white-space: nowrap; }
     .groupe-clients { border: none; padding: 0; margin-inline: 0; min-width: 0; }
     .groupe-clients legend { padding: 0; }
-    .choix-clients { display: grid; gap: var(--space-1); max-height: 240px; overflow-y: auto; }
-    .choix-clients:empty { display: none; }
+    /* Choix des clients : choisis (avec leur صفة) + recherche + résultats */
+    .choisis-clients, .choisis, .resultats-clients { list-style: none; margin: 0; padding: 0; }
+    .choisis-clients { display: grid; gap: var(--space-2); margin-block-end: var(--space-3); }
+    .choisis-clients:empty, .choisis:empty { display: none; }
+    .client-choisi { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--color-accent); border-radius: var(--radius-sm); background-color: var(--color-accent-soft); }
+    .client-choisi-ligne { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+    .client-choisi-nom { font-weight: 700; color: var(--color-heading); overflow-wrap: anywhere; }
+    .client-choisi .form-control { min-height: 44px; }
+    .btn-retirer { flex-shrink: 0; min-width: 44px; min-height: 44px; border: 1px solid var(--color-border-input); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-text); font: inherit; cursor: pointer; }
+    .btn-retirer:hover { border-color: var(--color-danger); color: var(--color-danger); }
+    .resultats-clients { display: grid; gap: var(--space-1); margin-block-start: var(--space-2); max-height: 320px; overflow-y: auto; }
+    .resultats-clients[hidden] { display: none; }
+    .resultat-client { display: block; width: 100%; min-height: 48px; padding: var(--space-2) var(--space-3); text-align: start; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-text); font: inherit; cursor: pointer; }
+    .resultat-client:hover, .resultat-client:focus-visible { border-color: var(--color-accent); background-color: var(--color-accent-soft); }
+    .resultat-client strong { display: block; color: var(--color-heading); }
+    .resultat-client small { display: block; color: var(--color-text-muted); overflow-wrap: anywhere; }
+    .resultats-info { padding: var(--space-2) var(--space-3); font-size: var(--font-size-sm); color: var(--color-text-muted); }
+    .choisis { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-end: var(--space-2); }
+    .choisis li { display: inline-flex; align-items: center; gap: var(--space-1); padding-inline-start: var(--space-3); border: 1px solid var(--color-accent); border-radius: var(--radius-full); background-color: var(--color-accent-soft); color: var(--color-heading); font-weight: 600; }
+    .choisis .btn-retirer { min-width: 40px; min-height: 40px; border: 0; border-radius: var(--radius-full); background: transparent; }
+    .filtres-champs { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin-block-end: var(--space-4); }
     .case {
       display: flex;
       align-items: center;
@@ -318,6 +337,36 @@
     .import .outils-boutons .btn { gap: var(--space-2); }
     .verif { margin-block-start: var(--space-4); scroll-margin-top: 80px; }
     .coller { margin-block-start: var(--space-4); }
+    .choix-table { margin-block-start: var(--space-4); }
+    /* Pièces jointes */
+    .tawkil-actions .btn-link .icon { inline-size: 1.1em; block-size: 1.1em; margin-inline-end: 0.25rem; vertical-align: -0.15em; }
+    .pieces { margin-block-start: var(--space-3); padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-bg); display: grid; gap: var(--space-2); justify-items: start; }
+    #fiche-pieces .pieces { margin-block-start: 0; background: var(--color-surface); }
+    .pieces .form-hint { display: block; }
+    .pieces-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); inline-size: 100%; }
+    .piece { padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); }
+    .piece-ligne { display: flex; align-items: center; gap: var(--space-2); min-inline-size: 0; }
+    .piece-icone { color: var(--color-accent); display: inline-flex; flex: none; }
+    .piece-nom { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; color: var(--color-heading); font-weight: 600; }
+    .piece-taille { flex: none; color: var(--color-text-muted); font-size: 0.875rem; }
+    .piece-actions { display: flex; flex-wrap: wrap; gap: var(--space-4); margin-block-start: var(--space-1); }
+    .piece-actions .btn-link { min-height: 40px; }
+    .pieces-vide { margin: 0; color: var(--color-text-muted); }
+    .pieces-statut { margin: 0; color: var(--color-accent); font-weight: 600; }
+    .pieces-statut:empty { display: none; }
+    .pieces-statut.is-erreur { color: var(--color-danger); }
+    .pieces .btn .icon { margin-inline-end: 0.35rem; }
+    /* Cadres imbriqués (carte > panneau > fichier > confirmation) : rien ne doit élargir la carte */
+    .tawkil, .pieces, .pieces-liste, .piece { min-inline-size: 0; }
+    .piece .confirm { padding: var(--space-3); }
+    .piece .confirm-boutons { flex-wrap: wrap; }
+    .piece .confirm-boutons .btn { min-inline-size: 0; padding-inline: var(--space-3); }
+    .cadre-impression { position: fixed; inline-size: 0; block-size: 0; border: 0; inset-block-start: 0; inset-inline-start: 0; }
+    .choix-table .form-hint { display: block; margin-block-start: var(--space-2); }
+    /* Guide « من Access لـ Excel » (secours) */
+    .guide-access { margin-block-start: var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); }
+    .guide-access summary { cursor: pointer; padding: var(--space-3) var(--space-4); font-weight: 700; color: var(--color-heading); min-height: 48px; display: flex; align-items: center; }
+    .guide-access ol { margin: 0; padding-block: 0 var(--space-4); padding-inline: var(--space-8) var(--space-4); display: grid; gap: var(--space-2); color: var(--color-text); }
     .coller textarea { min-height: 180px; font-size: var(--font-size-sm); }
     .verif:focus { outline: none; }
     .verif-source { margin: 0 0 var(--space-3); font-size: var(--font-size-sm); color: var(--color-text-muted); overflow-wrap: anywhere; }
@@ -525,9 +574,44 @@
             <p class="liste-message" id="t-bureau-message" role="status" hidden></p>
           </div>
 
+          <!-- Champs repris du registre Access du cabinet : الوكيل (plusieurs), الصفة, عدد النسخ -->
+          <div class="form-group">
+            <label class="form-label" for="t-wakil">الوكيل <span class="text-muted">(واحد أو أكتر)</span></label>
+            <ul class="choisis" id="t-wokala"></ul>
+            <select class="form-control" id="t-wakil"></select>
+            <div class="ajout-liste" id="t-wakil-zone" hidden>
+              <input class="form-control" id="t-wakil-autre" autocomplete="off" enterkeyhint="done" placeholder="اسم الوكيل" aria-label="اسم الوكيل الجديد">
+              <button type="button" class="btn btn-outline btn-sm" id="t-wakil-ajouter">أضف للقايمة</button>
+            </div>
+            <p class="liste-message" id="t-wakil-message" role="status" hidden></p>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="t-sifa">الصفة</label>
+            <select class="form-control" id="t-sifa" name="sifa"></select>
+            <div class="ajout-liste" id="t-sifa-zone" hidden>
+              <input class="form-control" id="t-sifa-autre" autocomplete="off" enterkeyhint="done" placeholder="مثال: بصفته ولي طبيعي" aria-label="الصفة الجديدة">
+              <button type="button" class="btn btn-outline btn-sm" id="t-sifa-ajouter">أضف للقايمة</button>
+            </div>
+            <p class="liste-message" id="t-sifa-message" role="status" hidden></p>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="t-nosakh">عدد النسخ</label>
+            <input class="form-control champ-court" id="t-nosakh" name="nosakh" inputmode="numeric" autocomplete="off" value="١">
+          </div>
+
           <fieldset class="form-group groupe-clients" id="groupe-clients">
             <legend class="form-label">الموكلين <span class="text-muted">(واحد أو أكتر)</span></legend>
-            <div class="choix-clients" id="choix-clients"><!-- Cases à cocher générées par mowakelin.js --></div>
+            <!-- Clients choisis : chacun avec un champ libre pour préciser sa صفة (ex. وصي على قاصر) -->
+            <ul class="choisis-clients" id="choix-clients"></ul>
+            <!-- Choix d'un client existant : recherche sur toute la liste (nom, الرقم القومي, موبايل) -->
+            <div class="input-icon recherche-client">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
+              <input class="form-control" id="recherche-client" type="search" autocomplete="off" enterkeyhint="search"
+                placeholder="دوّر على موكل بالاسم أو الرقم القومي أو الموبايل" aria-label="دوّر على موكل" aria-controls="resultats-clients" aria-describedby="choix-clients-vide">
+            </div>
+            <ul class="resultats-clients" id="resultats-clients" hidden></ul>
             <p class="form-hint" id="choix-clients-vide">لسه مفيش موكلين. ضيف موكل جديد من هنا.</p>
             <button type="button" class="btn-link" id="btn-nouveau-client" aria-expanded="false" aria-controls="nouveau-client">+ موكل جديد</button>
             <!-- Création rapide d'un client sans quitter le formulaire -->
@@ -546,7 +630,7 @@
                   <input class="form-control ltr" id="nc-mobile" type="tel" inputmode="tel" dir="ltr" autocomplete="off">
                 </div>
                 <div class="form-group">
-                  <label class="form-label" for="nc-carte">رقم البطاقة <span class="text-muted">(اختياري)</span></label>
+                  <label class="form-label" for="nc-carte">الرقم القومي <span class="text-muted">(اختياري)</span></label>
                   <input class="form-control ltr" id="nc-carte" inputmode="numeric" dir="ltr" autocomplete="off">
                 </div>
               </div>
@@ -617,6 +701,11 @@
         <button type="button" class="filtre" data-filtre="sari" aria-pressed="false">ساري <span data-compte="sari"></span></button>
         <button type="button" class="filtre" data-filtre="malghi" aria-pressed="false">ملغي <span data-compte="malghi"></span></button>
       </div>
+      <!-- Filtres par الوكيل et الصفة (combinés avec الكل / ساري / ملغي) -->
+      <div class="filtres-champs">
+        <select class="form-control" id="filtre-wakil" aria-label="اعرض توكيلات وكيل معيّن"></select>
+        <select class="form-control" id="filtre-sifa" aria-label="اعرض حسب الصفة"></select>
+      </div>
 
       <p class="vide" id="vide-tawkilat">لسه مفيش توكيلات. اضغط «إضافة توكيل».</p>
       <ul class="liste" id="liste-tawkilat"></ul>
@@ -632,6 +721,12 @@
           <h3 class="card-title">مكاتب التوثيق</h3>
           <p class="form-hint">تقدر تمسح مكتب اتضاف بالغلط، لو مفيش توكيل بيستخدمه.</p>
           <ul class="liste-valeurs" id="valeurs-bureau"></ul>
+          <h3 class="card-title">الوكلاء</h3>
+          <p class="form-hint">تقدر تمسح اسم اتضاف بالغلط، لو مفيش توكيل بيستخدمه.</p>
+          <ul class="liste-valeurs" id="valeurs-wakil"></ul>
+          <h3 class="card-title">الصفات</h3>
+          <p class="form-hint">«عن نفسه» و«بصفته» أساسيين. تقدر تمسح صفة اتضافت بالغلط، لو مفيش توكيل بيستخدمها.</p>
+          <ul class="liste-valeurs" id="valeurs-sifa"></ul>
           <p class="reglage-ok" id="listes-statut" role="status" hidden></p>
         </div>
       </div>
@@ -662,7 +757,7 @@
               <input class="form-control ltr" id="c-mobile" name="mobile" type="tel" inputmode="tel" dir="ltr" autocomplete="off">
             </div>
             <div class="form-group">
-              <label class="form-label" for="c-carte">رقم البطاقة <span class="text-muted">(اختياري)</span></label>
+              <label class="form-label" for="c-carte">الرقم القومي <span class="text-muted">(اختياري)</span></label>
               <input class="form-control ltr" id="c-carte" name="carte" inputmode="numeric" dir="ltr" autocomplete="off">
             </div>
           </div>
@@ -705,6 +800,9 @@
         <h3 class="fiche-section">التوكيلات <span class="text-muted" id="fiche-nb-tawkilat"></span></h3>
         <p class="vide" id="fiche-vide-tawkilat">مفيش توكيلات للموكل ده.</p>
         <ul class="liste" id="fiche-tawkilat"></ul>
+
+        <h3 class="fiche-section">الملفات المرفقة <span class="text-muted" id="fiche-nb-pieces"></span></h3>
+        <div id="fiche-pieces"></div>
 
         <h3 class="fiche-section">الجلسات في الأجندة <span class="text-muted" id="fiche-nb-jalasat"></span></h3>
         <p class="vide" id="fiche-vide-jalasat">مفيش جلسات في <a href="demo.html#agenda">أجندة الديمو</a> باسم الموكل ده (خانة «الموكل»).</p>
@@ -765,8 +863,8 @@
 
     <!-- Import Excel / CSV : lecture 100 % dans le navigateur, vérification avant d'importer -->
     <section class="outils import" id="import" aria-labelledby="titre-import">
-      <h2 class="outils-titre" id="titre-import">استيراد من Excel</h2>
-      <p class="form-hint">عندك الموكلين والتوكيلات في ملف Excel أو CSV؟ دخّلهم مرة واحدة. الملف بيتقري على جهازك بس، ومش بيتبعت لأي حد.</p>
+      <h2 class="outils-titre" id="titre-import">استيراد من Excel أو Access</h2>
+      <p class="form-hint">عندك الموكلين والتوكيلات في ملف Excel أو CSV أو في برنامج Access (accdb أو mdb)؟ دخّلهم مرة واحدة. الملف بيتقري على جهازك بس، ومش بيتبعت لأي حد.</p>
       <div class="outils-boutons">
         <button type="button" class="btn btn-primary btn-block-mobile" id="btn-importer">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8L12 3.5 16.5 8"/><path d="M4.5 15.5v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3"/></svg>
@@ -788,8 +886,33 @@
           <button type="button" class="btn btn-outline" id="btn-annuler-colle">إلغاء</button>
         </div>
       </div>
-      <input type="file" id="fichier-import" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" hidden>
+      <input type="file" id="fichier-import" accept=".xlsx,.xls,.csv,.accdb,.mdb,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" hidden>
       <p class="statut-outils" id="statut-import" role="status" hidden></p>
+      <!-- Pièces jointes : un seul sélecteur de fichiers pour toutes les cartes -->
+      <input type="file" id="fichier-piece" accept="application/pdf,.pdf,image/*" multiple hidden>
+
+      <!-- Fichier Access avec plusieurs tables : choix de la table -->
+      <div class="card choix-table" id="choix-table-access" hidden>
+        <label class="form-label" for="table-access">الملف فيه كذا جدول. نستورد أنهي جدول؟</label>
+        <select class="form-control" id="table-access"></select>
+        <small class="form-hint">اخترنالك الجدول اللي شبه سجل التوكيلات أكتر. ممكن تغيّره.</small>
+        <div class="form-boutons">
+          <button type="button" class="btn btn-primary" id="btn-table-access">كمّل</button>
+          <button type="button" class="btn btn-outline" id="btn-annuler-table-access">إلغاء</button>
+        </div>
+      </div>
+
+      <!-- Solution de secours : exporter depuis Access vers Excel -->
+      <details class="guide-access">
+        <summary>ملف Access ما اتقراش؟ من Access لـ Excel</summary>
+        <ol>
+          <li>افتح ملف البيانات في Access. لو الملف فيه شاشات بس، ملف البيانات غالبًا اسمه بينتهي بـ <span class="ltr">_be</span>.</li>
+          <li>من القايمة اللي على الجنب، اختار جدول التوكيلات (من غير ما تفتحه).</li>
+          <li>من فوق: <span class="ltr">External Data</span> (بيانات خارجية)، وبعدين في جزء <span class="ltr">Export</span> اضغط <span class="ltr">Excel</span>.</li>
+          <li>علّم على «تصدير البيانات مع التنسيق»، واضغط <span class="ltr">OK</span>.</li>
+          <li>ارجع هنا واضغط «استورد ملف» واختار ملف Excel اللي طلع.</li>
+        </ol>
+      </details>
       <!-- Gros fichiers : analyse et ajout par paquets, avec une barre de progression -->
       <div class="progression" id="progression-import" role="progressbar" aria-labelledby="progression-import-texte" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden>
         <p class="progression-texte" id="progression-import-texte"></p>
@@ -834,7 +957,8 @@
           صدّر بياناتك
         </button>
       </div>
-      <p class="form-hint">الأمثلة أسماء وأرقام وهمية. «صدّر بياناتك» بينزّل ملف فيه الأجندة والموكلين والتوكيلات.</p>
+      <p class="form-hint">الأمثلة أسماء وأرقام وهمية. «صدّر بياناتك» بينزّل ملف فيه الأجندة والموكلين والتوكيلات (من غير الملفات المرفقة).</p>
+      <p class="form-hint" id="espace-fichiers" hidden></p>
       <p class="statut-outils" id="statut-outils" role="status" hidden></p>
 
       <button type="button" class="btn-link btn-link-danger" id="btn-reset" aria-expanded="false" aria-controls="confirm-reset">امسح بيانات الديمو</button>

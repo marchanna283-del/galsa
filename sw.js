@@ -7,7 +7,8 @@
    Stratégies :
    - Pages HTML (navigation) : RÉSEAU D'ABORD, pour toujours voir la
      dernière version ; si pas de réseau → copie en cache, sinon l'accueil.
-   - CSS, JS, images, manifest, polices, SheetJS (cdnjs) : CACHE D'ABORD
+   - CSS, JS, images, manifest, polices, SheetJS (cdnjs), mdb-reader
+     (esm.sh / jsDelivr, versions figées) : CACHE D'ABORD
      (rapide, hors connexion) ; s'il manque, on le télécharge et on le garde.
    - Tout le reste (POST vers Formspree, autres sites) : non intercepté.
 
@@ -15,10 +16,10 @@
    le nouveau cache est créé et les anciens sont supprimés à l'activation.
    ========================================================= */
 
-const VERSION = 'galsa-v6';
+const VERSION = 'galsa-v7';
 const CACHE_SITE = VERSION + '-site';        // fichiers du site, pré-chargés
 const CACHE_POLICES = VERSION + '-polices';  // Google Fonts, gardées à la volée
-const CACHE_LIBS = VERSION + '-libs';        // SheetJS (import Excel), depuis cdnjs
+const CACHE_LIBS = VERSION + '-libs';        // SheetJS (cdnjs), mdb-reader + buffer (esm.sh / jsDelivr)
 
 // Fichiers pré-chargés à l'installation (chemins relatifs à sw.js)
 const FICHIERS = [
@@ -52,7 +53,7 @@ const HOTES_POLICES = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 // Bibliothèque d'import Excel (mowakelin.html) : pré-chargée si possible,
 // sans bloquer l'installation si cdnjs ne répond pas (gardée au 1er usage sinon)
 const URL_SHEETJS = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
-const HOTES_LIBS = ['cdnjs.cloudflare.com'];
+const HOTES_LIBS = ['cdnjs.cloudflare.com', 'esm.sh', 'cdn.jsdelivr.net'];
 
 // Installation : pré-chargement du site, puis activation sans attendre
 self.addEventListener('install', function (event) {
