@@ -513,6 +513,10 @@ const TESTS_VARIANTES_SMS = [
     vide: document.getElementById('agenda-vide'),
     compteur: document.getElementById('compteur'),
     blocParties: document.getElementById('bloc-parties'),
+    // Champs personnalisés (page الإعدادات, js/base.js) et tableau ordinateur
+    champsPerso: document.getElementById('champs-perso-jalsa'),
+    filtresPerso: document.getElementById('filtres-perso-jalsat'),
+    table: document.getElementById('table-audiences'),
     // Rôle du jour
     btnRole: document.getElementById('btn-role'),
     role: document.getElementById('role'),
@@ -582,6 +586,7 @@ const TESTS_VARIANTES_SMS = [
     });
     // Le bloc « أطراف القضية » n'apparaît que si le SMS cite des parties
     el.blocParties.hidden = !CHAMPS_PARTIES.some(function (nom) { return donnees[nom]; });
+    el.champsPerso.innerHTML = Galsa.htmlChampsFormulaire('audiences', donnees, 'f-x-');
     el.erreurForm.hidden = true;
     el.carte.hidden = false;
   }
@@ -656,6 +661,16 @@ const TESTS_VARIANTES_SMS = [
       return;
     }
 
+    // Champs personnalisés des جلسات
+    const cp = Galsa.lireChampsFormulaire(el.champsPerso, 'audiences', null);
+    if (cp.erreur) {
+      el.erreurForm.textContent = cp.erreur;
+      el.erreurForm.hidden = false;
+      cp.focus.focus();
+      return;
+    }
+    if (Object.keys(cp.extra).length) audience.extra = cp.extra;
+
     audience.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     audience.ajouteLe = new Date().toISOString();
 
@@ -725,6 +740,8 @@ const TESTS_VARIANTES_SMS = [
     if (a.numeroDemande) refs.push('رقم الطلب: ' + enChiffresArabes(a.numeroDemande));
     if (a.codeDemande) refs.push('كود الطلب: ' + a.codeDemande);
     if (refs.length) corps.appendChild(creer('p', 'audience-infos', refs.join(' · ')));
+    const perso = texteChampsPerso(a);
+    if (perso) corps.appendChild(creer('p', 'audience-infos', perso));
     li.appendChild(corps);
 
     // Suppression : confirmation DANS la page (même style que « امسح بيانات الديمو »),
@@ -772,9 +789,107 @@ const TESTS_VARIANTES_SMS = [
     el.liste.querySelectorAll('.audience-suppr').forEach(function (b) { b.setAttribute('aria-expanded', 'false'); });
   }
 
+  /* --- Champs personnalisés des جلسات (définis dans الإعدادات) --- */
+  let champsPerso = Galsa.lireChamps();
+  const filtresPerso = {};   // { idChamp: valeur } (champs « قائمة اختيارات »)
+
+  // « رقم الملف: ١٢ · الخصم: علان » (champs visibles et remplis)
+  function texteChampsPerso(a) {
+    return Galsa.lignesChamps(a, 'audiences', champsPerso).map(function (l) { return l[0] + ': ' + l[1]; }).join(' · ');
+  }
+
+  function remplirFiltresPerso() {
+    const listes = Galsa.champsDe('audiences', false, champsPerso).filter(function (c) { return c.type === 'liste'; });
+    Object.keys(filtresPerso).forEach(function (id) { if (!listes.some(function (c) { return c.id === id; })) delete filtresPerso[id]; });
+    el.filtresPerso.hidden = !listes.length;
+    el.filtresPerso.innerHTML = listes.map(function (c) {
+      return '<select class="form-control" data-filtre-perso="' + Galsa.echapper(c.id) + '" aria-label="' + Galsa.echapper('اعرض حسب ' + c.nom) + '">' +
+        '<option value="">' + Galsa.echapper(c.nom + ': الكل') + '</option>' +
+        (c.options || []).map(function (o) { return '<option' + (filtresPerso[c.id] === o ? ' selected' : '') + '>' + Galsa.echapper(o) + '</option>'; }).join('') + '</select>';
+    }).join('');
+  }
+  el.filtresPerso.addEventListener('change', function (e) {
+    if (!e.target.dataset.filtrePerso) return;
+    filtresPerso[e.target.dataset.filtrePerso] = e.target.value;
+    afficherAgenda();
+  });
+  window.addEventListener('storage', function (e) {
+    if (e.key === Galsa.CLE_CHAMPS) { champsPerso = Galsa.lireChamps(); afficherAgenda(); }
+  });
+
+  /* --- Ordinateur (plus de 1024 px) : agenda en vrai tableau ---
+     Une ligne par جلسة (+ une ligne de confirmation de suppression),
+     colonnes des champs personnalisés visibles, en-têtes fixes (CSS). */
+  const ECRAN_LARGE = window.matchMedia('(min-width: 1025px)');
+  ECRAN_LARGE.addEventListener('change', function () { afficherAgenda(); });
+
+  function htmlLigneTableau(a, idNouveau, colonnes) {
+    const e = Galsa.echapper;
+    const n = joursRestants(a.date);
+    const d = versDate(a.date);
+    const badge = n === 0 ? ' <span class="badge badge-today">النهارده</span>' : (n === 1 ? ' <span class="badge badge-tomorrow">بكرة</span>' : '');
+    const parties = [a.plaignant, a.adversaire].filter(Boolean).join(' ضد ');
+    const refs = [a.numeroDemande ? enChiffresArabes(a.numeroDemande) : '', a.codeDemande || ''].filter(Boolean).join(' · ');
+    const cellules = [
+      '<strong>' + e(d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' })) + '</strong><small class="cell-sous">' + e(d.toLocaleDateString('ar-EG', { weekday: 'long' })) + '</small>' + badge,
+      e(libelleAffaire(a)),
+      e(a.nature || '-'),
+      e(a.tribunal ? enChiffresArabes(a.tribunal) : '-'),
+      e(a.circuit ? enChiffresArabes(a.circuit) : '-'),
+      e(a.client || '-'),
+      e([parties, a.accusation ? 'تهمة: ' + a.accusation : ''].filter(Boolean).join(' · ') || '-'),
+      e(a.decision ? enChiffresArabes(a.decision) : '-'),
+      e(refs || '-')
+    ].concat(colonnes.map(function (c) { return e(Galsa.texteValeurChamp(c, (a.extra || {})[c.id]) || '-'); }));
+    return '<tbody data-id="' + e(a.id) + '" class="' + (n < 0 ? 'is-past' : '') + (a.id === idNouveau ? ' is-new' : '') + '">' +
+      '<tr>' + cellules.map(function (c) { return '<td>' + c + '</td>'; }).join('') +
+      '<td><button type="button" class="audience-suppr" data-action="supprimer" aria-label="امسح الجلسة" aria-expanded="false" aria-controls="confirm-t-' + e(a.id) + '">×</button></td></tr>' +
+      '<tr class="ligne-confirm" hidden><td colspan="' + (cellules.length + 1) + '"><div class="confirm" id="confirm-t-' + e(a.id) + '"><p>تمسح الجلسة دي من الأجندة؟</p>' +
+      '<div class="confirm-boutons"><button type="button" class="btn btn-danger" data-action="oui">أيوه، امسح</button>' +
+      '<button type="button" class="btn btn-outline" data-action="non">لأ، رجوع</button></div></div></td></tr></tbody>';
+  }
+
+  function afficherTableau(aVenir, passees, idNouveau) {
+    const colonnes = Galsa.champsDe('audiences', false, champsPerso);
+    const entetes = ['الميعاد', 'القضية', 'النوع', 'المحكمة', 'الدائرة', 'الموكل', 'الأطراف', 'القرار', 'رقم / كود الطلب']
+      .concat(colonnes.map(function (c) { return c.nom; }));
+    const nbCol = entetes.length + 1;
+    let h = '<thead><tr>' + entetes.map(function (t) { return '<th scope="col">' + Galsa.echapper(t) + '</th>'; }).join('') +
+      '<th scope="col"><span class="sr-only">مسح</span></th></tr></thead>';
+    h += aVenir.map(function (a) { return htmlLigneTableau(a, idNouveau, colonnes); }).join('');
+    if (passees.length) {
+      h += '<tbody><tr class="ligne-separateur"><th colspan="' + nbCol + '" scope="rowgroup">جلسات فاتت</th></tr></tbody>';
+      h += passees.map(function (a) { return htmlLigneTableau(a, idNouveau, colonnes); }).join('');
+    }
+    el.table.innerHTML = h;
+  }
+
+  el.table.addEventListener('click', function (e) {
+    const b = e.target.closest('[data-action]');
+    const groupe = b && b.closest('tbody[data-id]');
+    if (!groupe) return;
+    const ligne = groupe.querySelector('.ligne-confirm');
+    const suppr = groupe.querySelector('[data-action="supprimer"]');
+    if (b.dataset.action === 'supprimer' || b.dataset.action === 'non') {
+      const ouvrir = b.dataset.action === 'supprimer' && ligne.hidden;
+      el.table.querySelectorAll('.ligne-confirm').forEach(function (l) { l.hidden = true; });
+      el.table.querySelectorAll('[data-action="supprimer"]').forEach(function (x) { x.setAttribute('aria-expanded', 'false'); });
+      ligne.hidden = !ouvrir;
+      suppr.setAttribute('aria-expanded', String(ouvrir));
+      if (ouvrir) groupe.querySelector('[data-action="non"]').focus();
+      else suppr.focus();
+    } else if (b.dataset.action === 'oui') {
+      sauverAudiences(lireAudiences().filter(function (x) { return x.id !== groupe.dataset.id; }));
+      afficherAgenda();
+    }
+  });
+
   // Affiche l'agenda : audiences à venir (date croissante), puis audiences passées
   function afficherAgenda(listeForcee, idNouveau) {
-    const liste = listeForcee || lireAudiences();
+    const toutes = listeForcee || lireAudiences();
+    remplirFiltresPerso();
+    const filtre = Object.keys(filtresPerso).some(function (k) { return filtresPerso[k]; });
+    const liste = filtre ? toutes.filter(function (a) { return Galsa.correspondFiltresChamps(a, filtresPerso); }) : toutes;
     el.liste.textContent = '';
 
     const aVenir = liste.filter(function (a) { return joursRestants(a.date) >= 0; })
@@ -782,17 +897,27 @@ const TESTS_VARIANTES_SMS = [
     const passees = liste.filter(function (a) { return joursRestants(a.date) < 0; })
       .sort(function (x, y) { return y.date.localeCompare(x.date); });
 
-    aVenir.forEach(function (a) { el.liste.appendChild(carteAudience(a, idNouveau)); });
-    if (passees.length) {
-      el.liste.appendChild(creer('li', 'agenda-separateur', 'جلسات فاتت'));
-      passees.forEach(function (a) { el.liste.appendChild(carteAudience(a, idNouveau)); });
+    const tableau = ECRAN_LARGE.matches && liste.length > 0;
+    el.table.hidden = !tableau;
+    el.liste.hidden = tableau;
+    if (tableau) {
+      afficherTableau(aVenir, passees, idNouveau);
+    } else {
+      el.table.textContent = '';
+      aVenir.forEach(function (a) { el.liste.appendChild(carteAudience(a, idNouveau)); });
+      if (passees.length) {
+        el.liste.appendChild(creer('li', 'agenda-separateur', 'جلسات فاتت'));
+        passees.forEach(function (a) { el.liste.appendChild(carteAudience(a, idNouveau)); });
+      }
     }
 
     el.vide.hidden = liste.length > 0;
+    if (!liste.length && toutes.length) el.vide.textContent = 'مفيش جلسات بالاختيار ده.';
+    else el.vide.textContent = 'لسه مفيش جلسات. جرّب مثال من فوق وأضفه للأجندة.';
     el.compteur.textContent = liste.length ? enChiffresArabes(aVenir.length) + ' جلسة جاية' : '';
 
-    afficherRole(liste);
-    afficherApercus(aVenir);
+    afficherRole(toutes);
+    afficherApercus(toutes.filter(function (a) { return joursRestants(a.date) >= 0; }).sort(function (x, y) { return x.date.localeCompare(y.date); }));
   }
 
   /* ---------------------------------------------------------

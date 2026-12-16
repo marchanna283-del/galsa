@@ -16,7 +16,7 @@
    le nouveau cache est créé et les anciens sont supprimés à l'activation.
    ========================================================= */
 
-const VERSION = 'galsa-v7';
+const VERSION = 'galsa-v8';
 const CACHE_SITE = VERSION + '-site';        // fichiers du site, pré-chargés
 const CACHE_POLICES = VERSION + '-polices';  // Google Fonts, gardées à la volée
 const CACHE_LIBS = VERSION + '-libs';        // SheetJS (cdnjs), mdb-reader + buffer (esm.sh / jsDelivr)
@@ -30,9 +30,16 @@ const FICHIERS = [
   'avis.html',
   'mowakelin.html',
   'privacy.html',
+  'hesabat.html',
+  'taqarir.html',
+  'edadat.html',
   'manifest.webmanifest',
   'css/style.css',
   'js/theme.js',
+  'js/base.js',
+  'js/hesabat.js',
+  'js/taqarir.js',
+  'js/edadat.js',
   'js/pwa.js',
   'js/index.js',
   'js/demo.js',

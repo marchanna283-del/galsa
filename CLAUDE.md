@@ -18,9 +18,10 @@ fluidité sur téléphone. Pas de fonctionnalités "réelles" côté serveur.
 - Interface **100 % en arabe**, en **RTL** : `<html lang="ar" dir="rtl">` sur chaque page.
 - Police **Cairo** via Google Fonts.
 - **Mobile-first** : concevoir d'abord pour téléphone, puis élargir avec des media queries `min-width`.
-- **Pas de backend, pas de clé API.** Les données de démo restent sur l'appareil : `localStorage` (agenda, thème, copie de la liste d'attente)
-  et **IndexedDB** (base `galsa`, version 2) pour le registre de `mowakelin.html` (clients, procurations, classeurs, listes de choix, capacité,
-  pièces jointes PDF / photos dans les magasins `pieces` (métadonnées) et `fichiers` (Blob)).
+- **Pas de backend, pas de clé API.** Les données de démo restent sur l'appareil : `localStorage` (agenda `galsa_audiences`, thème, copie de la liste d'attente,
+  champs personnalisés `galsa_champs`, nom du cabinet `galsa_cabinet`) et **IndexedDB** (base `galsa`, **version 3, ouverte UNIQUEMENT par `Galsa.ouvrirBase`
+  de `js/base.js`**) : registre de `mowakelin.html` (clients, procurations, classeurs, listes de choix, capacité, pièces jointes PDF / photos dans les magasins
+  `pieces` (métadonnées) et `fichiers` (Blob)) et comptes de `hesabat.html` (magasin `comptes`, listes `modesPaiement` / `categoriesDepenses` dans `reglages`).
   Exception : deux formulaires envoient leurs données au service externe Formspree
   (https://formspree.io/f/xeagyywr), en `fetch` POST avec `Accept: application/json` :
   la liste d'attente de `index.html` et les suggestions de `avis.html`.
@@ -38,6 +39,9 @@ index.html      Page d'accueil / présentation
 demo.html       Démo : saisie d'un SMS/note → agenda d'audiences
 calcul.html     Calculateur de délais de recours (appel, cassation)
 mowakelin.html  Registre « الموكلين والتوكيلات » : onglets التوكيلات / الموكلين / الحوافظ
+hesabat.html    Page « الحسابات » : أتعاب / دفعات / مصروفات par موكل (et par قضية de l'agenda), المتبقي, إيصال imprimable, résumé du mois
+taqarir.html    Page « التقارير » : rapports sur une période (جلسات par محكمة, توكيلات par مكتب / نوع / سنة, المتبقي, دفعات et مصروفات), impression + Excel
+edadat.html     Page « الإعدادات » : nom du cabinet (en tête des إيصالات) + champs personnalisés (موكلين / توكيلات / جلسات)
 avis.html       Page « اقترح علينا » : formulaire de suggestion envoyé à Formspree
 privacy.html    Page « سياسة الخصوصية » (brouillon, bandeau « مسودة، قيد المراجعة القانونية »)
 css/style.css   Design system commun (variables, typo, boutons, cartes, formulaires)
@@ -45,9 +49,13 @@ js/index.js     Script de index.html (validation + envoi fetch de la liste d'att
 js/demo.js      Script de demo.html
 js/calcul.js    Script de calcul.html
 js/mowakelin.js Script de mowakelin.html (stockage IndexedDB, procurations, listes de choix type / bureau / وكيل / صفة, clients, classeurs, pièces jointes, recherche indexée, listes par lots, import Excel / Access / collage, exemples, export, tests, mesure ?perf)
+js/base.js      Commun aux pages « application » (chargé AVANT le script de la page) : `window.Galsa` = IndexedDB (v3), texte / dates,
+                montants (`lireMontant` chiffres arabes ou occidentaux, `formatMontant` « ١٬٥٠٠ ج.م »), `soldeDe` (المتبقي = أتعاب + مصروفات − دفعات),
+                champs personnalisés (définitions, saisie, formulaire, filtres, recherche, export), nom du cabinet, chargement de SheetJS
+js/hesabat.js   Script de hesabat.html ; js/taqarir.js Script de taqarir.html ; js/edadat.js Script de edadat.html
 js/avis.js      Script de avis.html (envoi fetch vers Formspree, messages dans la page)
-js/theme.js     Thème clair / mode nuit, commun aux 6 pages (chargé dans le <head> AVANT le CSS)
-js/pwa.js       Commun aux 6 pages (<head>, defer) : enregistre sw.js + boutons « نزّل التطبيق » ([data-install]) + guide iPhone
+js/theme.js     Thème clair / mode nuit, commun aux 9 pages (chargé dans le <head> AVANT le CSS)
+js/pwa.js       Commun aux 9 pages (<head>, defer) : enregistre sw.js + boutons « نزّل التطبيق » ([data-install]) + guide iPhone
 manifest.webmanifest  Application installable (ar, rtl, standalone, start_url/scope relatifs « ./ »)
 sw.js           Service worker : hors connexion (réseau d'abord pour les pages, cache d'abord pour CSS/JS/images/polices)
 js/regles.js    Règles de délais (chargé avant calcul.js) — AUCUN délai inventé, null = à valider
@@ -66,14 +74,19 @@ puis les 3 favicons, `<link rel="manifest">`, `apple-mobile-web-app-capable`, `m
 ce bloc, le bouton `.install-btn` de l'en-tête et le lien « الخصوصية » du pied de page, et s'ajoute à `FICHIERS` dans sw.js.
 
 **Service worker** : à CHAQUE modification d'un fichier du site, incrémenter `VERSION` dans `sw.js`
-(actuellement `galsa-v7` → `galsa-v8`…), sinon les téléphones gardent l'ancienne version des CSS/JS en cache.
+(actuellement `galsa-v8` → `galsa-v9`…), sinon les téléphones gardent l'ancienne version des CSS/JS en cache.
 Les envois Formspree (POST) ne passent jamais par le cache. Les service workers ne marchent pas en `file://` :
 tester avec un petit serveur local dans un sous-dossier `/galsa/`.
 
 **Confidentialité** : `privacy.html` décrit UNIQUEMENT ce que fait le code. Tout nouveau stockage local,
 champ de formulaire ou service externe doit y être ajouté.
 
-Règle : **un fichier JS par page**, nommé comme la page (exceptions : `js/regles.js`, données du calculateur, et `js/theme.js` / `js/pwa.js`, communs à toutes les pages).
+Règle : **un fichier JS par page**, nommé comme la page (exceptions : `js/regles.js`, données du calculateur, `js/theme.js` / `js/pwa.js`, communs à toutes les pages, et `js/base.js`, commun aux pages qui lisent IndexedDB ou les champs personnalisés : demo, mowakelin, hesabat, taqarir, edadat).
+
+**Menus** : en-tête (`.site-nav`, ordinateur ≥ 900 px) : الرئيسية، الديمو، الموكلين، الحسابات، التقارير، حاسبة الطعن، اقترح علينا ; pied de page : les mêmes + الإعدادات.
+Pages « application » (`<body class="app">` : demo, mowakelin, hesabat, taqarir, calcul, edadat) : au-delà de 1024 px, menu latéral `.app-menu` à droite (RTL,
+sous l'en-tête) à la place de `.site-nav`, contenu décalé (`--menu-largeur`), `main.bureau-large` jusqu'à 1320 px. Le générateur des menus est hors dépôt :
+toute nouvelle page reprend à la main le bloc `.app-menu` d'une page existante.
 
 **Règle absolue (calculateur)** : ne jamais inventer de délai légal. Les délais saisis viennent UNIQUEMENT du tableau fourni (voir `REGLES_A_REMPLIR.md`) ; une règle ne passe à `"VALIDE"` que lorsque l'avocat a coché « ✓ متأكد ». Une règle avec `delaiJours: null`
 affiche « قيد المراجعة القانونية ». Seul un avocat remplit les valeurs et passe `statut` à `"VALIDE"`.
@@ -161,3 +174,11 @@ Composants dans `css/style.css` : `.btn` (`.btn-primary` = `.btn-accent`, `.btn-
   - **Fichiers Access** (.accdb / .mdb) lus par mdb-reader (`chargerMdbReader`, `decrireBaseAccess`, `meilleureTableAccess`, `lignesTableAccess`) : choix de la table si plusieurs (`#choix-table-access`, la plus probable présélectionnée), fichier « front-end » (tables liées seulement) → message qui nomme le fichier de données (MSysObjects, Type 6) ; dates → AAAA-MM-JJ (UTC) ; guide `<details class="guide-access">` « من Access لـ Excel » en secours. **Testé seulement avec des copies locales des bibliothèques** (`page.route`, bundle esbuild de mdb-reader 3.2.2 + buffer) : les CDN esm.sh / jsDelivr sont bloqués dans le bac à sable, leur build navigateur reste à vérifier sur un vrai téléphone. Faux fichiers de test générés avec Jackcess (noms inventés), hors dépôt
   - **Pièces jointes** (section 6 bis de `js/mowakelin.js`) : bouton « إرفاق ملف » / « الملفات (n) » sur chaque carte de توكيل et section « الملفات المرفقة » dans la fiche du موكل ; PDF ou photo, plusieurs à la fois, limite 10 Mo par fichier (`LIMITE_PIECE`, après réduction), photos > 1 Mo réduites en JPEG 0,8, 2000 px max (`compresserImage`) ; افتح (onglet ouvert avant la lecture pour éviter le blocage ; PDF téléchargé sous son nom sur téléphone), اطبع (cadre caché sur ordinateur, ouverture sur téléphone), امسح (confirmation dans la page) ; espace utilisé affiché (`#espace-fichiers` + `navigator.storage.estimate`) ; supprimer un توكيل / موكل supprime ses pièces ; « امسح بيانات الديمو » les vide ; non exportées dans le JSON ; `privacy.html` : « الملفات اللي بترفقها … بتفضل على جهازك بس » + mdb-reader depuis esm.sh / jsDelivr
   - Mesure `?perf` après la mission : chargement ≈ 1,3 s / 2,0 s (CPU x4), première recherche 7 ms / 48 ms, ajout 44 ms / 189 ms, import 10 000 lignes ≈ 0,75 s / 4,2 s
+- [x] **Mission 13 (inspirée des logiciels concurrents)** :
+  - **Ordinateur (> 1024 px)** : menu latéral à droite, registre (توكيلات : un `<tbody data-id>` par توكيل = ligne + ligne de détail pièces / confirmation ; موكلين) et agenda de la démo en vrais tableaux `.tableau-bureau` (plus de colonnes, champs personnalisés en colonnes, en-têtes `position: sticky` sous l'en-tête du site), choix au rendu par `matchMedia('(min-width: 1025px)')` ; mobile inchangé (cartes). PWA installable sur ordinateur vérifiée dans Chromium (`Page.getInstallabilityErrors` vide) ; ligne « على الموبايل، أو على الكمبيوتر من Chrome أو Edge » dans le bouton d'installation de l'accueil, même texte dans le `title` du bouton de l'en-tête
+  - **Champs personnalisés** (`edadat.html`, `galsa_champs` : `{ id, cible: clients | procurations | audiences, nom, type: texte | nombre | date | liste, options, masque }`, valeurs dans `element.extra[id]`) : ajouter, renommer, modifier les choix, masquer / réafficher ; **jamais supprimés, et un champ masqué garde ses valeurs** (`lireChampsFormulaire` part des valeurs existantes) ; le type ne change pas après la création ; présents dans les formulaires, cartes, fiche du موكل, tableaux ordinateur, recherche (index), filtres (« قائمة اختيارات »), export JSON (`champs_personnalises`), import (colonne reconnue par son nom exact, dates Excel comprises), modèle à télécharger, rapport جلسات
+  - **الحسابات** (`hesabat.html`) : écritures `{ id, client, nature: atab | dofaa | masrouf, montant, date, mode, categorie, affaire, affaireLibelle, notes, recu }` ; **المتبقي = أتعاب متفق عليها + مصروفات − دفعات** (négatif = payé en trop, à valider avec l'avocat) ; طريقة الدفع (نقدي / تحويل / InstaPay + « أخرى… » mémorisée) et نوع المصروف (رسوم / إعلانات / صور / انتقالات + « أخرى… ») ; قضية facultative = affaire de l'agenda dont « الموكل » = le nom (clé numéro/année/tribunal), sous-totaux par قضية ; recherche dans tous les clients, soldes par lots de 50 (tableau sur ordinateur) ; **إيصال** : numéro donné au premier enregistrement d’une دفعة, nom du cabinet de `edadat.html` (rien si vide), date, client, montant, طريقة الدفع, objet, ligne de signature, **aucune mention légale** ; impression A5 du reçu seul ; résumé du mois (دفعات par طريقة, مصروفات par نوع, صافي, أتعاب du mois, المتبقي total) ; « حمّل أمثلة » (3 clients fictifs, 2 affaires ajoutées à l'agenda, 11 écritures « (مثال) », pas de doublon si recliqué)
+  - **التقارير** (`taqarir.html`, lecture seule) : périodes الشهر ده / اللي فات / ٧ أيام / السنة / الكل / dates libres ; جلسات par محكمة (+ colonnes des champs perso), توكيلات par مكتب / نوع / سنة (période = date du توكيل, sans date = seulement « كل الفترات »), المتبقي à la fin de la période, دفعات et مصروفات ; 100 lignes affichées puis « عرض الكل » (toutes à l'impression) ; Excel via SheetJS (feuille RTL, valeurs brutes), sinon CSV UTF-8 avec BOM
+  - Tests : `mowakelin.html?tests` 217 (dont 17 champs personnalisés), `hesabat.html?tests` 33 (`galsaTesterHesabat`), `taqarir.html?tests` 21 (`galsaTesterTaqarir`), `edadat.html?tests` 1, démo 7, calculateur 17
+  - `?perf` sur `hesabat.html` et `taqarir.html` : lisent la base `galsa-perf` du registre (générée par `mowakelin.html?perf`, qui contient 20 000 clients / 40 000 توكيلات après sa mesure d'import), `hesabat` y ajoute 3 حركات fictives par client. Mesuré (Chromium bac à sable, normal / CPU x4) : الحسابات chargement ≈ 2,0 s / 2,7 s, affichage 50 ms / 250 ms, recherche 46 ms / 186 ms, ajout d'une دفعة 27 ms / 116 ms ; التقارير chargement ≈ 3,1 s / 3,4 s (lecture IndexedDB), chaque rapport ≤ 82 ms / 280 ms
+  - `sw.js` en `galsa-v8` (3 pages + 4 scripts ajoutés) ; `privacy.html` : الحسابات et الإعدادات restent sur l'appareil, Excel des rapports fait sur l'appareil

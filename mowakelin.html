@@ -433,7 +433,7 @@
     .defile-btn .icon { width: 1.4rem; height: 1.4rem; }
   </style>
 </head>
-<body>
+<body class="app">
 
   <!-- En-tête collant (styles communs dans style.css) -->
   <header class="site-header">
@@ -447,13 +447,15 @@
       <nav class="site-nav" aria-label="القائمة الرئيسية">
         <a href="index.html">الرئيسية</a>
         <a href="demo.html">الديمو</a>
-        <a href="calcul.html">حاسبة الطعن</a>
         <a href="mowakelin.html" aria-current="page">الموكلين</a>
+        <a href="hesabat.html">الحسابات</a>
+        <a href="taqarir.html">التقارير</a>
+        <a href="calcul.html">حاسبة الطعن</a>
         <a href="avis.html">اقترح علينا</a>
       </nav>
       <div class="header-actions">
         <!-- Installer l'application : affiché par js/pwa.js seulement si c'est possible -->
-        <button type="button" class="install-btn" data-install title="نزّل التطبيق" hidden>
+        <button type="button" class="install-btn" data-install title="نزّل التطبيق على الموبايل أو الكمبيوتر (Chrome أو Edge)" hidden>
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11M7.5 10.5L12 15l4.5-4.5"/><path d="M4.5 15.5v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3"/></svg>
           <span class="install-label">نزّل التطبيق</span>
         </button>
@@ -466,6 +468,16 @@
       </div>
     </div>
   </header>
+
+  <!-- Menu latéral (ordinateur, plus de 1024 px) : à droite en RTL ; caché sur mobile -->
+  <nav class="app-menu" aria-label="قائمة البرنامج">
+    <a href="demo.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5h15v13h-15z"/><path d="M4.5 10h15M9 3.5v5M15 3.5v5"/></svg><span>الأجندة</span></a>
+    <a href="mowakelin.html" aria-current="page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.2a6.5 6.5 0 0 1 3 5.8"/></svg><span>الموكلين والتوكيلات</span></a>
+    <a href="hesabat.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/></svg><span>الحسابات</span></a>
+    <a href="taqarir.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg><span>التقارير</span></a>
+    <a href="calcul.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h2M14 11h2M8 15h2M14 15h2"/></svg><span>حاسبة الطعن</span></a>
+    <a href="edadat.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M2.5 12h3M18.5 12h3M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1"/></svg><span>الإعدادات</span></a>
+  </nav>
 
   <!-- Bande de contexte -->
   <section class="page-band">
@@ -480,7 +492,7 @@
     </div>
   </section>
 
-  <main class="container container-narrow registre">
+  <main class="container container-narrow bureau-large registre">
 
     <!-- Mesure de la vitesse (mowakelin.html?perf seulement) : base de test séparée, données fictives -->
     <section class="card perf" id="perf" aria-labelledby="titre-perf" hidden>
@@ -681,6 +693,9 @@
             <small class="form-hint" id="t-serie-aide"></small>
           </div>
 
+          <!-- Champs personnalisés (إعدادات), remplis par js/mowakelin.js -->
+          <div class="champs-perso" id="t-champs-perso"></div>
+
           <div class="form-group">
             <label class="form-label" for="t-notes">ملاحظات <span class="text-muted">(اختياري)</span></label>
             <textarea class="form-control" id="t-notes" name="notes" rows="2"></textarea>
@@ -706,9 +721,13 @@
         <select class="form-control" id="filtre-wakil" aria-label="اعرض توكيلات وكيل معيّن"></select>
         <select class="form-control" id="filtre-sifa" aria-label="اعرض حسب الصفة"></select>
       </div>
+      <!-- Filtres des champs personnalisés « قائمة اختيارات » (إعدادات) -->
+      <div class="filtres-champs" id="filtres-perso-procurations" hidden></div>
 
       <p class="vide" id="vide-tawkilat">لسه مفيش توكيلات. اضغط «إضافة توكيل».</p>
       <ul class="liste" id="liste-tawkilat"></ul>
+      <!-- Ordinateur (plus de 1024 px) : même liste en tableau, en-têtes fixes -->
+      <table class="tableau-bureau" id="table-tawkilat" hidden></table>
       <div class="lot-pied" id="pied-tawkilat" hidden><p class="lot-compteur" aria-live="polite"></p><button type="button" class="btn btn-outline btn-sm lot-plus">عرض المزيد (٥٠)</button></div>
 
       <!-- Réglage des listes de choix : supprimer une valeur ajoutée par erreur (si inutilisée) -->
@@ -761,6 +780,8 @@
               <input class="form-control ltr" id="c-carte" name="carte" inputmode="numeric" dir="ltr" autocomplete="off">
             </div>
           </div>
+          <!-- Champs personnalisés (إعدادات) -->
+          <div class="champs-perso" id="c-champs-perso"></div>
           <p class="form-error" id="erreur-client" role="alert" hidden></p>
           <!-- Homonyme : choix « ده نفس الموكل » / « موكل تاني » -->
           <div class="homonyme" id="homonyme-client" role="status" hidden></div>
@@ -773,8 +794,10 @@
 
       <!-- Liste des clients -->
       <div id="vue-clients">
+        <div class="filtres-champs" id="filtres-perso-clients" hidden></div>
         <p class="vide" id="vide-mowakelin">لسه مفيش موكلين. اضغط «إضافة موكل».</p>
         <ul class="liste" id="liste-mowakelin"></ul>
+        <table class="tableau-bureau" id="table-mowakelin" hidden></table>
         <div class="lot-pied" id="pied-mowakelin" hidden><p class="lot-compteur" aria-live="polite"></p><button type="button" class="btn btn-outline btn-sm lot-plus">عرض المزيد (٥٠)</button></div>
       </div>
 
@@ -994,7 +1017,10 @@
       <nav class="footer-links" aria-label="روابط">
         <a href="index.html">الرئيسية</a>
         <a href="demo.html">الديمو</a>
+        <a href="hesabat.html">الحسابات</a>
+        <a href="taqarir.html">التقارير</a>
         <a href="calcul.html">حاسبة الطعن</a>
+        <a href="edadat.html">الإعدادات</a>
         <a href="avis.html">اقترح علينا</a>
       </nav>
       <p class="footer-meta">
@@ -1004,6 +1030,7 @@
     </div>
   </footer>
 
+  <script src="js/base.js"></script>
   <script src="js/mowakelin.js"></script>
 </body>
 </html>

@@ -893,6 +893,8 @@ select.form-control:disabled,
 }
 .install-link { display: inline-flex; align-items: center; gap: var(--space-2); margin-block-start: var(--space-3); }
 .install-link .icon { width: 1.1rem; height: 1.1rem; }
+.install-textes { display: inline-flex; flex-direction: column; align-items: flex-start; line-height: 1.4; }
+.install-note { font-size: var(--font-size-xs); font-weight: 600; color: var(--color-text-muted); }
 
 /* Guide d'installation iPhone : panneau dans la page (jamais alert()) */
 .install-guide {
@@ -1040,4 +1042,132 @@ select.form-control:disabled,
 @media (min-width: 1024px) {
   .features-grid { grid-template-columns: repeat(4, 1fr); }
   .page-band h1 { font-size: 3rem; }
+}
+
+/* =========================================================
+   17. Commun mission 13 : texte pour lecteurs d'écran,
+   champs personnalisés, tableaux ordinateur, menu latéral
+   ========================================================= */
+
+/* Texte lu par les lecteurs d'écran mais invisible */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+
+/* Champs personnalisés dans les formulaires (page إعدادات) */
+.champs-perso:empty { display: none; }
+.champs-perso { display: grid; gap: 0; }
+.champs-valeurs { color: var(--color-text-muted); }
+
+/* Filtres des champs « قائمة اختيارات » */
+.filtres-perso { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-end: var(--space-3); }
+.filtres-perso .form-control { inline-size: auto; min-inline-size: 0; max-inline-size: 100%; flex: 1 1 180px; }
+
+/* Tableaux « ordinateur » : affichés seulement au-delà de 1024 px (le JS choisit) */
+.tableau-bureau {
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  font-size: var(--font-size-sm);
+}
+.tableau-bureau th,
+.tableau-bureau td {
+  padding: var(--space-2) var(--space-3);
+  text-align: start;
+  vertical-align: top;
+  border-block-end: 1px solid var(--color-border);
+}
+/* En-têtes fixes sous l'en-tête du site quand on défile */
+.tableau-bureau thead th {
+  position: sticky;
+  inset-block-start: var(--header-height);
+  z-index: 5;
+  background-color: var(--color-surface-raised);
+  color: var(--color-heading);
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: inset 0 -1px 0 var(--color-border);
+}
+.tableau-bureau thead th:first-child { border-start-start-radius: var(--radius); }
+.tableau-bureau thead th:last-child { border-start-end-radius: var(--radius); }
+.tableau-bureau tbody:hover > tr:first-child > td { background-color: var(--color-hover-bg); }
+.tableau-bureau tbody:last-child > tr:last-child > td { border-block-end: 0; }
+.tableau-bureau .col-nombre { white-space: nowrap; }
+.tableau-bureau .col-actions { min-inline-size: 11rem; }
+.tableau-bureau .col-actions .btn-link { white-space: nowrap; }
+.tableau-bureau .col-actions .btn-link { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 32px; margin-inline-end: var(--space-2); }
+.tableau-bureau .col-actions .icon { inline-size: 16px; block-size: 16px; }
+.tableau-bureau .cell-titre { font-weight: 700; color: var(--color-heading); white-space: nowrap; }
+.tableau-bureau .cell-sous { display: block; color: var(--color-text-muted); font-size: var(--font-size-xs); }
+.tableau-bureau .ligne-detail > td { background-color: var(--color-bg); }
+.tableau-bureau .ligne-detail:not(:has(> td > :not([hidden]))) { display: none; }
+.tableau-bureau tbody.is-annule > tr:first-child > td,
+.tableau-bureau tbody.is-past > tr:first-child > td { color: var(--color-text-muted); }
+.tableau-bureau tbody.is-new > tr:first-child > td { background-color: var(--color-accent-soft); }
+.tableau-bureau .ligne-separateur > td {
+  background-color: var(--color-bg);
+  color: var(--color-text-muted);
+  font-weight: 700;
+}
+.tableau-bureau .lien-ligne {
+  background: none; border: 0; padding: 0; font: inherit; cursor: pointer;
+  color: var(--color-accent); font-weight: 700; text-align: start;
+}
+.tableau-bureau .lien-ligne:hover { text-decoration: underline; }
+.tableau-bureau .confirm { margin: 0; }
+
+/* Menu latéral des pages « application » : caché sur mobile */
+.app-menu { display: none; }
+
+@media (min-width: 1025px) {
+  /* Pages « application » : le menu latéral remplace la nav de l'en-tête */
+  body.app { --menu-largeur: 224px; }
+  body.app .site-nav { display: none; }
+  body.app .app-menu {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    position: fixed;
+    inset-block: var(--header-height) 0;
+    inset-inline-start: 0;
+    inline-size: var(--menu-largeur);
+    padding: var(--space-4) var(--space-3);
+    background-color: var(--color-surface);
+    border-inline-end: 1px solid var(--color-border);
+    overflow-y: auto;
+    z-index: 40;
+  }
+  body.app .app-menu a {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 44px;
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-sm);
+    color: var(--color-text);
+    font-weight: 600;
+    font-size: var(--font-size-sm);
+  }
+  body.app .app-menu a:hover { background-color: var(--color-hover-bg); color: var(--color-heading); }
+  body.app .app-menu a[aria-current="page"] { background-color: var(--color-accent-soft); color: var(--color-accent); }
+  body.app .app-menu .icon { inline-size: 20px; block-size: 20px; flex: none; }
+  /* Le contenu se décale pour laisser la place au menu */
+  body.app > .page-band,
+  body.app > main,
+  body.app > .site-footer { margin-inline-start: var(--menu-largeur); }
+  body.app > main.container { width: auto; }
+  body.app > main.bureau-large { max-width: calc(1320px + 2 * var(--gutter)); }
+  body.app > .page-band .container { max-width: calc(1320px + 2 * var(--gutter)); margin-inline-start: 0; }
+  body.app .page-band { padding-block: var(--space-8) var(--space-6); }
+  body.app .page-band h1 { font-size: var(--font-size-2xl); }
+}
+
+/* Impression : ni menu, ni en-tête, ni pied (rapports, reçus) */
+@media print {
+  .app-menu, .site-header, .site-footer, .no-print { display: none !important; }
+  body.app > .page-band, body.app > main, body.app > .site-footer { margin: 0; }
+  .tableau-bureau thead th { position: static; }
 }

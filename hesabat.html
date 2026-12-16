@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>الحسابات | جلسة</title>
+  <meta name="description" content="تابع أتعاب كل موكل والدفعات والمصروفات، والمتبقي بيتحسب لوحده، وإيصال تطبعه في ثانية.">
+  <!-- Aperçu du lien partagé (WhatsApp, Facebook, X) : URL absolues obligatoires -->
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ar_EG">
+  <meta property="og:site_name" content="جلسة Galsa">
+  <meta property="og:title" content="الحسابات | جلسة">
+  <meta property="og:description" content="تابع أتعاب كل موكل والدفعات والمصروفات، والمتبقي بيتحسب لوحده، وإيصال تطبعه في ثانية.">
+  <meta property="og:url" content="https://marchanna283-del.github.io/galsa/hesabat.html">
+  <meta property="og:image" content="https://marchanna283-del.github.io/galsa/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="جلسة Galsa: حوّل رسائل المحكمة لأجندة منظمة وتنبيهات تلقائية على واتساب">
+  <meta name="twitter:card" content="summary_large_image">
+  <!-- Icône du site (chemins relatifs : fonctionne dans le sous-dossier /galsa/ de GitHub Pages) -->
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <!-- Application installable (PWA) : manifest + réglages iPhone -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="جلسة">
+  <meta name="theme-color" content="#0f766e">
+  <!-- Thème clair / nuit : appliqué avant le CSS pour éviter un flash blanc -->
+  <script src="js/theme.js"></script>
+  <!-- Service worker et bouton « نزّل التطبيق » (communs à toutes les pages) -->
+  <script src="js/pwa.js" defer></script>
+  <!-- Polices : Cairo (arabe) + Inter (latin, chiffres) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+
+  <!-- Styles propres à cette page (le design commun est dans css/style.css) -->
+  <style>
+
+    main { padding-block: var(--space-8) var(--space-16); display: grid; gap: var(--space-6); }
+    main > * { min-inline-size: 0; }
+    .entete-section { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; justify-content: space-between; margin-block-end: var(--space-4); }
+    .entete-section h2 { margin: 0; font-size: var(--font-size-lg); }
+    .entete-section .form-control { inline-size: auto; }
+    /* Tuiles de chiffres */
+    .tuiles { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+    .tuile { display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-bg); min-inline-size: 0; }
+    .tuile-titre { font-size: var(--font-size-sm); color: var(--color-text-muted); font-weight: 600; }
+    .tuile-valeur { font-size: var(--font-size-xl); color: var(--color-heading); font-weight: 800; overflow-wrap: anywhere; }
+    .tuile small { color: var(--color-text-muted); font-size: var(--font-size-xs); overflow-wrap: anywhere; }
+    .tuile.is-accent { background: var(--color-accent-soft); border-color: var(--color-accent-line); }
+    .tuile.is-accent .tuile-valeur { color: var(--color-accent); }
+    .tuile.is-du .tuile-valeur, .texte-du { color: var(--color-danger); }
+    .tuile.is-negatif .tuile-valeur { color: var(--color-danger); }
+    /* Liste des soldes (téléphone) */
+    .liste-soldes { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+    .solde-item { inline-size: 100%; display: flex; gap: var(--space-3); align-items: center; justify-content: space-between; padding: var(--space-3) var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); font: inherit; color: inherit; text-align: start; cursor: pointer; min-block-size: 56px; }
+    .solde-item:hover { border-color: var(--color-accent-line); }
+    .solde-texte { display: grid; min-inline-size: 0; }
+    .solde-texte strong { color: var(--color-heading); overflow-wrap: anywhere; }
+    .solde-texte small { color: var(--color-text-muted); }
+    .solde-reste { font-weight: 800; white-space: nowrap; color: var(--color-accent); }
+    .solde-reste.is-du { color: var(--color-danger); }
+    .vide { color: var(--color-text-muted); margin: 0; }
+    .lot-pied { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; justify-content: space-between; margin-block-start: var(--space-3); }
+    .lot-compteur { margin: 0; color: var(--color-text-muted); font-size: var(--font-size-sm); }
+    /* Fiche */
+    .fiche-retour { margin-block-end: var(--space-3); }
+    .fiche-nom { margin: 0; font-size: var(--font-size-xl); }
+    .fiche-infos { margin: var(--space-1) 0 var(--space-4); color: var(--color-text-muted); overflow-wrap: anywhere; }
+    .fiche-outils { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; justify-content: space-between; margin-block: var(--space-4); }
+    .fiche-outils .form-control { inline-size: auto; max-inline-size: 100%; flex: 1 1 220px; }
+    .table-affaires { margin-block-start: var(--space-4); }
+    .table-affaires caption { text-align: start; font-weight: 700; color: var(--color-heading); padding-block-end: var(--space-2); }
+    .defile-x { overflow-x: auto; }
+    .table-affaires td:first-child { min-inline-size: 10em; }
+    .table-affaires thead th { position: static; }
+    .historique { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+    .ecriture { padding: var(--space-3) var(--space-4); border: 1px solid var(--color-border); border-inline-start: 4px solid var(--color-border-input); border-radius: var(--radius-sm); background: var(--color-surface); }
+    .ecriture.is-entree { border-inline-start-color: var(--color-accent); }
+    .ecriture.is-sortie { border-inline-start-color: var(--color-text-muted); }
+    .ecriture.is-new { background: var(--color-accent-soft); }
+    .ecriture-ligne { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); align-items: baseline; }
+    .ecriture-date { color: var(--color-text-muted); font-size: var(--font-size-sm); }
+    .ecriture-nature { font-weight: 700; color: var(--color-heading); flex: 1 1 auto; }
+    .ecriture-montant { white-space: nowrap; color: var(--color-heading); }
+    .ecriture-detail { margin: var(--space-1) 0 0; color: var(--color-text-muted); font-size: var(--font-size-sm); overflow-wrap: anywhere; }
+    .ecriture-actions { display: flex; flex-wrap: wrap; gap: var(--space-4); margin-block-start: var(--space-2); }
+    .ecriture-actions .btn-link { min-block-size: 40px; }
+    /* Formulaire */
+    .grille-2 { display: grid; gap: 0 var(--space-4); }
+    @media (min-width: 640px) { .grille-2 { grid-template-columns: 1fr 1fr; } }
+    .form-boutons { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+    .confirm { margin-block-start: var(--space-3); padding: var(--space-4); border: 1px solid var(--color-danger-line); border-radius: var(--radius-sm); background: var(--color-danger-soft); }
+    .confirm p { margin: 0 0 var(--space-3); }
+    .confirm-boutons { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+    .confirm-boutons .btn { flex: 1 1 140px; }
+    .alerte { padding: var(--space-4); border: 1px solid var(--color-danger-line); background: var(--color-danger-soft); border-radius: var(--radius-sm); color: var(--color-danger); margin: 0; }
+    .statut-ok { margin: var(--space-3) 0 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-sm); background: var(--color-accent-soft); color: var(--color-accent); font-weight: 600; }
+    .perf { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-muted); }
+    /* Reçu */
+    .recu-feuille { max-inline-size: 560px; margin-inline: auto; padding: var(--space-6); border: 1px solid var(--color-border-input); border-radius: var(--radius-sm); background: var(--color-surface); }
+    .recu-cabinet { margin: 0; text-align: center; font-weight: 800; font-size: var(--font-size-lg); color: var(--color-heading); }
+    .recu-titre { margin: var(--space-2) 0 var(--space-5); text-align: center; font-size: var(--font-size-base); color: var(--color-text-muted); font-weight: 700; }
+    .recu-lignes { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-2) var(--space-4); margin: 0; }
+    .recu-lignes dt { color: var(--color-text-muted); }
+    .recu-lignes dd { margin: 0; font-weight: 700; color: var(--color-heading); overflow-wrap: anywhere; }
+    .recu-signature { display: flex; gap: var(--space-3); align-items: flex-end; margin-block-start: var(--space-8); }
+    .recu-trait { flex: 1; border-block-end: 1px dashed var(--color-border-input); block-size: 1.5em; }
+    .recu-boutons { display: flex; flex-wrap: wrap; gap: var(--space-3); justify-content: center; margin-block-start: var(--space-4); }
+    @media print {
+      @page { size: A5; margin: 12mm; }
+      body { background: #fff; color: #000; }
+      .page-band, .no-print { display: none !important; }
+      body.avec-recu main > *:not(#recu) { display: none !important; }
+      body.avec-recu .recu-feuille { border: 1px solid #000; }
+      .tuile, .ecriture, .solde-item { border-color: #000; }
+    }
+  </style>
+</head>
+<body class="app">
+
+  <!-- En-tête collant (styles communs dans style.css) -->
+  <header class="site-header">
+    <div class="container site-header-inner">
+      <a href="index.html" class="brand" aria-label="جلسة Galsa، الصفحة الرئيسية">
+        <span class="brand-tile" aria-hidden="true">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M12 4v16M8 20h8M5 7h14"/><path d="M5 7l-3 7a3 3 0 0 0 6 0z"/><path d="M19 7l-3 7a3 3 0 0 0 6 0z"/></svg>
+        </span>
+        <span>جلسة <span class="brand-latin">Galsa</span></span>
+      </a>
+      <nav class="site-nav" aria-label="القائمة الرئيسية">
+        <a href="index.html">الرئيسية</a>
+        <a href="demo.html">الديمو</a>
+        <a href="mowakelin.html">الموكلين</a>
+        <a href="hesabat.html" aria-current="page">الحسابات</a>
+        <a href="taqarir.html">التقارير</a>
+        <a href="calcul.html">حاسبة الطعن</a>
+        <a href="avis.html">اقترح علينا</a>
+      </nav>
+      <div class="header-actions">
+        <!-- Installer l'application : affiché par js/pwa.js seulement si c'est possible -->
+        <button type="button" class="install-btn" data-install title="نزّل التطبيق على الموبايل أو الكمبيوتر (Chrome أو Edge)" hidden>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11M7.5 10.5L12 15l4.5-4.5"/><path d="M4.5 15.5v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3"/></svg>
+          <span class="install-label">نزّل التطبيق</span>
+        </button>
+        <!-- Bascule clair / nuit (libellé mis à jour par js/theme.js) -->
+        <button type="button" class="theme-toggle" id="theme-toggle" aria-label="الوضع الليلي">
+          <svg class="icon icon-lune" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/></svg>
+          <svg class="icon icon-soleil" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></svg>
+        </button>
+        <a href="demo.html" class="btn btn-primary btn-sm">جرّب الديمو</a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Menu latéral (ordinateur, plus de 1024 px) : à droite en RTL ; caché sur mobile -->
+  <nav class="app-menu" aria-label="قائمة البرنامج">
+    <a href="demo.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5h15v13h-15z"/><path d="M4.5 10h15M9 3.5v5M15 3.5v5"/></svg><span>الأجندة</span></a>
+    <a href="mowakelin.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.2a6.5 6.5 0 0 1 3 5.8"/></svg><span>الموكلين والتوكيلات</span></a>
+    <a href="hesabat.html" aria-current="page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/></svg><span>الحسابات</span></a>
+    <a href="taqarir.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg><span>التقارير</span></a>
+    <a href="calcul.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h2M14 11h2M8 15h2M14 15h2"/></svg><span>حاسبة الطعن</span></a>
+    <a href="edadat.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M2.5 12h3M18.5 12h3M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1"/></svg><span>الإعدادات</span></a>
+  </nav>
+
+  <!-- Bande de contexte -->
+  <section class="page-band">
+    <div class="container">
+      <span class="eyebrow">
+        <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/></svg>
+        الحسابات
+      </span>
+      <h1>فلوس المكتب من غير لخبطة</h1>
+      <p class="page-band-lead">تابع أتعاب كل موكل والدفعات والمصروفات، والمتبقي بيتحسب لوحده، وإيصال تطبعه في ثانية.</p>
+    </div>
+  </section>
+
+  <main class="container bureau-large" aria-busy="true" inert>
+    <p class="alerte" id="alerte-stockage" role="alert" hidden>المتصفح ده مش بيسمح بحفظ البيانات على الجهاز، فالحسابات مش هتتحفظ. جرّب متصفح تاني (Chrome أو Safari) ومن غير وضع التصفح الخفي.</p>
+    <p class="perf" id="perf" role="status" hidden></p>
+
+    <!-- Résumé du mois -->
+    <section class="card" aria-labelledby="titre-resume">
+      <div class="entete-section">
+        <h2 id="titre-resume">ملخص الشهر</h2>
+        <label class="sr-only" for="mois">الشهر</label>
+        <input class="form-control" type="month" id="mois">
+      </div>
+      <div class="tuiles" id="resume" aria-live="polite"></div>
+    </section>
+
+    <!-- Liste des موكلين et de leur المتبقي -->
+    <section class="card" id="vue-liste" aria-labelledby="titre-liste">
+      <div class="entete-section">
+        <h2 id="titre-liste">المتبقي على الموكلين</h2>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="recherche-client">دوّر على موكل عشان تفتح حساباته</label>
+        <input class="form-control" type="search" id="recherche-client" autocomplete="off" placeholder="اسم الموكل أو الرقم القومي أو الموبايل">
+      </div>
+      <p class="vide" id="vide-soldes" hidden></p>
+      <ul class="liste-soldes" id="liste-soldes"></ul>
+      <table class="tableau-bureau" id="table-soldes" hidden></table>
+      <div class="lot-pied" id="pied-soldes" hidden><p class="lot-compteur" aria-live="polite"></p><button type="button" class="btn btn-outline btn-sm lot-plus">عرض المزيد (٥٠)</button></div>
+    </section>
+
+    <!-- Fiche d'un موكل -->
+    <section class="card" id="fiche" tabindex="-1" aria-labelledby="fiche-nom" hidden>
+      <button type="button" class="btn-link fiche-retour no-print" id="btn-retour">→ كل الموكلين</button>
+      <h2 class="fiche-nom" id="fiche-nom"></h2>
+      <p class="fiche-infos" id="fiche-infos"></p>
+      <div class="tuiles" id="fiche-solde" aria-live="polite"></div>
+      <div class="defile-x">
+        <table class="tableau-bureau table-affaires" id="fiche-affaires" hidden>
+          <caption>حسب القضية</caption>
+          <thead><tr><th scope="col">القضية</th><th scope="col">الأتعاب</th><th scope="col">المدفوع</th><th scope="col">المصروفات</th><th scope="col">المتبقي</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="fiche-outils no-print">
+        <label class="sr-only" for="filtre-affaire">اعرض حسب القضية</label>
+        <select class="form-control" id="filtre-affaire" hidden></select>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-ajout" aria-expanded="false" aria-controls="carte-form">+ أتعاب أو دفعة أو مصروف</button>
+      </div>
+
+      <div class="card card-accent no-print" id="carte-form" hidden>
+        <h3 class="card-title" id="titre-form">حركة جديدة</h3>
+        <form id="form-compte" novalidate>
+          <div class="grille-2">
+            <div class="form-group">
+              <label class="form-label" for="h-nature">النوع</label>
+              <select class="form-control" id="h-nature" name="nature">
+                <option value="atab">أتعاب متفق عليها</option>
+                <option value="dofaa">دفعة من الموكل</option>
+                <option value="masrouf">مصروف (رسوم، إعلانات…)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="h-montant">المبلغ (ج.م)</label>
+              <input class="form-control" id="h-montant" name="montant" inputmode="decimal" autocomplete="off" placeholder="مثال: ١٥٠٠ أو 1500">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="h-date">التاريخ</label>
+              <input class="form-control" id="h-date" name="date" type="date">
+            </div>
+            <div class="form-group" id="groupe-mode" hidden>
+              <label class="form-label" for="h-mode">طريقة الدفع</label>
+              <select class="form-control" id="h-mode" name="mode"></select>
+            </div>
+            <div class="form-group" id="groupe-autre-mode" hidden>
+              <label class="form-label" for="h-autre-mode">طريقة دفع تانية</label>
+              <input class="form-control" id="h-autre-mode" name="autreMode" autocomplete="off" placeholder="مثال: فودافون كاش">
+            </div>
+            <div class="form-group" id="groupe-categorie" hidden>
+              <label class="form-label" for="h-categorie">نوع المصروف</label>
+              <select class="form-control" id="h-categorie" name="categorie"></select>
+            </div>
+            <div class="form-group" id="groupe-autre-categorie" hidden>
+              <label class="form-label" for="h-autre-categorie">نوع مصروف تاني</label>
+              <input class="form-control" id="h-autre-categorie" name="autreCategorie" autocomplete="off" placeholder="مثال: دمغات">
+            </div>
+            <div class="form-group" id="groupe-affaire" hidden>
+              <label class="form-label" for="h-affaire">القضية <span class="text-muted">(اختياري)</span></label>
+              <select class="form-control" id="h-affaire" name="affaire"></select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="h-notes">ملاحظات <span class="text-muted">(اختياري)</span></label>
+            <input class="form-control" id="h-notes" name="notes" autocomplete="off">
+          </div>
+          <p class="form-error" id="erreur-compte" role="alert" hidden></p>
+          <div class="form-boutons">
+            <button type="submit" class="btn btn-primary" id="btn-sauver">احفظ</button>
+            <button type="button" class="btn btn-outline" id="btn-annuler">إلغاء</button>
+          </div>
+        </form>
+      </div>
+
+      <h3 class="card-title">الحركات</h3>
+      <p class="vide" id="vide-historique">لسه مفيش حركات للموكل ده.</p>
+      <ul class="historique" id="historique"></ul>
+    </section>
+
+    <!-- إيصال imprimable -->
+    <section id="recu" aria-label="إيصال" hidden>
+      <div class="recu-feuille" id="recu-contenu"></div>
+      <p class="form-hint text-center no-print" id="recu-avis" hidden>اسم المكتب بيتكتب من <a href="edadat.html">الإعدادات</a>.</p>
+      <div class="recu-boutons no-print">
+        <button type="button" class="btn btn-primary" id="recu-imprimer">اطبع الإيصال</button>
+        <button type="button" class="btn btn-outline" id="recu-fermer">اقفل</button>
+      </div>
+    </section>
+
+    <!-- Démo -->
+    <section class="card no-print" aria-labelledby="titre-demo">
+      <h2 class="card-title" id="titre-demo">بيانات الديمو</h2>
+      <p class="form-hint">الأمثلة أسماء وأرقام وهمية: ٣ موكلين وقضيتين في الأجندة وشوية أتعاب ودفعات ومصروفات.</p>
+      <button type="button" class="btn btn-outline btn-block-mobile" id="btn-exemples">حمّل أمثلة</button>
+      <p class="statut-ok" id="statut-exemples" role="status" hidden></p>
+    </section>
+  </main>
+
+  <!-- Pied de page fin (styles communs dans style.css) -->
+  <footer class="site-footer">
+    <div class="container site-footer-inner">
+      <a href="index.html" class="brand" aria-label="جلسة Galsa، الصفحة الرئيسية">
+        <span class="brand-tile" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M12 4v16M8 20h8M5 7h14"/><path d="M5 7l-3 7a3 3 0 0 0 6 0z"/><path d="M19 7l-3 7a3 3 0 0 0 6 0z"/></svg></span>
+        <span>جلسة <span class="brand-latin">Galsa</span></span>
+      </a>
+      <nav class="footer-links" aria-label="روابط">
+        <a href="index.html">الرئيسية</a>
+        <a href="demo.html">الديمو</a>
+        <a href="mowakelin.html">الموكلين</a>
+        <a href="taqarir.html">التقارير</a>
+        <a href="calcul.html">حاسبة الطعن</a>
+        <a href="edadat.html">الإعدادات</a>
+        <a href="avis.html">اقترح علينا</a>
+      </nav>
+      <p class="footer-meta">
+        <span class="footer-disclaimer">جلسة أداة تنظيمية ولا تغني عن مراجعة المحامي.</span>
+        © ٢٠٢٦ جلسة · <a class="lien-discret" href="privacy.html">الخصوصية</a>
+      </p>
+    </div>
+  </footer>
+
+  <script src="js/base.js"></script>
+  <script src="js/hesabat.js"></script>
+</body>
+</html>
